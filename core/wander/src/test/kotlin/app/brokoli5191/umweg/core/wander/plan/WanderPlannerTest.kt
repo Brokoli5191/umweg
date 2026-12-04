@@ -118,6 +118,23 @@ class WanderPlannerTest {
     }
 
     @Test
+    fun aRouterThatFailsOnTheExtraStopTryKeepsTheStopsThatFit() = runTest {
+        val first = place("first", 500.0, 300.0)
+        val second = place("second", 800.0, -200.0)
+        router.factor = 1.0
+        // Only the second request, the one with the extra stop, fails.
+        router.failure = { if (router.requests.size == 2) RoutingException(RoutingException.Reason.Unavailable, "429") else null }
+        val plan = plan(0.3, first, second)
+
+        assertEquals(2, router.requests.size)
+        // The stop of the first request, the one that fit, is kept; the second one is not.
+        val fitted = router.requests.first().filter { it.passThrough }.map { it.position }
+        assertEquals(1, plan.stops.size)
+        assertEquals(listOf(plan.stops.single().poi.position), fitted)
+        assertTrue(plan.isDetour)
+    }
+
+    @Test
     fun withoutADetourTheDirectWalkKeepsThePlacesWithin30Meters() = runTest {
         val plan = plan(0.0, place("far", 600.0, 35.0), place("second", 400.0, -25.0), place("first", 200.0, 10.0))
         assertSame(baseline, plan.route)

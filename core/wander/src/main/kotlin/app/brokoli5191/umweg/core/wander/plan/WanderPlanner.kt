@@ -84,7 +84,12 @@ class WanderPlanner(private val router: Router) {
                 .maxWithOrNull(compareBy<Estimator.Insertion> { score(it.visit.candidate.poi) / max(it.added, MIN_COST_METERS) }.thenByDescending { it.visit.candidate.poi.id })
             if (more != null) {
                 val longer = order(more.into(visits), start, end, estimator)
-                val walked = walk(start, longer, end)
+                // The plan in hand fits: a router that fails now only means no improvement.
+                val walked = try {
+                    walk(start, longer, end)
+                } catch (_: RoutingException) {
+                    null
+                }
                 if (walked != null && walked.durationSeconds <= budgetSeconds) {
                     route = walked
                     visits = longer
