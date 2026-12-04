@@ -714,6 +714,99 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun aSearchKeyResultDoesNotLandInTheFieldOpenedMeanwhile() = runTest(dispatcher) {
+        geocoder.places = { query -> listOf(place(if (query == "Kar") "Karlsruhe" else "Karlsplatz")) }
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Kar")
+        advanceUntilIdle()
+        vm.onQueryChange(PlanField.Destination, "Karlsplatz")
+        geocoder.millis = 1_000
+        vm.onSubmit(PlanField.Destination) // Stale suggestions: a search starts.
+        runCurrent()
+        vm.onShowStartField()
+        advanceUntilIdle()
+        val state = vm.state.value
+        assertNull(state.start)
+        assertNull(state.destination)
+        assertEquals(PlanField.Start, state.editing)
+        assertTrue(router.requests.isEmpty())
+    }
+
+    @Test
+    fun anEditedDestinationIsRestoredWhenAStartIsPicked() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Stephan")
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        advanceUntilIdle()
+        assertEquals("Fairground", vm.state.value.destinationQuery)
+        assertEquals(There, router.requests.last().last().position)
+    }
+
+    @Test
+    fun aStartThatWasNeverPickedIsEmptyOnceEditingEnds() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(granted = true)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onShowStartField()
+        vm.onQueryChange(PlanField.Start, "Westbahnhof")
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        val state = vm.state.value
+        assertEquals("", state.startQuery)
+        assertTrue(state.startFieldShown)
+        assertEquals(Here, router.requests.first().first().position)
+    }
+
+    @Test
+    fun movingBetweenTheFieldsKeepsWhatIsTyped() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onEditingChange(PlanField.Start)
+        vm.onQueryChange(PlanField.Start, "Westb")
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Pra")
+        vm.onEditingChange(PlanField.Start)
+        runCurrent()
+        assertEquals("Westb", vm.state.value.startQuery)
+        assertEquals("Pra", vm.state.value.destinationQuery)
+        vm.onEditingChange(null)
+        runCurrent()
+        assertEquals("Station", vm.state.value.startQuery)
+        assertEquals("Fairground", vm.state.value.destinationQuery)
+    }
+
+    @Test
+    fun aRouterThatFailsInAnyWayIsUnavailable() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        router.answer = { throw IllegalStateException("unexpected") }
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+
+        // The direct walk is there, the wander walk's router call fails.
+        router.answer = { waypoints -> if (waypoints.size > 2) throw IllegalStateException("unexpected") else route(waypoints.map { it.position }) }
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertNull(vm.walk)
+    }
+
+    @Test
     fun aFieldWithoutAPickedPlaceKeepsItsText() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onEditingChange(PlanField.Destination)

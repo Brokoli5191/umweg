@@ -33,8 +33,12 @@ internal class FakeGeocoder : Geocoder {
     var places: (String) -> List<Place> = { query -> listOf(place(query)) }
     var failure: Exception? = null
 
+    /** How long a search takes. */
+    var millis = 0L
+
     override suspend fun search(query: String, near: LatLon?, language: String): List<Place> {
         requests += Request(query, near, language)
+        delay(millis)
         failure?.let { throw it }
         return places(query)
     }

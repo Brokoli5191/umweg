@@ -111,7 +111,7 @@ class PlanViewModel(
             searches.receiveAsFlow().collectLatest { command ->
                 when (command) {
                     is SearchCommand.Query -> search(command.text)
-                    is SearchCommand.Submit -> search(command.text, submit = true)
+                    is SearchCommand.Submit -> search(command.text, submitFor = command.field)
                     SearchCommand.Stop -> Unit
                 }
             }
@@ -139,13 +139,8 @@ class PlanViewModel(
         if (field == before) return
         local.update { s ->
             val shown = s.copy(editing = field, suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Idle)
-            // Left without a new pick: the field says what the plan goes to.
-            val name = before?.let { s.picked(it)?.name }
-            when {
-                before == null || name == null || s.query(before) == name -> shown
-                before == PlanField.Destination -> shown.copy(destinationQuery = name, queryRevision = s.queryRevision + 1)
-                else -> shown.copy(startQuery = name, queryRevision = s.queryRevision + 1)
-            }
+            // Moving between the fields keeps what is typed; the panel shows once editing ends.
+            if (field == null) shown.restored() else shown
         }
         if (field == null) {
             searches.trySend(SearchCommand.Stop)
@@ -163,9 +158,21 @@ class PlanViewModel(
             when (field) {
                 PlanField.Destination -> picked.copy(destination = place, destinationQuery = place.name)
                 PlanField.Start -> picked.copy(start = place, startQuery = place.name)
-            }
+            }.restored()
         }
         plan()
+    }
+
+    /**
+     * The fields say what the plan goes from and to: a field left without a new pick shows its
+     * place again. A start never picked says nothing (the walk starts at the position); a
+     * destination never picked keeps its text.
+     */
+    private fun PlanUiState.restored(): PlanUiState {
+        val destinationName = destination?.name ?: destinationQuery
+        val startName = start?.name ?: ""
+        if (destinationName == destinationQuery && startName == startQuery) return this
+        return copy(destinationQuery = destinationName, startQuery = startName, queryRevision = queryRevision + 1)
     }
 
     override fun onSubmit(field: PlanField) {
@@ -175,12 +182,14 @@ class PlanViewModel(
             state.suggestions.firstOrNull()?.let(::onPlacePicked)
         } else {
             // The list is for an older query: search now, without the pause, and pick from that.
-            searches.trySend(SearchCommand.Submit(text))
+            searches.trySend(SearchCommand.Submit(field, text))
         }
     }
 
     override fun onShowStartField() {
-        local.update { it.copy(startFieldShown = true, editing = PlanField.Start, suggestions = emptyList(), search = SearchStatus.Idle) }
+        local.update { it.copy(startFieldShown = true) }
+        // Like focusing the field: also stops a search for the other one.
+        onEditingChange(PlanField.Start)
     }
 
     override fun onClearField(field: PlanField) {
@@ -273,13 +282,13 @@ class PlanViewModel(
         if (local.value.route is RouteState.Locating) plan()
     }
 
-    private suspend fun search(text: String, submit: Boolean = false) {
+    private suspend fun search(text: String, submitFor: PlanField? = null) {
         val query = text.trim()
         if (query.length < MIN_QUERY_LENGTH) {
             local.update { it.copy(suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Idle) }
             return
         }
-        if (!submit) delay(SEARCH_DEBOUNCE_MS)
+        if (submitFor == null) delay(SEARCH_DEBOUNCE_MS)
         local.update { it.copy(search = SearchStatus.Searching) }
         val places = try {
             geocoder.search(query, near = lastFix?.position ?: mapCenter, language = language())
@@ -290,7 +299,10 @@ class PlanViewModel(
             return
         }
         local.update { it.copy(suggestions = places, suggestionsFor = query, search = if (places.isEmpty()) SearchStatus.NoResults else SearchStatus.Idle) }
-        if (submit) places.firstOrNull()?.let(::onPlacePicked)
+        // Only into the field the key was pressed in, if it still says the same.
+        if (submitFor != null && local.value.editing == submitFor && local.value.query(submitFor).trim() == query) {
+            places.firstOrNull()?.let(::onPlacePicked)
+        }
     }
 
     private fun plan() {
@@ -309,6 +321,11 @@ class PlanViewModel(
                 router.route(listOf(Waypoint(start), Waypoint(destination.position)))
             } catch (e: RoutingException) {
                 local.update { it.copy(route = RouteState.Failed(e.reason.toFailure())) }
+                return@launch
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                local.update { it.copy(route = RouteState.Failed(RouteFailure.Unavailable)) }
                 return@launch
             }
             // The direct walk shows, dashed, while the detour is planned.
@@ -344,6 +361,12 @@ class PlanViewModel(
                 // Only an unreachable router gets here; a walk it cannot find loses stops instead.
                 this@PlanViewModel.walk = null
                 local.update { it.copy(route = RouteState.Failed(e.reason.toFailure()), replanning = false, stops = emptyList()) }
+                return@launch
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                this@PlanViewModel.walk = null
+                local.update { it.copy(route = RouteState.Failed(RouteFailure.Unavailable), replanning = false, stops = emptyList()) }
                 return@launch
             }
             this@PlanViewModel.walk = walk
@@ -457,8 +480,8 @@ class PlanViewModel(
     private sealed interface SearchCommand {
         data class Query(val text: String) : SearchCommand
 
-        /** The search key: look up [text] now and pick the first place. */
-        data class Submit(val text: String) : SearchCommand
+        /** The search key in [field]: look up [text] now and pick the first place. */
+        data class Submit(val field: PlanField, val text: String) : SearchCommand
 
         data object Stop : SearchCommand
     }
