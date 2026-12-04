@@ -165,6 +165,8 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             overlay = overlay,
             contentPadding = contentPadding,
             onStopClick = actions::onStopClick,
+            // The map buttons sit where the attribution's "i" would be: it goes beside them.
+            attributionEndInset = if (state.arrived) 0.dp else MapButtonSize + MapButtonMargin,
         )
         Column(Modifier.fillMaxSize()) {
             if (!state.arrived) Banner(state, Modifier.onSizeChanged { bannerHeight = it.height })
@@ -185,7 +187,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-                            .padding(12.dp),
+                            .padding(MapButtonMargin),
                     )
                 }
             }
@@ -517,5 +519,6 @@ private val RailMargin = 8.dp
 private val BannerMinHeight = 72.dp
 private val BannerGlyphSize = 40.dp
 private val MapButtonSize = 48.dp
+private val MapButtonMargin = 12.dp
 private val ThumbnailSize = 56.dp
 private val PanelRadius = 28.dp

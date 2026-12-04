@@ -86,6 +86,8 @@ import org.maplibre.android.maps.Style
  * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
  *   target out from under them, and the attribution sits above the bottom edge.
  * @param onStopClick a stop of [overlay] was tapped, or opened by a screen reader; gets its id.
+ * @param attributionEndInset room kept free at the end edge for the attribution's "i" button,
+ *   for controls laid over the map there.
  */
 @Composable
 fun UmwegMap(
@@ -94,6 +96,7 @@ fun UmwegMap(
     overlay: MapOverlay = MapOverlay(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onStopClick: (String) -> Unit = {},
+    attributionEndInset: Dp = 0.dp,
 ) {
     val colors = UmwegTheme.colors
     val description = stringResource(R.string.map_content_description)
@@ -238,7 +241,7 @@ fun UmwegMap(
         intArrayOf(
             (insets.calculateLeftPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
             0,
-            (insets.calculateRightPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
+            (insets.calculateRightPadding(LayoutDirection.Ltr) + attributionEndInset + AttributionGap).roundToPx(),
             (attributionBottom + AttributionGap).roundToPx(),
         )
     }
@@ -248,6 +251,11 @@ fun UmwegMap(
         ui.setAttributionTintColor(attributionTint)
         ui.attributionGravity = Gravity.BOTTOM or Gravity.END
         ui.setAttributionMargins(margin[0], margin[1], margin[2], margin[3])
+        // Every screen is north-up and flat: no way to turn or tilt the map, and no compass
+        // (it would sit under the headers) to put it right again.
+        ui.isRotateGesturesEnabled = false
+        ui.isTiltGesturesEnabled = false
+        ui.isCompassEnabled = false
     }
     Box(
         modifier.semantics {
