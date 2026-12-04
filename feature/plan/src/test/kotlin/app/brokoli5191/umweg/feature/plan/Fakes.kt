@@ -6,6 +6,8 @@ import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.data.visit.RecentVisits
+import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.lengthMeters
@@ -91,6 +93,19 @@ internal class FakePlaces : PlaceCatalog {
         delay(detailsMillis)
         return poi.copy(text = Text("More about ${poi.name}.", languages.first()))
     }
+}
+
+internal class FakeVisits : VisitLog {
+    val recorded = mutableListOf<Poi>()
+
+    /** Ids of places walked past lately. */
+    var recent: Set<String> = emptySet()
+
+    override suspend fun record(places: List<Poi>) {
+        recorded += places
+    }
+
+    override suspend fun recent(): RecentVisits = RecentVisits(recent)
 }
 
 internal fun poi(id: String, category: Category, position: LatLon, name: String? = id, source: SourceKind = SourceKind.OpenStreetMap) =

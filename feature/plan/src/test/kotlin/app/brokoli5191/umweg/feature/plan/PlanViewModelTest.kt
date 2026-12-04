@@ -3,6 +3,8 @@ package app.brokoli5191.umweg.feature.plan
 import app.brokoli5191.umweg.core.city.CityPacks
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
@@ -37,6 +39,7 @@ class PlanViewModelTest {
     private val router = FakeRouter()
     private val location = FakeLocationSource()
     private val places = FakePlaces()
+    private val visits = FakeVisits()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -49,7 +52,7 @@ class PlanViewModelTest {
      * main dispatcher, so a test lets it run ([runCurrent]) before reading it.
      */
     private fun TestScope.viewModel(): PlanViewModel {
-        val vm = PlanViewModel(geocoder, router, location, places, language = { "de" }, compute = dispatcher)
+        val vm = PlanViewModel(geocoder, router, location, places, visits, language = { "de" }, compute = dispatcher)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()
         return vm
@@ -329,6 +332,27 @@ class PlanViewModelTest {
         assertEquals(walked(direct).durationSeconds, ready.baselineSeconds, 1e-6)
         assertTrue(ready.extraSeconds > 0.0)
         assertFalse(state.replanning)
+    }
+
+    @Test
+    fun aPlaceWalkedPastLatelyCountsForLess() = runTest(dispatcher) {
+        router.answer = ::walked
+        val frame = LocalFrame(Here)
+        val across = frame.point(There)
+        val side = Vec(across.y, -across.x).unit()
+        // On either side of the middle of the walk; the detour has room for one of them.
+        places.places = listOf(
+            poi("osm:seen", Category.Art, frame.latLon(across * 0.5 + side * 280.0)),
+            poi("osm:new", Category.Art, frame.latLon(across * 0.5 - side * 300.0)),
+        )
+        val fresh = viewModel()
+        planned(fresh)
+        assertEquals(listOf("osm:seen"), fresh.state.value.stops.map { it.id })
+
+        visits.recent = setOf("osm:seen")
+        val again = viewModel()
+        planned(again)
+        assertEquals(listOf("osm:new"), again.state.value.stops.map { it.id })
     }
 
     @Test

@@ -20,6 +20,9 @@ import app.brokoli5191.umweg.core.data.poi.OverpassTreeSource
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
 import app.brokoli5191.umweg.core.data.poi.WikipediaPoiSource
 import app.brokoli5191.umweg.core.data.route.ValhallaRouter
+import app.brokoli5191.umweg.core.data.visit.VisitDatabase
+import app.brokoli5191.umweg.core.data.visit.VisitLog
+import app.brokoli5191.umweg.core.data.visit.Visits
 import app.brokoli5191.umweg.core.wander.route.Router
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +83,9 @@ class AppContainer(context: Context) {
             complete = wikipediaDetails::complete,
         )
     }
+
+    /** The places walked past lately; the planner prefers others. */
+    val visits: VisitLog = Visits(VisitDatabase.open(context))
 
     /** Drops cached places nobody asked for in a long time; younger ones still serve offline. */
     suspend fun trimCache() = poiRepository.purge(olderThan = CACHE_KEPT)

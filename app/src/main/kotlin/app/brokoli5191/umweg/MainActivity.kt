@@ -22,6 +22,7 @@ class MainActivity : AppCompatActivity() {
                         router = container.router,
                         locationSource = container.locationSource,
                         places = container.places,
+                        visits = container.visits,
                         language = container.appLanguage::current,
                     )
                 }

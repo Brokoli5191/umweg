@@ -7,6 +7,7 @@ import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -52,6 +53,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the detour allows (docs/SPEC.md, section 5), planned again when the detour changes. The stops
  * open their sheets.
  *
+ * @param visits the places walked past lately, which count for less (novelty).
  * @param language the app language, for search results and place texts.
  * @param compute runs the work that takes a while without the network: merging the places,
  *   finding the tree-lined stretches.
@@ -61,6 +63,7 @@ class PlanViewModel(
     private val router: Router,
     private val locationSource: LocationSource,
     private val places: PlaceCatalog,
+    private val visits: VisitLog,
     private val language: () -> String,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), PlanActions {
@@ -325,7 +328,8 @@ class PlanViewModel(
         }
         placeLanguages = found.languages
         val weights = found.packs.fold(Scoring.DEFAULT_WEIGHTS) { weights, pack -> weights + pack.categoryWeights }
-        val scoring = Scoring(weights, language = found.languages.first())
+        val recent = visits.recent()
+        val scoring = Scoring(weights, language = found.languages.first(), visited = { it in recent })
         val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
         val candidates = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
