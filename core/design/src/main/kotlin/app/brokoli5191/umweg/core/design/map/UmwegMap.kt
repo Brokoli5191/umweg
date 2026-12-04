@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -53,7 +54,6 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.viewinterop.AndroidView
@@ -103,7 +103,12 @@ fun UmwegMap(
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
-    val attributionPadding = PaddingValues(start = insets.calculateStartPadding(layoutDirection) + 12.dp, bottom = attributionBottom + 10.dp)
+    // The text wraps before the "i" button at the other end, on the same row, however large the font.
+    val attributionPadding = PaddingValues(
+        start = insets.calculateStartPadding(layoutDirection) + 12.dp,
+        end = insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap * 2 + AttributionButtonWidth,
+        bottom = attributionBottom + 10.dp,
+    )
     val context = LocalContext.current
     if (LocalInspectionMode.current) {
         val standIn = LocalMapStandIn.current
@@ -236,12 +241,14 @@ fun UmwegMap(
         onDispose { m.removeOnMapClickListener(listener) }
     }
 
-    // MapLibre's attribution control ("i", opens the source list) sits at the bottom end.
+    // MapLibre's attribution control ("i", opens the source list) sits at the bottom end. Its
+    // left and right margins are start and end (the MapView takes Compose's layout direction),
+    // so the safe-area insets and the inset for the controls go by direction, not by side.
     val margin = with(density) {
         intArrayOf(
-            (insets.calculateLeftPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
+            (insets.calculateStartPadding(layoutDirection) + AttributionGap).roundToPx(),
             0,
-            (insets.calculateRightPadding(LayoutDirection.Ltr) + attributionEndInset + AttributionGap).roundToPx(),
+            (insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap).roundToPx(),
             (attributionBottom + AttributionGap).roundToPx(),
         )
     }
@@ -306,6 +313,9 @@ private val StopHitRadius: Dp = 24.dp
 /** Room around a route when the camera fits it. */
 private val CameraMargin: Dp = 40.dp
 private val AttributionGap: Dp = 8.dp
+
+/** The width of MapLibre's attribution "i" button. */
+private val AttributionButtonWidth: Dp = 21.dp
 
 /** The basemap attribution, always visible (docs/SPEC.md, section 3). */
 @Composable
