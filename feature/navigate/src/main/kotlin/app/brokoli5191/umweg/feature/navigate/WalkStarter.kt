@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,19 +45,19 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
     val context = LocalContext.current
     val currentNavigation by rememberUpdatedState(navigation)
-    // The walk waiting for an answer; lost with the screen, as the dialogs are.
-    var pending by remember { mutableStateOf<Walk?>(null) }
-    var dialog by remember { mutableStateOf<StartDialog?>(null) }
+    // The walk waiting for an answer lives in the session, not here: the permission dialog
+    // outlives a recreation of the activity (rotation), and its answer then comes to a new screen.
+    var dialog by rememberSaveable { mutableStateOf<StartDialog?>(null) }
 
     fun go(walk: Walk) {
-        pending = null
+        currentNavigation.pendingStart = null
         currentNavigation.start(walk)
         NavigationService.start(context)
     }
 
     fun afterLocation(walk: Walk) {
         if (context.shouldAskForNotifications()) {
-            pending = walk
+            currentNavigation.pendingStart = walk
             dialog = StartDialog.Notifications
         } else {
             go(walk)
@@ -64,13 +65,13 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
     }
 
     // Allowed or not, the walk goes ahead; without the permission its notifications stay away.
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { pending?.let(::go) }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { currentNavigation.pendingStart?.let(::go) }
     val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        val walk = pending ?: return@rememberLauncherForActivityResult
+        val walk = currentNavigation.pendingStart ?: return@rememberLauncherForActivityResult
         if (answers[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
             afterLocation(walk)
         } else {
-            pending = null
+            currentNavigation.pendingStart = null
             dialog = StartDialog.NoPreciseLocation
         }
     }
@@ -85,18 +86,18 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    pending?.let(::go)
+                    currentNavigation.pendingStart?.let(::go)
                 }
             },
             dismiss = R.string.nav_not_now,
             onDismiss = {
                 dialog = null
                 context.markNotificationsAsked()
-                pending?.let(::go)
+                currentNavigation.pendingStart?.let(::go)
             },
             onCancel = {
                 dialog = null
-                pending = null
+                currentNavigation.pendingStart = null
             },
         )
         StartDialog.NoPreciseLocation -> StartDialogBox(
@@ -118,7 +119,7 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
             if (context.hasPreciseLocation()) {
                 afterLocation(walk)
             } else {
-                pending = walk
+                currentNavigation.pendingStart = walk
                 location.launch(LocationPermissions)
             }
         }

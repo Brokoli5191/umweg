@@ -39,7 +39,8 @@ data class UpcomingManeuver(val index: Int, val maneuver: Maneuver, val distance
  * ahead, so a walk that uses a street twice (out to a stop in a dead end and back) is followed
  * pass by pass. Where two passes are about as near, the one that runs the way the walker is
  * heading wins, then the one that continues the walk. Only when nothing in that window is
- * within [ON_ROUTE_METERS] is the whole route searched, for a walker who skipped ahead.
+ * within [ON_ROUTE_METERS] is the whole route searched, for a walker who skipped ahead, unless
+ * the fix is a poor one (see `update`).
  */
 class RouteTracker(val route: Route) {
     private val path = route.path
@@ -63,11 +64,12 @@ class RouteTracker(val route: Route) {
     /** Where [maneuver] begins, along the path. */
     fun alongOf(maneuver: Maneuver): Double = if (path.isEmpty()) 0.0 else cumulative[maneuver.pathIndex.coerceIn(0, path.lastIndex)]
 
-    fun update(position: LatLon): RouteProgress {
+    /** With [allowJump] false (a poor fix), the route is only followed from where it was, never searched whole. */
+    fun update(position: LatLon, allowJump: Boolean = true): RouteProgress {
         updateHeading(position)
         val predicted = lastAlong + (lastPosition?.distanceTo(position) ?: 0.0)
         val window = match(position, lastAlong - BACK_METERS, lastAlong + AHEAD_METERS, predicted)
-        val skipped = if (window == null || window.offMeters > ON_ROUTE_METERS) {
+        val skipped = if (allowJump && (window == null || window.offMeters > ON_ROUTE_METERS)) {
             match(position, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, predicted)?.takeIf { it.offMeters <= ON_ROUTE_METERS }
         } else {
             null

@@ -45,12 +45,16 @@ internal class FakeLocationSource : LocationSource {
 /** Walks straight from waypoint to waypoint at 1.25 m/s. */
 internal class FakeRouter : Router {
     val requests = mutableListOf<List<Waypoint>>()
-    var failure: RoutingException? = null
+    var failure: Exception? = null
+
+    /** Where the route starts instead of at the first waypoint, as when the router snaps it onto a way. */
+    var snapStart: LatLon? = null
 
     override suspend fun route(waypoints: List<Waypoint>): Route {
         requests += waypoints
         failure?.let { throw it }
-        val path = waypoints.map { it.position }
+        val path = waypoints.map { it.position }.toMutableList()
+        snapStart?.let { path[0] = it }
         val meters = path.lengthMeters()
         return Route(path, lengthMeters = meters, durationSeconds = meters / 1.25, maneuvers = emptyList())
     }
@@ -58,8 +62,10 @@ internal class FakeRouter : Router {
 
 internal class FakeVisits : VisitLog {
     val recorded = mutableListOf<Poi>()
+    var failure: Exception? = null
 
     override suspend fun record(places: List<Poi>) {
+        failure?.let { throw it }
         recorded += places
     }
 

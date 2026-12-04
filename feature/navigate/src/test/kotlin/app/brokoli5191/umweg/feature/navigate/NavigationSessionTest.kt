@@ -155,6 +155,115 @@ class NavigationSessionTest {
     }
 
     @Test
+    fun aRouteSnappedAwayFromAStationaryWalkerIsNotRoutedAgainEveryTenSeconds() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(100.0, 0.0)
+        // The router puts the new route's start on a way 50 m from the walker, who stands in a plaza.
+        router.snapStart = at(100.0, 130.0)
+        repeat(11) { walkTo(100.0, 80.0) }
+        val requests = router.requests.size
+        assertTrue(requests > 0)
+        assertEquals(at(100.0, 130.0), session.walking.route.path.first())
+
+        repeat(25) { walkTo(100.0, 80.0) }
+        assertEquals(requests, router.requests.size)
+        assertFalse(session.walking.rerouting)
+    }
+
+    @Test
+    fun aReroutedCourseStillRoutesAgainOnceTheWalkerHasLeftIt() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(100.0, 0.0)
+        router.snapStart = at(100.0, 130.0)
+        repeat(11) { walkTo(100.0, 80.0) }
+        val requests = router.requests.size
+
+        // The walker moves away from where the route was planned and stays off it.
+        repeat(12) { walkTo(400.0, 300.0) }
+        assertTrue(router.requests.size > requests)
+    }
+
+    @Test
+    fun aPoorFixReachesNoStopAndAGoodOneDoes() = runTest(dispatcher) {
+        val session = session()
+        val events = events(session)
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(250.0, 0.0)
+
+        // 35 m from the fountain, but the fix could be anywhere within 120 m.
+        advanceTimeBy(1_000)
+        location.send(at(300.0, -15.0), accuracyMeters = 120f)
+        runCurrent()
+        assertTrue(session.walking.near.isEmpty())
+        assertTrue(session.walking.reached.isEmpty())
+        assertTrue(visits.recorded.isEmpty())
+        assertTrue(events.filterIsInstance<NavigationEvent.Passing>().isEmpty())
+
+        advanceTimeBy(1_000)
+        location.send(at(300.0, -15.0), accuracyMeters = 10f)
+        runCurrent()
+        assertEquals(setOf(TestWalk.fountain.id), session.walking.reached)
+        assertEquals(listOf(TestWalk.fountain), visits.recorded)
+    }
+
+    @Test
+    fun aPoorFixDoesNotJumpTheWalkerAlongTheRoute() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(100.0, 0.0)
+        advanceTimeBy(1_000)
+        location.send(at(700.0, 0.0), accuracyMeters = 120f)
+        runCurrent()
+        // Held to the stretch around where it was; a good fix there is a skip ahead.
+        assertTrue(session.walking.progress!!.alongMeters <= 400.0)
+        walkTo(700.0, 0.0)
+        assertEquals(700.0, session.walking.progress!!.alongMeters, 1.0)
+    }
+
+    @Test
+    fun aFailedVisitWriteDoesNotEndTheWalk() = runTest(dispatcher) {
+        visits.failure = IllegalStateException("database or disk is full")
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(290.0, 0.0)
+        walkTo(310.0, 0.0)
+
+        assertEquals(setOf(TestWalk.fountain.id), session.walking.reached)
+        assertEquals(1, location.fixes.subscriptionCount.value)
+    }
+
+    @Test
+    fun anUnexpectedFailureWhileRoutingAgainKeepsTheOldRoute() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        router.failure = IllegalStateException("boom")
+        walkTo(100.0, 0.0)
+        repeat(11) { walkTo(100.0, 80.0) }
+
+        assertEquals(1, router.requests.size)
+        assertEquals(TestWalk.route, session.walking.route)
+        assertFalse(session.walking.rerouting)
+    }
+
+    @Test
+    fun aWalkWaitingForAPermissionAnswerIsKeptByTheSession() = runTest(dispatcher) {
+        val session = session()
+        val walk = TestWalk.walk()
+        // Held by the session, not by a screen, so a recreated screen finds it when the answer comes.
+        session.pendingStart = walk
+        assertEquals(walk, session.pendingStart)
+        assertEquals(NavigationState.Idle, session.state.value)
+    }
+
+    @Test
     fun theWalkEndsAtTheDestination() = runTest(dispatcher) {
         val session = session()
         session.start(TestWalk.walk())

@@ -29,13 +29,16 @@ class PassingDetector(stops: List<Candidate>) {
         near.retainAll(stops.map { it.poi.id }.toSet())
     }
 
-    fun update(position: LatLon): Passing {
+    /** A fix with a poor [accuracyMeters] (see [OffRouteDetector.isPoor]) neither reaches a stop nor leaves one. */
+    fun update(position: LatLon, accuracyMeters: Double? = null): Passing {
+        val poor = OffRouteDetector.isPoor(accuracyMeters)
         val first = mutableListOf<Candidate>()
         val distances = HashMap<String, Double>()
         for (stop in stops) {
             val id = stop.poi.id
             val distance = distance(position, stop)
             distances[id] = distance
+            if (poor) continue
             if (id in near) {
                 if (distance > EXIT_METERS) near -= id
             } else if (distance <= ENTER_METERS) {

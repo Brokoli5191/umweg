@@ -5,6 +5,7 @@ import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.nav.Announcement
 import app.brokoli5191.umweg.core.wander.nav.Announcer
 import app.brokoli5191.umweg.core.wander.nav.ExtraCountdown
@@ -19,8 +20,8 @@ import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
-import app.brokoli5191.umweg.core.wander.route.RoutingException
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -106,6 +107,12 @@ class NavigationSession(
     /** Whether a screen of the app is in front; the notifications then keep quiet. */
     val uiVisible = MutableStateFlow(false)
 
+    /**
+     * The walk waiting for the answer to a permission dialog. It is kept here so that it survives
+     * the screen being recreated meanwhile (docs/SPEC.md, section 6): the answer then reaches a new screen.
+     */
+    var pendingStart: Walk? = null
+
     private var walking: Job? = null
     private var rerouting: Job? = null
     private var course: Course? = null
@@ -142,12 +149,21 @@ class NavigationSession(
     private fun onFix(fix: Fix) {
         val current = mutableState.value as? NavigationState.Walking ?: return
         val course = course ?: return
-        val progress = course.tracker.update(fix.position)
+        val accuracy = fix.accuracyMeters?.toDouble()
+        val progress = course.tracker.update(fix.position, allowJump = !OffRouteDetector.isPoor(accuracy))
         course.announcer.update(progress.next)?.let { mutableEvents.tryEmit(NavigationEvent.Announce(it)) }
-        val passed = passing.update(fix.position)
+        val passed = passing.update(fix.position, accuracy)
         if (passed.reached.isNotEmpty()) {
             val places = passed.reached.map { it.poi }
-            scope.launch { visits.record(places) }
+            scope.launch {
+                try {
+                    visits.record(places)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A visit that cannot be written is dropped; the walk goes on.
+                }
+            }
             places.forEach { mutableEvents.tryEmit(NavigationEvent.Passing(it)) }
         }
         val reached = current.reached + passed.reached.map { it.poi.id }
@@ -164,8 +180,13 @@ class NavigationSession(
             reached = reached,
             near = passed.near,
         )
+        // A re-route starts where the router snapped the walker onto a way, maybe far from them:
+        // the off-route clock waits until they have been on it or have moved away from where it was planned.
+        if (!course.engaged && (progress.onRoute || fix.position.distanceTo(course.origin) >= OffRouteDetector.ON_ROUTE_METERS)) {
+            course.engaged = true
+        }
         val planning = rerouting?.isActive == true
-        if (!planning && offRoute.update(progress.offMeters, fix.accuracyMeters?.toDouble(), elapsedMillis())) {
+        if (!planning && course.engaged && offRoute.update(progress.offMeters, accuracy, elapsedMillis())) {
             reroute(fix.position, progress)
         }
     }
@@ -181,9 +202,11 @@ class NavigationSession(
         rerouting = scope.launch {
             val plan = try {
                 planner.reroute(from, walk.end, ahead, walk.detour, walk.score, walk.circuity)
-            } catch (_: RoutingException) {
-                // Offline or no way from here: the old route stays, and the next try comes
-                // after another while off it.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline, no way from here, or anything unexpected: the old route stays, and
+                // the next try comes after another while off it.
                 null
             }
             val now = mutableState.value as? NavigationState.Walking ?: return@launch
@@ -191,7 +214,7 @@ class NavigationSession(
                 mutableState.value = now.copy(rerouting = false)
                 return@launch
             }
-            val course = Course(plan, start = from, end = walk.end)
+            val course = Course(plan, start = from, end = walk.end, rerouted = true)
             this@NavigationSession.course = course
             passing.setStops(plan.stops.map { it.candidate })
             offRoute.reset()
@@ -210,7 +233,13 @@ class NavigationSession(
     }
 
     /** What follows one route; a re-route starts a new one. */
-    private class Course(plan: WanderPlan, start: LatLon, end: LatLon) {
+    private class Course(plan: WanderPlan, start: LatLon, end: LatLon, rerouted: Boolean = false) {
+        /** Where the course was planned from. */
+        val origin = start
+
+        /** Whether the walker has found the course; always for the planned one. */
+        var engaged = !rerouted
+
         val tracker = RouteTracker(plan.route)
         val announcer = Announcer()
         val countdown = ExtraCountdown(start, end, plan.baseline.durationSeconds)
