@@ -7,4 +7,7 @@ plugins {
 
 dependencies {
     implementation(libs.kotlinx.serialization.json)
+
+    // The planner asks a suspending Router.
+    testImplementation(libs.kotlinx.coroutines.test)
 }
