@@ -20,6 +20,16 @@ class ScoringTest {
     }
 
     @Test
+    fun anArticleInTheAppLanguageCounts() {
+        val scoring = Scoring(language = "de")
+        assertEquals(1.25, scoring.score(plain.copy(article = Article("de", "Stephansdom"))), 1e-9)
+        assertEquals(1.0, scoring.score(plain.copy(article = Article("en", "St. Stephen's Cathedral"))), 1e-9)
+        // Text and article together are one bonus, not two.
+        val both = plain.copy(article = Article("de", "X"), text = Text("Ein Text.", "de"))
+        assertEquals(1.25, scoring.score(both), 1e-9)
+    }
+
+    @Test
     fun weightsAndNovelty() {
         val scoring = Scoring(weights = mapOf(Category.Art to 2.0), language = "de", visited = { it.id == "osm:node/1" })
         assertEquals(2.0 * Scoring.VISITED, scoring.score(plain), 1e-9)

@@ -65,6 +65,17 @@ class DedupTest {
     }
 
     @Test
+    fun anUnnamedWinnerTakesTheName() {
+        val unnamed = place("osm:node/5", null, wikidata = "Q1")
+        val named = place("osm:node/6", "Stock im Eisen", wikidata = "Q1")
+        assertEquals("Stock im Eisen", dedupe(listOf(unnamed, named), scores("osm:node/5", "osm:node/6")).single().name)
+        val blank = place("osm:node/7", " ", wikidata = "Q1")
+        assertEquals("Stock im Eisen", dedupe(listOf(blank, named), scores("osm:node/7", "osm:node/6")).single().name)
+        // A name the winner has stays.
+        assertEquals("Stock im Eisen", dedupe(listOf(named, place("osm:node/8", "Other", wikidata = "Q1")), scores("osm:node/6", "osm:node/8")).single().name)
+    }
+
+    @Test
     fun anArticleThatMayNotBeAPlaceOnlyEnriches() {
         val vague = place("wikipedia:en:1", "Haas House", wikidata = "Q697572", source = SourceKind.Wikipedia, article = Article("en", "Haas House"))
             .copy(enrichOnly = true)

@@ -7,7 +7,7 @@ import java.text.Normalizer
  * Near-duplicates across sources (docs/SPEC.md, section 5): two places are the same if they
  * share a Wikidata item and lie within [itemRadiusMeters], or have similar names and lie within
  * [nameRadiusMeters]. The one with the higher [score] stays; it takes over what it lacks from
- * the others (item, article, picture, text), each with its own credit. A record that is
+ * the others (name, item, article, picture, text), each with its own credit. A record that is
  * [Poi.enrichOnly] never stays as the base and is dropped unless it merges into a place.
  */
 fun dedupe(
@@ -40,6 +40,7 @@ const val NAME_RADIUS_METERS = 25.0
 const val ITEM_RADIUS_METERS = 250.0
 
 private fun Poi.absorb(other: Poi): Poi = copy(
+    name = name?.takeIf { it.isNotBlank() } ?: other.name,
     wikidata = wikidata ?: other.wikidata,
     article = article ?: other.article,
     image = image ?: other.image,

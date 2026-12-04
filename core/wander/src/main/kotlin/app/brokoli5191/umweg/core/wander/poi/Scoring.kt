@@ -17,11 +17,14 @@ class Scoring(
 
     fun weight(category: Category): Double = weights[category] ?: DEFAULT_WEIGHTS.getValue(category)
 
-    /** A picture adds, a text in the app language adds, hand-picked adds twice as much. */
+    /**
+     * A picture adds, a text in the app language adds (an article in it counts too: its text is
+     * fetched when the place is opened), hand-picked adds twice as much.
+     */
     fun richness(poi: Poi): Double =
         1.0 +
             (if (poi.image != null) RICHER else 0.0) +
-            (if (poi.text?.language == language) RICHER else 0.0) +
+            (if (poi.text?.language == language || poi.article?.language == language) RICHER else 0.0) +
             (if (poi.curated) 2 * RICHER else 0.0)
 
     fun novelty(poi: Poi): Double = if (visited(poi)) VISITED else 1.0
