@@ -22,9 +22,14 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
    - For a script other than Latin, the test asks for an override font: add it to
      `HandFont.overrides` and name it in `docs/ASSETS.md`.
    - Lint fails on missing translations and on counts without `plurals`.
-4. The language appears in Android's per-app language settings automatically: the build
-   generates the locale list from the `values-*` folders.
+4. The language appears by itself in Android's per-app language settings, where the build
+   generates the locale list from the `values-*` folders, and in the app's own language
+   setting, which lists every `core/design` folder that sets `ui_language`. `UiLanguagesTest`
+   checks that each listed language is the one its folder says it is.
 5. For a right-to-left language, check the `locale = "ar"` previews of each screen.
+6. The pseudo-locale previews (`en-rXA`, `ar-rXB`) show where longer or mirrored text breaks
+   a layout. Debug builds carry both pseudo locales; with the developer options on, a device
+   lists them among its languages as English (XA) and Arabic (XB).
 
 ## Style
 

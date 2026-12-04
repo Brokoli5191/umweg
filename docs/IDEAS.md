@@ -28,6 +28,15 @@ the owner decides.
   instruction. A text-to-speech voice would come behind a setting, off by default.
 - **A map that turns with the walker.** The navigation map stays north up. Turning it with
   the direction of travel (course up) could be an option.
+- **Open-source notices for the libraries.** The data and attribution page credits the data,
+  the map, the artwork and the font. The libraries the APK bundles are not listed yet: AndroidX,
+  OkHttp, Coil and Kotlin are Apache 2.0, MapLibre Native is BSD 2-Clause, whose binary
+  redistribution clause asks for its notice in the materials that come with the app. A
+  generated list of licenses on that page would cover it; best settled before the first
+  release.
+- **A switch for "worth a look".** The category settings have the six switches docs/SPEC.md
+  names; places that are only notable (a Wikipedia article, no other category) are always
+  in. A seventh switch would let them be turned off too.
 - **A walk that survives the process.** The walk lives in memory, kept alive by the
   foreground service. Should the system end the process anyway, the walk is gone; saving it
   would let the service pick it up again.

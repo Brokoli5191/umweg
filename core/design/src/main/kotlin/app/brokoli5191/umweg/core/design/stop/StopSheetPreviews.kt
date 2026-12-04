@@ -17,8 +17,9 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 
-// Previews of the stop sheet's content in both themes, in German and right-to-left. The places
-// are made up and the text is filler; previews leave the picture's frame empty.
+// Previews of the stop sheet's content in both themes, in German, right-to-left and in the
+// pseudo locales. The places are made up and the text is filler; previews leave the picture's
+// frame empty.
 
 @Preview(name = "stop, paper", showBackground = true)
 @Composable
@@ -43,6 +44,14 @@ private fun CityDataPaperPreview() = StopPreview(dark = false, PreviewStops.city
 @Preview(name = "hand-picked, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun CuratedNightPreview() = StopPreview(dark = true, PreviewStops.curated)
+
+@Preview(name = "text from elsewhere, pseudo en-XA", showBackground = true, locale = "en-rXA")
+@Composable
+private fun CreditedPseudoPreview() = StopPreview(dark = false, PreviewStops.credited)
+
+@Preview(name = "city data, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CityDataPseudoRtlPreview() = StopPreview(dark = true, PreviewStops.cityData)
 
 @Composable
 private fun StopPreview(dark: Boolean, stop: Poi) {

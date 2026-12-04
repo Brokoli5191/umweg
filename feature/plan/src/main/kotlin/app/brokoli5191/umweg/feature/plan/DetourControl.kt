@@ -82,3 +82,15 @@ private fun DetourControlRtlPreview() {
 private fun DetourControlGermanPreview() {
     UmwegTheme(darkTheme = false) { DetourStops() }
 }
+
+@Preview(name = "pseudo en-XA", widthDp = 360, locale = "en-rXA")
+@Composable
+private fun DetourControlPseudoPreview() {
+    UmwegTheme(darkTheme = false) { DetourStops() }
+}
+
+@Preview(name = "pseudo ar-XB, night", widthDp = 360, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DetourControlPseudoRtlPreview() {
+    UmwegTheme(darkTheme = true) { DetourStops() }
+}

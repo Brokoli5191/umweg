@@ -17,8 +17,9 @@ import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import kotlin.math.PI
 import kotlin.math.sin
 
-// Previews of every navigation state in both themes, right-to-left and in German. The places
-// and streets are made up; the map is a placeholder with the route sketched on it.
+// Previews of every navigation state in both themes, right-to-left, in German and in the pseudo
+// locales. The places and streets are made up; the map is a placeholder with the route
+// sketched on it.
 
 @Preview(name = "walking, paper", showBackground = true)
 @Composable
@@ -83,6 +84,14 @@ private fun ArrivedNightPreview() = NavigatePreview(dark = true, PreviewStates.a
 @Preview(name = "arrived, rtl", showBackground = true, locale = "ar")
 @Composable
 private fun ArrivedRtlPreview() = NavigatePreview(dark = false, PreviewStates.arrived)
+
+@Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
+@Composable
+private fun PassingPseudoPreview() = NavigatePreview(dark = false, PreviewStates.passing)
+
+@Preview(name = "detours walked, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DetoursWalkedPseudoRtlPreview() = NavigatePreview(dark = true, PreviewStates.detoursWalked)
 
 @Composable
 private fun NavigatePreview(dark: Boolean, state: NavigateUiState) {

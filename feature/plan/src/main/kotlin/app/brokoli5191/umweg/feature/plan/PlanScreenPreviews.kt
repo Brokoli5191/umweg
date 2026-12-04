@@ -15,8 +15,8 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import kotlin.math.PI
 import kotlin.math.sin
 
-// Previews of every plan state in both themes, right-to-left and in German. The places are
-// made up; the map is a placeholder with the route sketched on it.
+// Previews of every plan state in both themes, right-to-left, in German and in the pseudo
+// locales. The places are made up; the map is a placeholder with the route sketched on it.
 
 @Preview(name = "empty, paper", showBackground = true)
 @Composable
@@ -77,6 +77,14 @@ private fun NoStartPaperPreview() = PlanPreview(dark = false, PreviewStates.noSt
 @Preview(name = "offline, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun OfflineNightPreview() = PlanPreview(dark = true, PreviewStates.offline)
+
+@Preview(name = "suggestions, pseudo en-XA", showBackground = true, locale = "en-rXA")
+@Composable
+private fun SuggestionsPseudoPreview() = PlanPreview(dark = false, PreviewStates.suggestions)
+
+@Preview(name = "replanning, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanningPseudoRtlPreview() = PlanPreview(dark = true, PreviewStates.replanning)
 
 @Composable
 private fun PlanPreview(dark: Boolean, state: PlanUiState) {

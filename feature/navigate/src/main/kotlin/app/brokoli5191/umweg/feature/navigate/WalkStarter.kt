@@ -200,3 +200,15 @@ private fun NoPreciseLocationPaperPreview() = UmwegTheme(darkTheme = false) {
 private fun NoPreciseLocationNightPreview() = UmwegTheme(darkTheme = true) {
     StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
 }
+
+@Preview(name = "ask for notifications, pseudo en-XA", showBackground = true, locale = "en-rXA")
+@Composable
+private fun AskNotificationsPseudoPreview() = UmwegTheme(darkTheme = false) {
+    StartDialogBox(R.string.nav_ask_notifications, R.string.nav_continue, {}, R.string.nav_not_now, {}, {})
+}
+
+@Preview(name = "no precise location, pseudo ar-XB", showBackground = true, locale = "ar-rXB")
+@Composable
+private fun NoPreciseLocationPseudoRtlPreview() = UmwegTheme(darkTheme = false) {
+    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+}
