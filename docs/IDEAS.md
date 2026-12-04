@@ -40,3 +40,16 @@ the owner decides.
 - **A walk that survives the process.** The walk lives in memory, kept alive by the
   foreground service. Should the system end the process anyway, the walk is gone; saving it
   would let the service pick it up again.
+- **Positions without Google Play services.** The position comes from the fused location
+  provider, as docs/SPEC.md (section 6) asks. On a phone without Play services the plan asks
+  for a start instead, and a walk gets no position at all. A fallback to Android's own
+  `LocationManager` would cover those phones. A build without Play services would also take
+  the one library out of the APK that is not free software (the Android Software Development
+  Kit License); F-Droid checks for such dependencies before it takes an app.
+- **A coarser position for the search.** To put nearby results first, the search sends Photon
+  the exact position, or the map's center. Rounded to two decimal places (about 1 km) it
+  would say less about where the user is; whether the results stay as good needs a check.
+- **A smaller APK.** The universal release APK is about 77 MB: some 33 MB of dex that R8 does
+  not shrink yet, and MapLibre's native library for four ABIs, about 42 MB together. R8 and
+  one APK per ABI (or an App Bundle, should Umweg go to a store) would cut that sharply. R8
+  needs a test on a real device first, so that nothing reached by reflection goes missing.
