@@ -113,6 +113,14 @@ class ValhallaRouterTest {
     }
 
     @Test
+    fun aFailureOnTheseLocationsIsNoRoute() {
+        // As Valhalla answered two stops 0.4 m apart on 2026-12-04.
+        val body = """{"error_code":499,"error":"Unknown: leg_shape_index not set for intermediate location","status_code":500,"status":"Internal Server Error"}"""
+        server.enqueue(MockResponse.Builder().code(500).body(body).build())
+        assertEquals(RoutingException.Reason.NoRoute, routingFailure().reason)
+    }
+
+    @Test
     fun serverTroubleIsUnavailable() {
         server.enqueue(MockResponse.Builder().code(503).body("<html>busy</html>").build())
         assertEquals(RoutingException.Reason.Unavailable, routingFailure().reason)

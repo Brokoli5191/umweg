@@ -72,6 +72,12 @@ gets no request from the app until that time has passed (at most an hour;
   waypoints between start and destination (`WanderPlanner.MAX_WAYPOINTS`). A tree-lined
   stretch takes two, its ends, so a walk with stretches has fewer than the 8 stops
   docs/SPEC.md allows.
+- Two stops 0.4 m apart, plaques on one building, made Valhalla answer HTTP 500, error 499
+  ("Unknown: leg_shape_index not set for intermediate location", 2026-12-04); the same
+  point twice, or two points 0.5 to 20 m apart elsewhere, did not. So the planner sends a
+  waypoint within 10 m of the one before only once (`WanderPlanner.SAME_SPOT_METERS`), and
+  `ValhallaRouter` counts error 499 as no route, so that the planner drops a stop instead of
+  giving up on the walk.
 - A wander plan asks the router again after the direct walk: once for the walk through the
   stops, up to three more times when a stop has to go, and once more when the walk is much
   shorter than the detour allows. At one request a second, a plan that drops stops takes a

@@ -132,7 +132,7 @@ private fun HttpResult.toRoutingException(): RoutingException {
         null
     }
     val reason = when (error?.code) {
-        in NO_ROUTE_CODES -> Reason.NoRoute
+        in NO_ROUTE_CODES, FAILED_ON_THESE_LOCATIONS -> Reason.NoRoute
         in TOO_FAR_CODES -> Reason.TooFar
         else -> Reason.Unavailable
     }
@@ -142,6 +142,12 @@ private fun HttpResult.toRoutingException(): RoutingException {
 // Error codes from Valhalla's API reference ("Internal error codes and conditions").
 private val NO_ROUTE_CODES = setOf(170, 171, 441, 442, 443)
 private val TOO_FAR_CODES = setOf(154)
+
+/**
+ * "Unknown", with HTTP 500: Valhalla failed on this request, not in general. It did on two
+ * stops less than a metre apart (2026-12-04); a walk through other stops can still work.
+ */
+private const val FAILED_ON_THESE_LOCATIONS = 499
 
 private const val METERS_PER_KILOMETER = 1_000.0
 private const val METERS_PER_MILE = 1_609.344
