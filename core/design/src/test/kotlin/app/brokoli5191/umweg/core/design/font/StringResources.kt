@@ -44,13 +44,13 @@ internal class StringResourceFile(val file: File, val relativePath: String, val 
         fun findAll(root: File): List<StringResourceFile> =
             root.walkTopDown()
                 .onEnter { it.name != "build" && !it.name.startsWith(".") }
-                .filter { it.name == "strings.xml" && it.parentFile.name.startsWith("values") }
-                .filter { it.parentFile.parentFile.invariantSeparatorsPath.endsWith("src/main/res") }
+                .filter { it.name == "strings.xml" && it.parentFile?.name?.startsWith("values") == true }
+                .filter { it.parentFile?.parentFile?.invariantSeparatorsPath?.endsWith("src/main/res") == true }
                 .map {
                     StringResourceFile(
                         file = it,
                         relativePath = it.relativeTo(root).invariantSeparatorsPath,
-                        qualifier = it.parentFile.name.removePrefix("values"),
+                        qualifier = it.parentFile!!.name.removePrefix("values"),
                     )
                 }
                 .sortedBy { it.relativePath }
