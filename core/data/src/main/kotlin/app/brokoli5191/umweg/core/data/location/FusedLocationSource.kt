@@ -7,6 +7,7 @@ import android.location.Location
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -20,7 +21,11 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.tasks.await
 
-/** [LocationSource] on Google Play services' fused location provider (docs/SPEC.md, section 6). */
+/**
+ * [LocationSource] on Google Play services' fused location provider (docs/SPEC.md, section 6).
+ * A device without Play services, or with too old a version, has no position here: [current]
+ * answers null and [updates] stays silent, so the plan asks for a start instead.
+ */
 class FusedLocationSource(context: Context) : LocationSource {
     private val context = context.applicationContext
     private val client = LocationServices.getFusedLocationProviderClient(this.context)
@@ -38,6 +43,8 @@ class FusedLocationSource(context: Context) : LocationSource {
             (fresh ?: client.lastLocation.await())?.toFix()
         } catch (_: SecurityException) {
             null
+        } catch (_: ApiException) {
+            null // Play services missing or out of date.
         }
     }
 
