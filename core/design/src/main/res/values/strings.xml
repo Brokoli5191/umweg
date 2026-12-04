@@ -8,5 +8,9 @@
          Picks the title font: the hand font covers Latn only. See docs/TRANSLATING.md. -->
     <string name="ui_script">Latn</string>
 
+    <!-- Language code (ISO 639) of this translation. Map labels, search results and walking
+         directions are asked for in this language. See docs/TRANSLATING.md. -->
+    <string name="ui_language">en</string>
+
     <string name="map_content_description">Map</string>
 </resources>

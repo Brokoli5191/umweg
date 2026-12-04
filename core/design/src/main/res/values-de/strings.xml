@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_script">Latn</string>
+    <string name="ui_language">de</string>
 
     <string name="map_content_description">Karte</string>
 </resources>

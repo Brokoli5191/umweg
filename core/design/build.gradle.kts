@@ -36,9 +36,15 @@ dependencies {
     // Features build on the theme and Material 3 types exposed here.
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.material3)
+    // Map overlays take positions in the shared geometry type.
+    api(project(":core:wander"))
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.maplibre.android)
     // MapLibre declares OkHttp only at runtime scope; MapSetup hands it our client.
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
+
+    // android.icu formatting runs on Robolectric's Android.
+    testImplementation(libs.robolectric)
 }

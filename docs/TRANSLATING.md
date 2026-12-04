@@ -9,9 +9,12 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
 1. In every module that has `src/main/res/values/strings.xml`, copy it to
    `values-<lang>/strings.xml` (for example `values-fr/`) and translate it. Skip entries
    marked `translatable="false"`.
-2. Set `ui_script` in `core/design/src/main/res/values-<lang>/strings.xml` to the ISO 15924
-   code of the language's script (`Latn`, `Cyrl`, `Grek`, `Arab`, …). It picks the font for
-   titles and buttons.
+2. In `core/design/src/main/res/values-<lang>/strings.xml`, set
+   - `ui_script` to the ISO 15924 code of the language's script (`Latn`, `Cyrl`, `Grek`,
+     `Arab`, …). It picks the font for titles and buttons.
+   - `ui_language` to the language's ISO 639 code (`fr`, `it`, …). Search results, walking
+     directions and map labels are asked for in this language; services that do not have it
+     fall back to local names or English.
 3. Run `./gradlew testDebugUnitTest lintDebug`:
    - `FontCoverageTest` lists every character the hand font does not have. The hand font
      covers Latin-1 letters and common punctuation, not `…` (write `...`), `œ` or anything
