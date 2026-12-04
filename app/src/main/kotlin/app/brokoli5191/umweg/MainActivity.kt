@@ -21,6 +21,7 @@ class MainActivity : AppCompatActivity() {
                         geocoder = container.geocoder,
                         router = container.router,
                         locationSource = container.locationSource,
+                        places = container.places,
                         language = container.appLanguage::current,
                     )
                 }

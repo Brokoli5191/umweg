@@ -18,6 +18,10 @@ android {
             "REPO_URL" to "umweg.repoUrl",
             "PHOTON_BASE_URL" to "umweg.photonBaseUrl",
             "VALHALLA_BASE_URL" to "umweg.valhallaBaseUrl",
+            "OVERPASS_BASE_URL" to "umweg.overpassBaseUrl",
+            "WIKIPEDIA_API_URL" to "umweg.wikipediaApiUrl",
+            "WIKIDATA_API_URL" to "umweg.wikidataApiUrl",
+            "COMMONS_API_URL" to "umweg.commonsApiUrl",
         )) {
             val value = providers.gradleProperty(property).get()
             buildConfigField("String", field, "\"$value\"")
@@ -60,6 +64,9 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // The image loader shares the app's HTTP client (User-Agent, Retry-After).
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.kotlinx.serialization.json)
 }
