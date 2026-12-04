@@ -25,6 +25,16 @@ val uiLanguages: List<String> = run {
     (listOf(default) + translated).distinct().sorted()
 }
 
+/**
+ * Release signing from the environment: the release workflow decodes the keystore from the
+ * repository's secrets and passes it here (.github/workflows/release.yml). Without
+ * SIGNING_STORE_FILE, the release APK is built unsigned.
+ */
+val releaseKeystore: String? = providers.environmentVariable("SIGNING_STORE_FILE").orNull
+
+fun signingSecret(name: String): String =
+    providers.environmentVariable(name).orNull ?: error("SIGNING_STORE_FILE is set, $name is not")
+
 android {
     namespace = "app.brokoli5191.umweg"
 
@@ -67,10 +77,24 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = signingSecret("SIGNING_STORE_PASSWORD")
+                keyAlias = signingSecret("SIGNING_KEY_ALIAS")
+                keyPassword = signingSecret("SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // en-XA (accented, longer) and ar-XB (bidi) to catch truncation and RTL issues.
             isPseudoLocalesEnabled = true
+        }
+        release {
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }
