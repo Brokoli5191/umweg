@@ -1,0 +1,10 @@
+{
+  "start": {
+    "lat": 48.2109,
+    "lon": 16.3575
+  },
+  "destination": "Karlskirche",
+  "locale": "en-AT",
+  "detourStop": 3,
+  "dark": false
+}

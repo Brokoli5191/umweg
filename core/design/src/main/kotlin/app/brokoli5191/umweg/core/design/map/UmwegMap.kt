@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -97,12 +98,23 @@ fun UmwegMap(
     val colors = UmwegTheme.colors
     val description = stringResource(R.string.map_content_description)
     val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
     val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
+    val attributionPadding = PaddingValues(start = insets.calculateStartPadding(layoutDirection) + 12.dp, bottom = attributionBottom + 10.dp)
+    val context = LocalContext.current
     if (LocalInspectionMode.current) {
-        MapPlaceholder(colors, overlay, contentPadding, modifier.semantics { contentDescription = description })
+        val standIn = LocalMapStandIn.current
+        if (standIn == null) {
+            MapPlaceholder(colors, overlay, contentPadding, modifier.semantics { contentDescription = description })
+        } else {
+            val style = remember(colors.isDark) { MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL) }
+            Box(modifier.semantics { contentDescription = description }) {
+                standIn(contentPadding)
+                MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
+            }
+        }
         return
     }
-    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // The language the UI is actually shown in, not the system's: a system language without
     // a translation falls back to English, and so do the labels.
@@ -127,7 +139,6 @@ fun UmwegMap(
         }
     }
     val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     LaunchedEffect(mapView, state) {
         val ready = mapView.awaitMap()
@@ -256,17 +267,17 @@ fun UmwegMap(
                 }
             },
         )
-        MapAttribution(
-            text = style.attribution,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(
-                    start = insets.calculateStartPadding(layoutDirection) + 12.dp,
-                    bottom = attributionBottom + 10.dp,
-                ),
-        )
+        MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
     }
 }
+
+/**
+ * Draws the basemap where MapLibre cannot run, given the content padding the camera keeps
+ * clear; [UmwegMap] puts the attribution over it. Previews leave it null and get the bare
+ * paper with the overlay sketched on it. The screenshot in the README puts a map rendered by
+ * MapLibre GL JS from the same style under the real screen this way (tools/hero).
+ */
+val LocalMapStandIn = staticCompositionLocalOf<(@Composable (contentPadding: PaddingValues) -> Unit)?> { null }
 
 /** How long the route line takes to draw in (docs/SPEC.md, section 2, "Motion"). */
 private const val RevealMillis = 900

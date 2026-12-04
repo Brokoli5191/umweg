@@ -132,6 +132,15 @@ aboutLibraries {
     }
 }
 
+/**
+ * The README's screenshot is made by a test that needs the network, Node and Playwright, so it
+ * runs only when asked for: -Pumweg.hero=<png> (tools/hero/README.md).
+ */
+val heroScreenshot: String? = providers.gradleProperty("umweg.hero").orNull
+tasks.withType<Test>().configureEach {
+    if (heroScreenshot == null) exclude("app/brokoli5191/umweg/hero/**") else systemProperty("umweg.hero", heroScreenshot)
+}
+
 dependencies {
     implementation(project(":core:design"))
     implementation(project(":core:data"))
