@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">einstellungen</string>
+    <string name="settings_back">Zurück</string>
+
+    <string name="settings_appearance">aussehen</string>
+    <string name="settings_appearance_system">wie das system</string>
+    <string name="settings_appearance_light">hell</string>
+    <string name="settings_appearance_dark">dunkel</string>
+
+    <string name="settings_language">sprache</string>
+    <string name="settings_language_system">Sprache des Systems</string>
+
+    <string name="settings_icon">app-symbol</string>
+    <string name="settings_icon_hand_drawn">handgezeichnet</string>
+    <string name="settings_icon_material">material</string>
+    <string name="settings_icon_note">Dein Launcher braucht vielleicht einen Moment, bis er das neue Symbol zeigt.</string>
+
+    <string name="settings_categories">einen umweg wert</string>
+
+    <string name="settings_more">woher alles kommt</string>
+    <string name="settings_cities">städte</string>
+    <string name="settings_no_cities">Noch keine Stadtpakete. Die Wege nutzen die offenen Daten, die es überall gibt.</string>
+    <string name="settings_attribution">daten und quellen</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_open_link">öffnen</string>
+
+    <string name="credits_map_and_routes">karte, orte und wege</string>
+    <string name="credits_wikimedia">texte und bilder</string>
+    <string name="credits_umweg">diese app</string>
+
+    <string name="credits_openstreetmap_detail">Kartendaten, Orte, Suche und Fußwege. © OpenStreetMap-Mitwirkende, ODbL 1.0</string>
+    <string name="credits_openfreemap_detail">Kartenkacheln. © OpenMapTiles</string>
+    <string name="credits_photon_detail">Suche, betrieben von komoot</string>
+    <string name="credits_fossgis_detail">Betreibt die Server für Fußwege (Valhalla) und Orte (Overpass API)</string>
+    <string name="credits_fix_the_map">Stimmt etwas auf der Karte nicht?</string>
+    <string name="credits_fix_the_map_detail">Sag es OpenStreetMap, dann wird die Karte für alle besser</string>
+    <string name="credits_wikipedia_detail">Texte über Orte. CC BY-SA 4.0</string>
+    <string name="credits_commons_detail">Bilder, jeweils unter der Lizenz, die beim Bild steht</string>
+    <string name="credits_wikidata_detail">Verknüpfungen zwischen den Quellen. CC0 1.0</string>
+    <string name="credits_code">Quellcode</string>
+    <string name="credits_code_detail">Freie Software unter der GPL-3.0</string>
+    <string name="credits_artwork">Glyphen und App-Symbol</string>
+    <string name="credits_artwork_detail">Von Hand gezeichnet für %1$s. CC BY-SA 4.0</string>
+    <string name="credits_font_detail">Die Handschrift in Titeln und Knöpfen, gemacht für %1$s</string>
+</resources>

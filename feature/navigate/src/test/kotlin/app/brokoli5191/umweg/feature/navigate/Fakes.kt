@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.feature.navigate
 
+import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
@@ -77,6 +78,8 @@ internal class FakePlaces : PlaceCatalog {
         failure?.let { throw it }
         return poi.copy(image = Image("https://example.org/${poi.id}.jpg", license = "CC BY-SA 4.0"))
     }
+
+    override suspend fun packs(): List<CityPack> = emptyList()
 }
 
 /**

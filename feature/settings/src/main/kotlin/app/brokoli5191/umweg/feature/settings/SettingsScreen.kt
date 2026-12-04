@@ -1,0 +1,489 @@
+package app.brokoli5191.umweg.feature.settings
+
+import android.icu.text.ListFormatter
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.brokoli5191.umweg.core.city.CityPack
+import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.glyph.Glyph
+import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
+import app.brokoli5191.umweg.core.design.shape.HandDrawnOutline
+import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
+import app.brokoli5191.umweg.core.design.stop.glyph
+import app.brokoli5191.umweg.core.design.stop.label
+import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.poi.Category
+import java.util.Locale
+import app.brokoli5191.umweg.core.design.R as DesignR
+
+/** The pages of the settings. */
+enum class SettingsPage { Main, Cities, Attribution }
+
+/**
+ * The settings with their two read-only pages, the cities and the data and attribution. Back
+ * leaves a page for the settings, and the settings through [onBack].
+ */
+@Composable
+fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleStartEffect(viewModel) {
+        viewModel.onShown()
+        onStopOrDispose {}
+    }
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
+    val back = { if (page == SettingsPage.Main) onBack() else page = SettingsPage.Main }
+    BackHandler(onBack = back)
+    AnimatedContent(
+        targetState = page,
+        modifier = modifier,
+        transitionSpec = { fadeIn(tween(PAGE_FADE_IN_MS)) togetherWith fadeOut(tween(PAGE_FADE_OUT_MS)) },
+        label = "settings page",
+    ) { shown ->
+        when (shown) {
+            SettingsPage.Main -> SettingsScreen(state, viewModel, onOpen = { page = it }, onBack = back)
+            SettingsPage.Cities -> CitiesScreen(state, onBack = back)
+            SettingsPage.Attribution -> AttributionScreen(state, onBack = back)
+        }
+    }
+}
+
+/**
+ * Flow D, "Settings": appearance, language, launcher icon (with both variants), the categories
+ * walks pass, and the ways to the cities and the data and attribution.
+ */
+@Composable
+fun SettingsScreen(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    onOpen: (SettingsPage) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UmwegTheme.colors
+    SettingsPageLayout(stringResource(R.string.settings_title), onBack, modifier) {
+        Section(R.string.settings_appearance) {
+            InkChoices(
+                options = Appearance.entries,
+                selected = state.appearance,
+                label = { stringResource(it.label) },
+                onSelect = actions::onAppearanceChange,
+            )
+        }
+        Section(R.string.settings_language) {
+            LanguageChoices(state.languages, state.language, actions::onLanguageChange)
+        }
+        if (state.icons.size > 1) {
+            Section(R.string.settings_icon) {
+                InkChoices(
+                    options = state.icons,
+                    selected = state.icon,
+                    label = { stringResource(it.label) },
+                    onSelect = actions::onIconChange,
+                )
+                Text(
+                    stringResource(R.string.settings_icon_note),
+                    modifier = Modifier.padding(horizontal = PageMargin),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkMuted,
+                )
+            }
+        }
+        Section(R.string.settings_categories) {
+            for (category in SwitchableCategories) {
+                CategorySwitch(category, shown = category !in state.hidden) { actions.onCategoryShownChange(category, it) }
+            }
+        }
+        Section(R.string.settings_more) {
+            PageLink(
+                title = stringResource(R.string.settings_cities),
+                detail = cityNames(state.cities),
+                onClick = { onOpen(SettingsPage.Cities) },
+            )
+            PageLink(
+                title = stringResource(R.string.settings_attribution),
+                detail = stringResource(R.string.settings_version, state.version),
+                onClick = { onOpen(SettingsPage.Attribution) },
+            )
+        }
+    }
+}
+
+/** The city packs the app ships, each with the data sets it reads. Read-only for now. */
+@Composable
+fun CitiesScreen(state: SettingsUiState, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    SettingsPageLayout(stringResource(R.string.settings_cities), onBack, modifier) {
+        if (state.cities.isEmpty()) {
+            Text(
+                stringResource(R.string.settings_no_cities),
+                modifier = Modifier.padding(horizontal = PageMargin),
+                style = MaterialTheme.typography.bodyLarge,
+                color = UmwegTheme.colors.inkMuted,
+            )
+        }
+        for (pack in state.cities) CityCredits(pack)
+    }
+}
+
+/**
+ * Every source the app shows data from, with its license: the map, OpenStreetMap and the
+ * services that serve it, Wikipedia and Wikimedia, the city packs; then the app's own
+ * licenses, its version and its source code.
+ */
+@Composable
+fun AttributionScreen(state: SettingsUiState, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    SettingsPageLayout(stringResource(R.string.settings_attribution), onBack, modifier) {
+        Section(R.string.credits_map_and_routes) {
+            for (credit in MapCredits) CreditLine(credit.resolve())
+        }
+        Section(R.string.credits_wikimedia) {
+            for (credit in WikimediaCredits) CreditLine(credit.resolve())
+        }
+        for (pack in state.cities) CityCredits(pack)
+        Section(R.string.credits_umweg) {
+            CreditLine(
+                Credit(
+                    name = stringResource(R.string.credits_code),
+                    detail = stringResource(R.string.credits_code_detail),
+                    link = state.repoUrl.takeIf { it.isNotEmpty() },
+                ),
+            )
+            val app = stringResource(DesignR.string.app_name)
+            CreditLine(
+                Credit(
+                    name = stringResource(R.string.credits_artwork),
+                    detail = stringResource(R.string.credits_artwork_detail, app),
+                    link = stringResource(R.string.credits_link_cc_by_sa),
+                ),
+            )
+            CreditLine(Credit(stringResource(R.string.credits_font), stringResource(R.string.credits_font_detail, app), link = null))
+            Text(
+                stringResource(R.string.settings_version, state.version),
+                modifier = Modifier.padding(horizontal = PageMargin, vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = UmwegTheme.colors.inkMuted,
+            )
+        }
+    }
+}
+
+/** A pack's name, its own attribution lines and its data sets, each linked where it can be. */
+@Composable
+private fun CityCredits(pack: CityPack) {
+    val languages = uiLanguages(pack)
+    Column(Modifier.fillMaxWidth().padding(top = SectionGap)) {
+        HandTitle(
+            pack.name(languages),
+            modifier = Modifier.padding(horizontal = PageMargin),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(4.dp))
+        for (source in pack.sources) {
+            val name = source.names.inLanguage(languages)
+            val license = source.notice?.let { stringResource(DesignR.string.stop_source_license, source.license, it) } ?: source.license
+            CreditLine(Credit(name, license, source.link))
+        }
+        for (line in pack.attribution) {
+            CreditLine(Credit(line.text, line.license, line.url))
+        }
+    }
+}
+
+/**
+ * A page of the settings: the back button and the handwritten title, then [content] in a
+ * scrolling column on paper, clear of the system bars.
+ */
+@Composable
+private fun SettingsPageLayout(title: String, onBack: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = UmwegTheme.colors
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.paper)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = PageMargin, top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                GlyphIcon(Glyph.UiBack, contentDescription = stringResource(R.string.settings_back))
+            }
+            Spacer(Modifier.width(4.dp))
+            HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .padding(bottom = SectionGap),
+            content = content,
+        )
+    }
+}
+
+/** A handwritten section title over its rows. */
+@Composable
+private fun Section(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = SectionGap)) {
+        HandTitle(
+            stringResource(title),
+            modifier = Modifier.padding(horizontal = PageMargin, vertical = 4.dp),
+            style = MaterialTheme.typography.titleMedium,
+            color = UmwegTheme.colors.inkMuted,
+        )
+        content()
+    }
+}
+
+/**
+ * A choice among a few options as words in the title font; the chosen one is circled by a
+ * hand-drawn pen line. Read out as radio buttons.
+ */
+@Composable
+private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
+    val colors = UmwegTheme.colors
+    val locale = LocalConfiguration.current.locales[0]
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = PageMargin - ChoicePadding).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { index, option ->
+            val chosen = option == selected
+            val seed = CHOICE_SEED + index
+            val shape = remember(seed) { HandDrawnOutline(seed) }
+            Box(
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    // The line is drawn outside the clip, which only bounds the ripple.
+                    .then(if (chosen) Modifier.handDrawnBorder(colors.pen, seed) else Modifier)
+                    .clip(shape)
+                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(option) })
+                    .padding(horizontal = ChoicePadding, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(option).lowercase(locale),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (chosen) colors.pen else colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The system's language, then every language the UI is translated into, each named in itself
+ * (and read out in its own language) so that it can be found from any of them.
+ */
+@Composable
+private fun LanguageChoices(languages: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    val names = remember(languages) {
+        languages.map { tag -> tag to Locale.forLanguageTag(tag).let { it.getDisplayName(it).replaceFirstChar { c -> c.titlecase(it) } } }
+            .sortedBy { (_, name) -> name.lowercase(Locale.ROOT) }
+    }
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        RadioRow(AnnotatedString(stringResource(R.string.settings_language_system)), selected == null) { onSelect(null) }
+        for ((tag, name) in names) {
+            val text = buildAnnotatedString { withStyle(SpanStyle(localeList = LocaleList(tag))) { append(name) } }
+            RadioRow(text, selected != null && Locale.forLanguageTag(selected) == Locale.forLanguageTag(tag)) { onSelect(tag) }
+        }
+    }
+}
+
+@Composable
+private fun RadioRow(text: AnnotatedString, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = RowMinHeight)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = PageMargin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(16.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = UmwegTheme.colors.ink)
+    }
+}
+
+/** A category with its glyph and a switch; the whole row toggles it. */
+@Composable
+private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = UmwegTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = RowMinHeight)
+            .toggleable(value = shown, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = PageMargin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(category.glyph, contentDescription = null, tint = if (shown) colors.pen else colors.inkMuted)
+        Spacer(Modifier.width(16.dp))
+        Text(
+            stringResource(category.label),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.ink,
+        )
+        Switch(checked = shown, onCheckedChange = null)
+    }
+}
+
+/** A row that opens another settings page. */
+@Composable
+private fun PageLink(title: String, detail: String, onClick: () -> Unit) {
+    val colors = UmwegTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = RowMinHeight)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = PageMargin, vertical = 10.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.pen)
+        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+    }
+}
+
+/** One source: its name, what it gives and under which license; the whole row opens its page. */
+@Composable
+private fun CreditLine(credit: Credit) {
+    val colors = UmwegTheme.colors
+    val uriHandler = LocalUriHandler.current
+    val link = credit.link
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = RowMinHeight)
+            .then(
+                if (link == null) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        onClickLabel = stringResource(R.string.settings_open_link),
+                        role = Role.Button,
+                        onClick = { uriHandler.openUri(link) },
+                    )
+                },
+            )
+            .padding(horizontal = PageMargin, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(credit.name, style = MaterialTheme.typography.bodyLarge, color = if (link == null) colors.ink else colors.pen)
+            if (!credit.detail.isNullOrEmpty()) {
+                Text(credit.detail, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+            }
+        }
+        if (link != null) {
+            Spacer(Modifier.width(12.dp))
+            GlyphIcon(Glyph.UiExternalLink, contentDescription = null)
+        }
+    }
+}
+
+/** The packs' names in the UI language, joined as the language joins a list. */
+@Composable
+private fun cityNames(cities: List<CityPack>): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val language = stringResource(DesignR.string.ui_language)
+    return remember(cities, locale, language) {
+        ListFormatter.getInstance(locale).format(cities.map { it.name(listOf(language)) })
+    }
+}
+
+/** The UI language first, then the pack's own languages and English. */
+@Composable
+private fun uiLanguages(pack: CityPack): List<String> {
+    val language = stringResource(DesignR.string.ui_language)
+    return remember(pack, language) { (listOf(language) + pack.languages + ENGLISH).distinct() }
+}
+
+private fun Map<String, String>.inLanguage(languages: List<String>): String =
+    languages.firstNotNullOfOrNull { this[it] } ?: values.firstOrNull().orEmpty()
+
+@get:StringRes
+private val Appearance.label: Int
+    get() = when (this) {
+        Appearance.System -> R.string.settings_appearance_system
+        Appearance.Light -> R.string.settings_appearance_light
+        Appearance.Dark -> R.string.settings_appearance_dark
+    }
+
+@get:StringRes
+private val LauncherIcon.label: Int
+    get() = when (this) {
+        LauncherIcon.HandDrawn -> R.string.settings_icon_hand_drawn
+        LauncherIcon.Material -> R.string.settings_icon_material
+    }
+
+private val PageMargin = 24.dp
+private val SectionGap = 20.dp
+private val RowMinHeight = 56.dp
+private val ChoicePadding = 16.dp
+private const val CHOICE_SEED = 41
+private const val PAGE_FADE_IN_MS = 220
+private const val PAGE_FADE_OUT_MS = 160
+private const val ENGLISH = "en"

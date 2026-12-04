@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Title of the settings page, in the hand font. -->
+    <string name="settings_title">settings</string>
+    <!-- Content description of the back button on the settings pages. -->
+    <string name="settings_back">Back</string>
+
+    <!-- Section title: light or dark. -->
+    <string name="settings_appearance">appearance</string>
+    <!-- Appearance options, written in the hand font. -->
+    <string name="settings_appearance_system">system</string>
+    <string name="settings_appearance_light">light</string>
+    <string name="settings_appearance_dark">dark</string>
+
+    <!-- Section title: the app's language. -->
+    <string name="settings_language">language</string>
+    <!-- The first language option: whatever language the phone is set to. -->
+    <string name="settings_language_system">System language</string>
+
+    <!-- Section title: which launcher icon the app has. -->
+    <string name="settings_icon">app icon</string>
+    <!-- Launcher icon options, written in the hand font. -->
+    <string name="settings_icon_hand_drawn">hand-drawn</string>
+    <string name="settings_icon_material">material</string>
+    <string name="settings_icon_note">Your launcher may take a moment to show the new icon.</string>
+
+    <!-- Section title over the kinds of places walks may pass, each switched on or off. -->
+    <string name="settings_categories">worth a detour</string>
+
+    <!-- Section title over the links to the cities and to the data and attribution. -->
+    <string name="settings_more">where it all comes from</string>
+    <!-- Page and link title: the city packs the app ships. -->
+    <string name="settings_cities">cities</string>
+    <string name="settings_no_cities">No city packs yet. Walks use the open data that is there everywhere.</string>
+    <!-- Page and link title: every source and license. -->
+    <string name="settings_attribution">data and attribution</string>
+    <!-- The app's version, e.g. "Version 0.1.0". -->
+    <string name="settings_version">Version %1$s</string>
+    <!-- Read out for a source line that opens its web page: "double tap to open". -->
+    <string name="settings_open_link">open</string>
+
+    <!-- Data and attribution: section titles. -->
+    <string name="credits_map_and_routes">map, places and routes</string>
+    <string name="credits_wikimedia">texts and pictures</string>
+    <string name="credits_umweg">this app</string>
+
+    <string name="credits_openstreetmap_detail">Map data, places, search and walking routes. © OpenStreetMap contributors, ODbL 1.0</string>
+    <string name="credits_openfreemap" translatable="false">OpenFreeMap</string>
+    <string name="credits_openfreemap_detail">Map tiles. © OpenMapTiles</string>
+    <string name="credits_photon" translatable="false">Photon</string>
+    <string name="credits_photon_detail">Search, run by komoot</string>
+    <string name="credits_fossgis" translatable="false">FOSSGIS e.V.</string>
+    <string name="credits_fossgis_detail">Runs the servers for walking routes (Valhalla) and places (Overpass API)</string>
+    <string name="credits_fix_the_map">Something wrong on the map?</string>
+    <string name="credits_fix_the_map_detail">Tell OpenStreetMap, and the map gets better for everyone</string>
+    <string name="credits_wikipedia_detail">Texts about places. CC BY-SA 4.0</string>
+    <string name="credits_commons" translatable="false">Wikimedia Commons</string>
+    <string name="credits_commons_detail">Pictures, each under the license shown with it</string>
+    <string name="credits_wikidata" translatable="false">Wikidata</string>
+    <string name="credits_wikidata_detail">Links between the sources. CC0 1.0</string>
+    <string name="credits_code">Source code</string>
+    <string name="credits_code_detail">Free software under the GPL-3.0</string>
+    <string name="credits_artwork">Glyphs and app icon</string>
+    <!-- %1$s is the app's name. -->
+    <string name="credits_artwork_detail">Drawn by hand for %1$s. CC BY-SA 4.0</string>
+    <string name="credits_font" translatable="false">Umweg Hand</string>
+    <!-- %1$s is the app's name. -->
+    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s</string>
+
+    <!-- Pages the source lines open. -->
+    <string name="credits_link_openstreetmap" translatable="false">https://www.openstreetmap.org/copyright</string>
+    <string name="credits_link_openfreemap" translatable="false">https://openfreemap.org</string>
+    <string name="credits_link_photon" translatable="false">https://photon.komoot.io</string>
+    <string name="credits_link_fossgis" translatable="false">https://www.fossgis.de</string>
+    <string name="credits_link_fix_the_map" translatable="false">https://www.openstreetmap.org/fixthemap</string>
+    <string name="credits_link_cc_by_sa" translatable="false">https://creativecommons.org/licenses/by-sa/4.0/</string>
+    <string name="credits_link_commons" translatable="false">https://commons.wikimedia.org</string>
+    <string name="credits_link_wikidata" translatable="false">https://www.wikidata.org</string>
+</resources>

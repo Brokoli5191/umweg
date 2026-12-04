@@ -1,0 +1,169 @@
+package app.brokoli5191.umweg.feature.settings
+
+import app.brokoli5191.umweg.core.city.CityPacks
+import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.data.settings.SettingsStore
+import app.brokoli5191.umweg.core.data.settings.UserSettings
+import app.brokoli5191.umweg.core.wander.poi.Category
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val store = FakeSettingsStore()
+    private val locales = FakeLocales()
+    private val icons = FakeIcons()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    /** The view model, collected as the screen does. */
+    private fun TestScope.settings(): SettingsViewModel {
+        val vm = SettingsViewModel(
+            store = store,
+            locales = locales,
+            icons = icons,
+            languages = listOf("en", "de"),
+            cities = { listOf(city) },
+            version = "0.1.0",
+            repoUrl = "https://example.org/umweg",
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        runCurrent()
+        return vm
+    }
+
+    @Test
+    fun thePagesShowWhatIsStoredAndWhatAndroidKeeps() = runTest(dispatcher) {
+        store.state.value = UserSettings(Appearance.Dark, setOf(Category.Park))
+        locales.selected = "de"
+        icons.selected = LauncherIcon.Material
+
+        val state = settings().state.value
+        assertEquals(Appearance.Dark, state.appearance)
+        assertEquals(setOf(Category.Park), state.hidden)
+        assertEquals("de", state.language)
+        assertEquals(listOf("en", "de"), state.languages)
+        assertEquals(LauncherIcon.Material, state.icon)
+        assertEquals(LauncherIcon.entries, state.icons)
+        assertEquals(listOf("brightwater"), state.cities.map { it.id })
+        assertEquals("0.1.0", state.version)
+        assertEquals("https://example.org/umweg", state.repoUrl)
+    }
+
+    @Test
+    fun anAppearanceChosenIsStored() = runTest(dispatcher) {
+        val vm = settings()
+        vm.onAppearanceChange(Appearance.Light)
+        runCurrent()
+        assertEquals(Appearance.Light, store.state.value.appearance)
+        assertEquals(Appearance.Light, vm.state.value.appearance)
+    }
+
+    @Test
+    fun aCategorySwitchedOffIsHiddenUntilSwitchedOnAgain() = runTest(dispatcher) {
+        val vm = settings()
+        vm.onCategoryShownChange(Category.Fountain, shown = false)
+        vm.onCategoryShownChange(Category.Art, shown = false)
+        runCurrent()
+        assertEquals(setOf(Category.Fountain, Category.Art), vm.state.value.hidden)
+
+        vm.onCategoryShownChange(Category.Fountain, shown = true)
+        runCurrent()
+        assertEquals(setOf(Category.Art), vm.state.value.hidden)
+    }
+
+    @Test
+    fun aLanguageChosenBecomesThePerAppLanguage() = runTest(dispatcher) {
+        val vm = settings()
+        vm.onLanguageChange("de")
+        // The one already chosen changes nothing, so the screens are not made again.
+        vm.onLanguageChange("de")
+        runCurrent()
+        assertEquals(listOf<String?>("de"), locales.selections)
+        assertEquals("de", vm.state.value.language)
+
+        vm.onLanguageChange(null)
+        runCurrent()
+        assertEquals(listOf("de", null), locales.selections)
+        assertEquals(null, vm.state.value.language)
+    }
+
+    @Test
+    fun anIconChosenSwitchesTheLauncherEntry() = runTest(dispatcher) {
+        val vm = settings()
+        vm.onIconChange(LauncherIcon.HandDrawn)
+        assertEquals(emptyList<LauncherIcon>(), icons.selections)
+
+        vm.onIconChange(LauncherIcon.Material)
+        runCurrent()
+        assertEquals(listOf(LauncherIcon.Material), icons.selections)
+        assertEquals(LauncherIcon.Material, vm.state.value.icon)
+    }
+
+    @Test
+    fun aLanguageSetInAndroidsSettingsShowsWhenThePagesComeBack() = runTest(dispatcher) {
+        val vm = settings()
+        assertEquals(null, vm.state.value.language)
+        locales.selected = "de"
+        vm.onShown()
+        runCurrent()
+        assertEquals("de", vm.state.value.language)
+    }
+
+    private companion object {
+        val city = CityPacks.parsePack(
+            """{"id": "brightwater", "names": {"en": "Brightwater"}, "languages": ["en"], "area": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]}, "timezone": "UTC"}""",
+        )
+    }
+}
+
+private class FakeSettingsStore : SettingsStore {
+    val state = MutableStateFlow(UserSettings())
+    override val settings = state
+
+    override suspend fun setAppearance(appearance: Appearance) = state.update { it.copy(appearance = appearance) }
+
+    override suspend fun setCategoryShown(category: Category, shown: Boolean) = state.update {
+        it.copy(hiddenCategories = if (shown) it.hiddenCategories - category else it.hiddenCategories + category)
+    }
+}
+
+private class FakeLocales : AppLocales {
+    override var selected: String? = null
+    val selections = mutableListOf<String?>()
+
+    override fun select(tag: String?) {
+        selections += tag
+        selected = tag
+    }
+}
+
+private class FakeIcons : LauncherIcons {
+    override val variants = LauncherIcon.entries
+    override var selected = LauncherIcon.HandDrawn
+    val selections = mutableListOf<LauncherIcon>()
+
+    override fun select(icon: LauncherIcon) {
+        selections += icon
+        selected = icon
+    }
+}

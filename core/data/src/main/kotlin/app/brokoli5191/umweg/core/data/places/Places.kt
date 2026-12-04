@@ -24,6 +24,9 @@ interface PlaceCatalog {
     /** [poi] with its extract and picture credits, in the order of [languages]. */
     suspend fun details(poi: Poi, languages: List<String>): Poi
 
+    /** Every city pack the app ships, active here or not. */
+    suspend fun packs(): List<CityPack>
+
     /**
      * What was found in an area.
      *
@@ -97,6 +100,8 @@ class Places(
 
     /** Cached like the places. */
     override suspend fun details(poi: Poi, languages: List<String>): Poi = repository.details(poi, languages) { complete(it, languages) }
+
+    override suspend fun packs(): List<CityPack> = loaded().assets.packs.all
 
     companion object {
         /** docs/SPEC.md, section 4: the app language, then the city's local languages, then English. */
