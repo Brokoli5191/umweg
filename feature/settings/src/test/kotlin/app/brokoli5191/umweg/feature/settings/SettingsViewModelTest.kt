@@ -28,6 +28,7 @@ class SettingsViewModelTest {
     private val store = FakeSettingsStore()
     private val locales = FakeLocales()
     private val icons = FakeIcons()
+    private var licenseReads = 0
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -43,6 +44,10 @@ class SettingsViewModelTest {
             icons = icons,
             languages = listOf("en", "de"),
             cities = { listOf(city) },
+            licenses = {
+                licenseReads++
+                listOf(license)
+            },
             version = "0.1.0",
             repoUrl = "https://example.org/umweg",
         )
@@ -129,7 +134,30 @@ class SettingsViewModelTest {
         assertEquals("de", vm.state.value.language)
     }
 
+    @Test
+    fun theLicensesAreReadOnceWhenTheirPageFirstOpens() = runTest(dispatcher) {
+        val vm = settings()
+        assertEquals(null, vm.state.value.licenses)
+        assertEquals(0, licenseReads)
+
+        vm.onLicensesShown()
+        runCurrent()
+        assertEquals(listOf(license), vm.state.value.licenses)
+
+        vm.onLicensesShown()
+        runCurrent()
+        assertEquals(1, licenseReads)
+    }
+
     private companion object {
+        val license = LicenseNotice(
+            id = "MIT",
+            name = "MIT License",
+            url = "https://opensource.org/license/mit",
+            parts = listOf("Brightwater Maps"),
+            texts = listOf(NoticeText("Copyright (c) 2026 Brightwater contributors")),
+        )
+
         val city = CityPacks.parsePack(
             """{"id": "brightwater", "names": {"en": "Brightwater"}, "languages": ["en"], "area": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]}, "timezone": "UTC"}""",
         )

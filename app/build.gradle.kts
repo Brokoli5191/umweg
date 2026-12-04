@@ -1,8 +1,14 @@
+import java.util.regex.Pattern
+
 plugins {
     alias(libs.plugins.umweg.android.application)
     alias(libs.plugins.umweg.android.compose)
     // @mipmap/ic_launcher from design/app-icon/ (docs/ASSETS.md).
     alias(libs.plugins.umweg.app.icon)
+    // The libraries' licenses, and the notices of the open-source code inside Play services, for
+    // the open-source licenses page.
+    alias(libs.plugins.aboutlibraries.android)
+    alias(libs.plugins.umweg.play.services.notices)
 }
 
 /**
@@ -99,6 +105,33 @@ android {
     }
 }
 
+/**
+ * The open-source licenses page lists every library in the APK, and the font, with its license.
+ * AboutLibraries collects them while building, without the network: the license texts, with the
+ * notices the BSD licenses ask to ship, are in aboutlibraries/licenses/. A library under any
+ * other license stops the build until its notice is added. The Android SDK License is allowed
+ * for Google Play services only, the one library the GPL permission in licenses/ names.
+ */
+aboutLibraries {
+    offlineMode = true
+    collect {
+        configPath = file("aboutlibraries")
+    }
+    library {
+        requireLicense = true
+        // A BOM only lines up versions; there is nothing of it in the APK.
+        exclusionPatterns.add(Pattern.compile(".*-bom"))
+    }
+    export {
+        excludeFields.addAll("developers", "funding", "description", "organization", "scm", "website")
+    }
+    license {
+        strictMode = com.mikepenz.aboutlibraries.plugin.StrictMode.FAIL
+        allowedLicenses.addAll("Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "OFL-1.1")
+        allowedLicensesMap = mapOf("ASDKL" to listOf("com.google.android.gms"))
+    }
+}
+
 dependencies {
     implementation(project(":core:design"))
     implementation(project(":core:data"))
@@ -113,6 +146,9 @@ dependencies {
     // The image loader shares the app's HTTP client (User-Agent, Retry-After).
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.aboutlibraries.core)
 
     testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

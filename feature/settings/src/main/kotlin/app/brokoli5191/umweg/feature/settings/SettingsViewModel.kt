@@ -17,10 +17,11 @@ import kotlinx.coroutines.launch
 /**
  * The settings: appearance and categories from [store]; language and launcher icon from
  * Android, which keeps those itself; the city packs and the app's version for the cities and
- * attribution pages.
+ * attribution pages; the open-source licenses.
  *
  * @param languages the languages the UI is translated into (BuildConfig).
  * @param cities the city packs the app ships, read once.
+ * @param licenses the open-source licenses page, read once, when it first opens.
  */
 class SettingsViewModel(
     private val store: SettingsStore,
@@ -28,9 +29,12 @@ class SettingsViewModel(
     private val icons: LauncherIcons,
     languages: List<String>,
     cities: suspend () -> List<CityPack>,
+    private val licenses: suspend () -> List<LicenseNotice>,
     version: String,
     repoUrl: String,
 ) : ViewModel(), SettingsActions {
+    private var licensesAsked = false
+
     private val local = MutableStateFlow(
         SettingsUiState(
             languages = languages,
@@ -56,6 +60,16 @@ class SettingsViewModel(
     /** The pages came to the front: the language may have been changed in Android's settings. */
     fun onShown() {
         local.update { it.copy(language = locales.selected, icon = icons.selected) }
+    }
+
+    /** The open-source licenses page opened: its notices are read the first time. */
+    fun onLicensesShown() {
+        if (licensesAsked) return
+        licensesAsked = true
+        viewModelScope.launch {
+            val notices = licenses()
+            local.update { it.copy(licenses = notices) }
+        }
     }
 
     override fun onAppearanceChange(appearance: Appearance) {

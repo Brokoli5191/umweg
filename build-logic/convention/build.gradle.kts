@@ -44,6 +44,10 @@ gradlePlugin {
             id = "umweg.app.icon"
             implementationClass = "AppIconConventionPlugin"
         }
+        register("playServicesNotices") {
+            id = "umweg.play.services.notices"
+            implementationClass = "PlayServicesNoticesConventionPlugin"
+        }
         register("jvmLibrary") {
             id = "umweg.jvm.library"
             implementationClass = "JvmLibraryConventionPlugin"

@@ -36,6 +36,22 @@
     <string name="settings_attribution">data and attribution</string>
     <!-- The app's version, e.g. "Version 0.1.0". -->
     <string name="settings_version">Version %1$s</string>
+    <!-- Page and link title: the licenses of the libraries and the font the app is built with. -->
+    <string name="settings_licenses">open-source licenses</string>
+    <string name="settings_licenses_detail">The libraries the app is built on, and its font, each with its license</string>
+
+    <!-- Open-source licenses: how many parts of the app, libraries or the font, are under one. -->
+    <plurals name="licenses_parts">
+        <item quantity="one">%d part of the app</item>
+        <item quantity="other">%d parts of the app</item>
+    </plurals>
+    <!-- The entry for the open-source code inside Google Play services, with its notices. -->
+    <string name="licenses_play_services">Open-source parts of Google Play services</string>
+    <!-- Section titles on a license's page: what is under it, and its text. -->
+    <string name="licenses_parts_title">parts of the app</string>
+    <string name="licenses_text_title">full text</string>
+    <!-- Opens a license whose text the app does not ship. -->
+    <string name="licenses_read">Read the license</string>
 
     <!-- Data and attribution: section titles. -->
     <string name="credits_map_and_routes">map, places and routes</string>
@@ -65,7 +81,7 @@
     <string name="credits_artwork_detail">Drawn by hand for %1$s. CC BY-SA 4.0</string>
     <string name="credits_font" translatable="false">Umweg Hand</string>
     <!-- %1$s is the app's name. -->
-    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s</string>
+    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s. SIL Open Font License 1.1</string>
 
     <!-- Pages the source lines open. -->
     <string name="credits_link_openstreetmap" translatable="false">https://www.openstreetmap.org/copyright</string>
@@ -74,6 +90,7 @@
     <string name="credits_link_fossgis" translatable="false">https://www.fossgis.de</string>
     <string name="credits_link_fix_the_map" translatable="false">https://www.openstreetmap.org/fixthemap</string>
     <string name="credits_link_cc_by_sa" translatable="false">https://creativecommons.org/licenses/by-sa/4.0/</string>
+    <string name="credits_link_ofl" translatable="false">https://openfontlicense.org</string>
     <string name="credits_link_commons" translatable="false">https://commons.wikimedia.org</string>
     <string name="credits_link_wikidata" translatable="false">https://www.wikidata.org</string>
 </resources>

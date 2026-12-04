@@ -40,6 +40,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,11 +78,12 @@ import java.util.Locale
 import app.brokoli5191.umweg.core.design.R as DesignR
 
 /** The pages of the settings. */
-enum class SettingsPage { Main, Cities, Attribution }
+enum class SettingsPage { Main, Cities, Attribution, Licenses, License }
 
 /**
- * The settings with their two read-only pages, the cities and the data and attribution. Back
- * leaves a page for the settings, and the settings through [onBack].
+ * The settings with their read-only pages: the cities, the data and attribution, and from there
+ * the open-source licenses. Back leaves a page for the one it was opened from, and the settings
+ * through [onBack].
  */
 @Composable
 fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -91,8 +93,16 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         onStopOrDispose {}
     }
     var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
-    val back = { if (page == SettingsPage.Main) onBack() else page = SettingsPage.Main }
+    // The id of the license shown on the License page.
+    var license by rememberSaveable { mutableStateOf<String?>(null) }
+    val back: () -> Unit = {
+        val parent = page.parent
+        if (parent == null) onBack() else page = parent
+    }
     BackHandler(onBack = back)
+    LaunchedEffect(page) {
+        if (page == SettingsPage.Licenses || page == SettingsPage.License) viewModel.onLicensesShown()
+    }
     AnimatedContent(
         targetState = page,
         modifier = modifier,
@@ -102,10 +112,28 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         when (shown) {
             SettingsPage.Main -> SettingsScreen(state, viewModel, onOpen = { page = it }, onBack = back)
             SettingsPage.Cities -> CitiesScreen(state, onBack = back)
-            SettingsPage.Attribution -> AttributionScreen(state, onBack = back)
+            SettingsPage.Attribution -> AttributionScreen(state, onLicenses = { page = SettingsPage.Licenses }, onBack = back)
+            SettingsPage.Licenses -> LicensesScreen(
+                state.licenses,
+                onOpen = {
+                    license = it.id
+                    page = SettingsPage.License
+                },
+                onBack = back,
+            )
+            SettingsPage.License -> LicenseScreen(state.licenses?.firstOrNull { it.id == license }, onBack = back)
         }
     }
 }
+
+/** The page Back leaves this one for; none for the settings themselves. */
+private val SettingsPage.parent: SettingsPage?
+    get() = when (this) {
+        SettingsPage.Main -> null
+        SettingsPage.Cities, SettingsPage.Attribution -> SettingsPage.Main
+        SettingsPage.Licenses -> SettingsPage.Attribution
+        SettingsPage.License -> SettingsPage.Licenses
+    }
 
 /**
  * Flow D, "Settings": appearance, language, launcher icon (with both variants), the categories
@@ -187,10 +215,11 @@ fun CitiesScreen(state: SettingsUiState, onBack: () -> Unit, modifier: Modifier 
 /**
  * Every source the app shows data from, with its license: the map, OpenStreetMap and the
  * services that serve it, Wikipedia and Wikimedia, the city packs; then the app's own
- * licenses, its version and its source code.
+ * licenses, the way to the open-source licenses of what it is built with, its version and its
+ * source code.
  */
 @Composable
-fun AttributionScreen(state: SettingsUiState, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     SettingsPageLayout(stringResource(R.string.settings_attribution), onBack, modifier) {
         Section(R.string.credits_map_and_routes) {
             for (credit in MapCredits) CreditLine(credit.resolve())
@@ -215,7 +244,18 @@ fun AttributionScreen(state: SettingsUiState, onBack: () -> Unit, modifier: Modi
                     link = stringResource(R.string.credits_link_cc_by_sa),
                 ),
             )
-            CreditLine(Credit(stringResource(R.string.credits_font), stringResource(R.string.credits_font_detail, app), link = null))
+            CreditLine(
+                Credit(
+                    name = stringResource(R.string.credits_font),
+                    detail = stringResource(R.string.credits_font_detail, app),
+                    link = stringResource(R.string.credits_link_ofl),
+                ),
+            )
+            PageLink(
+                title = stringResource(R.string.settings_licenses),
+                detail = stringResource(R.string.settings_licenses_detail),
+                onClick = onLicenses,
+            )
             Text(
                 stringResource(R.string.settings_version, state.version),
                 modifier = Modifier.padding(horizontal = PageMargin, vertical = 8.dp),
@@ -249,11 +289,17 @@ private fun CityCredits(pack: CityPack) {
 }
 
 /**
- * A page of the settings: the back button and the handwritten title, then [content] in a
- * scrolling column on paper, clear of the system bars.
+ * A page of the settings: the back button and the handwritten title, in up to [titleLines]
+ * lines, over [body], on paper, clear of the system bars at the top and the sides.
  */
 @Composable
-private fun SettingsPageLayout(title: String, onBack: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsPageFrame(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier,
+    titleLines: Int = 1,
+    body: @Composable ColumnScope.() -> Unit,
+) {
     val colors = UmwegTheme.colors
     Column(
         modifier
@@ -271,8 +317,16 @@ private fun SettingsPageLayout(title: String, onBack: () -> Unit, modifier: Modi
                 GlyphIcon(Glyph.UiBack, contentDescription = stringResource(R.string.settings_back))
             }
             Spacer(Modifier.width(4.dp))
-            HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+            HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = titleLines)
         }
+        body()
+    }
+}
+
+/** A page of the settings with [content] in a scrolling column, clear of the system bars. */
+@Composable
+internal fun SettingsPageLayout(title: String, onBack: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    SettingsPageFrame(title, onBack, modifier) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -286,7 +340,7 @@ private fun SettingsPageLayout(title: String, onBack: () -> Unit, modifier: Modi
 
 /** A handwritten section title over its rows. */
 @Composable
-private fun Section(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = SectionGap)) {
         HandTitle(
             stringResource(title),
@@ -396,7 +450,7 @@ private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolea
 
 /** A row that opens another settings page. */
 @Composable
-private fun PageLink(title: String, detail: String, onClick: () -> Unit) {
+internal fun PageLink(title: String, detail: String, onClick: () -> Unit) {
     val colors = UmwegTheme.colors
     Column(
         Modifier
@@ -413,7 +467,7 @@ private fun PageLink(title: String, detail: String, onClick: () -> Unit) {
 
 /** One source: its name, what it gives and under which license; the whole row opens its page. */
 @Composable
-private fun CreditLine(credit: Credit) {
+internal fun CreditLine(credit: Credit) {
     val colors = UmwegTheme.colors
     val open = rememberLinkOpener()
     val link = credit.link
@@ -483,8 +537,8 @@ private val LauncherIcon.label: Int
         LauncherIcon.Material -> R.string.settings_icon_material
     }
 
-private val PageMargin = 24.dp
-private val SectionGap = 20.dp
+internal val PageMargin = 24.dp
+internal val SectionGap = 20.dp
 private val RowMinHeight = 56.dp
 private val ChoicePadding = 16.dp
 private const val CHOICE_SEED = 41

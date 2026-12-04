@@ -43,7 +43,7 @@ internal fun Project.configureTestRootDir() {
     val root = rootProject.layout.projectDirectory
     val rootPath = root.asFile.absolutePath
     val repoFiles = rootProject.fileTree(root) {
-        include("*/src/main/**", "*/*/src/main/**", "design/**", "docs/*.json")
+        include("*/src/main/**", "*/*/src/main/**", "design/**", "docs/*.json", "licenses/**")
         exclude("**/build/**")
     }
     tasks.withType<Test>().configureEach {

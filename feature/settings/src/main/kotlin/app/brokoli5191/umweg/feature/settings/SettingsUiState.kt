@@ -14,6 +14,7 @@ import app.brokoli5191.umweg.core.wander.poi.Category
  * @property cities the city packs the app ships.
  * @property version the app's version name.
  * @property repoUrl the app's source code.
+ * @property licenses the open-source licenses page; null until it has been read.
  */
 data class SettingsUiState(
     val appearance: Appearance = Appearance.System,
@@ -25,6 +26,7 @@ data class SettingsUiState(
     val cities: List<CityPack> = emptyList(),
     val version: String = "",
     val repoUrl: String = "",
+    val licenses: List<LicenseNotice>? = null,
 )
 
 /** The categories the settings switch on and off; places of the others are always walked past. */

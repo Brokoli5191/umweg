@@ -28,6 +28,7 @@ import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.visit.Visits
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.feature.navigate.NavigationSession
+import app.brokoli5191.umweg.feature.settings.LicenseNotice
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +115,11 @@ class AppContainer(context: Context) {
 
     /** Drops cached places nobody asked for in a long time; younger ones still serve offline. */
     suspend fun trimCache() = poiRepository.purge(olderThan = CACHE_KEPT)
+
+    private val resources = context.resources
+
+    /** The open-source licenses page, as the build collected it. */
+    suspend fun openSourceNotices(): List<LicenseNotice> = OpenSourceNotices.read(resources)
 
     private companion object {
         val CACHE_KEPT = 60.days

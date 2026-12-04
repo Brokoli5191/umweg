@@ -31,8 +31,8 @@ in the titles are drawn by hand.
   for 10 seconds and Umweg plans again from where you are, keeping the stops that still fit.
   An eye button shows or hides the other places nearby.
 - **Settings.** Light, dark or system appearance; English or German; a hand-drawn or a
-  Material launcher icon; categories on and off; the installed city packs; and a page that
-  credits every source of data.
+  Material launcher icon; categories on and off; the installed city packs; a page that
+  credits every source of data, and one with the licenses of everything the app is built on.
 
 Umweg runs on Android 9 or newer. Your position comes from Google Play services; on a phone
 without them you can still plan a walk from an address, but not follow it.
@@ -173,3 +173,7 @@ the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
 
 E-mail: [brokoli5191@gmx.de](mailto:brokoli5191@gmx.de). Bugs and ideas are best filed as
 [GitHub issues](https://github.com/Brokoli5191/umweg/issues).
+  The app lists each library with its license, and the notices of the open-source code
+  inside Play services, on its open-source licenses page (settings, then data and
+  attribution). The build collects them; a library under a license it doesn't know stops the
+  build.

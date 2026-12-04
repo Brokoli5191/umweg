@@ -70,6 +70,7 @@ class MainActivity : AppCompatActivity() {
                                 icons = container.launcherIcons,
                                 languages = BuildConfig.UI_LANGUAGES.toList(),
                                 cities = container.places::packs,
+                                licenses = container::openSourceNotices,
                                 version = BuildConfig.VERSION_NAME,
                                 repoUrl = BuildConfig.REPO_URL,
                             )
