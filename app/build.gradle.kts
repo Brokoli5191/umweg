@@ -13,8 +13,15 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        val repoUrl = providers.gradleProperty("umweg.repoUrl").get()
-        buildConfigField("String", "REPO_URL", "\"$repoUrl\"")
+        // Endpoints live in gradle.properties, so a self-hosted instance needs no code change.
+        for ((field, property) in listOf(
+            "REPO_URL" to "umweg.repoUrl",
+            "PHOTON_BASE_URL" to "umweg.photonBaseUrl",
+            "VALHALLA_BASE_URL" to "umweg.valhallaBaseUrl",
+        )) {
+            val value = providers.gradleProperty(property).get()
+            buildConfigField("String", field, "\"$value\"")
+        }
     }
 
     buildFeatures {
@@ -25,6 +32,14 @@ android {
         // Per-app language on Android 13+: locales_config.xml from the shipped value folders.
         // The default folder is English, declared in res/resources.properties.
         generateLocaleConfig = true
+    }
+
+    bundle {
+        // The in-app language switch needs every language in the base APK; without Play
+        // Core there is no way to download one later.
+        language {
+            enableSplit = false
+        }
     }
 
     buildTypes {
@@ -44,6 +59,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     testImplementation(libs.kotlinx.serialization.json)
 }

@@ -4,4 +4,25 @@
     <string name="detour_direct">direkt</string>
     <string name="detour_long_way">auf Umwegen</string>
     <string name="detour_more">+%1$s</string>
+
+    <string name="plan_where_to">Wohin?</string>
+    <string name="plan_from_my_location">von meinem Standort</string>
+    <string name="plan_from_here">von hier aus</string>
+    <string name="plan_change_start">Start ändern</string>
+    <string name="plan_new">Neuer Plan</string>
+    <string name="plan_clear">Löschen</string>
+    <string name="plan_searching">Suche...</string>
+    <string name="plan_search_nothing">Nichts gefunden.</string>
+    <string name="plan_search_failed">Die Suche antwortet gerade nicht.</string>
+
+    <string name="plan_detour_heading">wie sehr darf\'s ein Umweg sein?</string>
+    <string name="plan_locating">Ich suche deinen Standort...</string>
+    <string name="plan_planning">Ich zeichne den Weg...</string>
+    <string name="plan_summary">%1$s · %2$s · %3$s</string>
+    <string name="plan_extra">+%1$s Umweg</string>
+    <string name="plan_failed_no_start">Wo fängst du an? Gib oben einen Start ein.</string>
+    <string name="plan_failed_no_route">Zwischen den beiden gibt es keinen Fußweg.</string>
+    <string name="plan_failed_too_far">Zu weit zum Gehen.</string>
+    <string name="plan_failed_unavailable">Der Routendienst antwortet gerade nicht.</string>
+    <string name="plan_retry">Nochmal</string>
 </resources>

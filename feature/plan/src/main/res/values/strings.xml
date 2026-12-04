@@ -2,10 +2,44 @@
 <resources>
     <!-- Detour control on the plan screen: how much longer the walk may take. Read by accessibility services as the slider's name. -->
     <string name="detour_control">Detour</string>
-    <!-- Detour control: label at the 0 % end, also spoken for that stop. -->
+    <!-- Detour control: label at the 0 % end, also spoken for that stop. Also ends the route summary when the walk takes no detour. -->
     <string name="detour_direct">direct</string>
     <!-- Detour control: label at the far end. -->
     <string name="detour_long_way">the long way round</string>
     <!-- Detour control: spoken value of a stop. %1$s is a percentage formatted for the language, e.g. "15%". -->
     <string name="detour_more">+%1$s</string>
+
+    <!-- Plan screen: placeholder of the destination field. Shown in the hand font, lowercase. -->
+    <string name="plan_where_to">Where to?</string>
+    <!-- Plan screen: placeholder of the start field. Left empty, the walk starts at the current position. Shown in the hand font, lowercase. -->
+    <string name="plan_from_my_location">from my location</string>
+    <!-- Plan screen: link under the destination field; opens the start field. -->
+    <string name="plan_from_here">from here</string>
+    <!-- Accessibility: what tapping the link "from here" does. -->
+    <string name="plan_change_start">change the start</string>
+    <!-- Content description of the "+" button: forgets the plan and starts a new one. -->
+    <string name="plan_new">New plan</string>
+    <!-- Content description of the button that empties a place field. -->
+    <string name="plan_clear">Clear</string>
+    <!-- Search status under a place field. -->
+    <string name="plan_searching">Looking...</string>
+    <string name="plan_search_nothing">Nothing found.</string>
+    <string name="plan_search_failed">The search is not answering right now.</string>
+
+    <!-- Heading above the detour control. Shown in the hand font, lowercase. -->
+    <string name="plan_detour_heading">how much of a detour?</string>
+    <!-- Route status while waiting for the current position. -->
+    <string name="plan_locating">Finding where you are...</string>
+    <!-- Route status while the route is being planned. -->
+    <string name="plan_planning">Drawing the way...</string>
+    <!-- Route summary: %1$s distance ("3.4 km"), %2$s walking time ("41 min"), %3$s the extra time (plan_extra, or detour_direct when there is none). -->
+    <string name="plan_summary">%1$s · %2$s · %3$s</string>
+    <!-- Extra walking time of the detour over the direct way. %1$s is a duration, e.g. "6 min". -->
+    <string name="plan_extra">+%1$s detour</string>
+    <string name="plan_failed_no_start">Where do you start? Enter a start above.</string>
+    <string name="plan_failed_no_route">There is no walking way between these two.</string>
+    <string name="plan_failed_too_far">Too far to walk.</string>
+    <string name="plan_failed_unavailable">The route service is not answering right now.</string>
+    <!-- Button after a failed request. -->
+    <string name="plan_retry">Try again</string>
 </resources>
