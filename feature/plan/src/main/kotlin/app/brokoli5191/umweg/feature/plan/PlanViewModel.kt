@@ -7,6 +7,7 @@ import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.data.visit.RecentVisits
 import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
@@ -108,7 +109,11 @@ class PlanViewModel(
     init {
         viewModelScope.launch {
             searches.receiveAsFlow().collectLatest { command ->
-                if (command is SearchCommand.Query) search(command.text)
+                when (command) {
+                    is SearchCommand.Query -> search(command.text)
+                    is SearchCommand.Submit -> search(command.text, submit = true)
+                    SearchCommand.Stop -> Unit
+                }
             }
         }
         viewModelScope.launch {
@@ -132,7 +137,16 @@ class PlanViewModel(
     override fun onEditingChange(field: PlanField?) {
         val before = local.value.editing
         if (field == before) return
-        local.update { it.copy(editing = field, suggestions = emptyList(), search = SearchStatus.Idle) }
+        local.update { s ->
+            val shown = s.copy(editing = field, suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Idle)
+            // Left without a new pick: the field says what the plan goes to.
+            val name = before?.let { s.picked(it)?.name }
+            when {
+                before == null || name == null || s.query(before) == name -> shown
+                before == PlanField.Destination -> shown.copy(destinationQuery = name, queryRevision = s.queryRevision + 1)
+                else -> shown.copy(startQuery = name, queryRevision = s.queryRevision + 1)
+            }
+        }
         if (field == null) {
             searches.trySend(SearchCommand.Stop)
         } else {
@@ -155,7 +169,14 @@ class PlanViewModel(
     }
 
     override fun onSubmit(field: PlanField) {
-        local.value.suggestions.firstOrNull()?.let(::onPlacePicked)
+        val state = local.value
+        val text = state.query(field).trim()
+        if (state.suggestionsFor == text) {
+            state.suggestions.firstOrNull()?.let(::onPlacePicked)
+        } else {
+            // The list is for an older query: search now, without the pause, and pick from that.
+            searches.trySend(SearchCommand.Submit(text))
+        }
     }
 
     override fun onShowStartField() {
@@ -218,12 +239,12 @@ class PlanViewModel(
      * the position.
      */
     fun onWalkEnded(arrived: Boolean) {
+        // The position from before the walk is long out of date.
+        lastFix = null
         if (arrived) {
             onNewPlan()
             return
         }
-        // The position from before the walk is long out of date.
-        lastFix = null
         plan()
     }
 
@@ -252,23 +273,24 @@ class PlanViewModel(
         if (local.value.route is RouteState.Locating) plan()
     }
 
-    private suspend fun search(text: String) {
+    private suspend fun search(text: String, submit: Boolean = false) {
         val query = text.trim()
         if (query.length < MIN_QUERY_LENGTH) {
-            local.update { it.copy(suggestions = emptyList(), search = SearchStatus.Idle) }
+            local.update { it.copy(suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Idle) }
             return
         }
-        delay(SEARCH_DEBOUNCE_MS)
+        if (!submit) delay(SEARCH_DEBOUNCE_MS)
         local.update { it.copy(search = SearchStatus.Searching) }
         val places = try {
             geocoder.search(query, near = lastFix?.position ?: mapCenter, language = language())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            local.update { it.copy(suggestions = emptyList(), search = SearchStatus.Failed) }
+            local.update { it.copy(suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Failed) }
             return
         }
-        local.update { it.copy(suggestions = places, search = if (places.isEmpty()) SearchStatus.NoResults else SearchStatus.Idle) }
+        local.update { it.copy(suggestions = places, suggestionsFor = query, search = if (places.isEmpty()) SearchStatus.NoResults else SearchStatus.Idle) }
+        if (submit) places.firstOrNull()?.let(::onPlacePicked)
     }
 
     private fun plan() {
@@ -373,7 +395,14 @@ class PlanViewModel(
         }
         placeLanguages = found.languages
         val weights = found.packs.fold(Scoring.DEFAULT_WEIGHTS) { weights, pack -> weights + pack.categoryWeights }
-        val recent = visits.recent()
+        val recent = try {
+            visits.recent()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Novelty is a nicety: a full disk must not stop the plan.
+            RecentVisits(emptySet())
+        }
         val scoring = Scoring(weights, language = found.languages.first(), visited = { it in recent })
         val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
         val candidates = withContext(compute) {
@@ -427,6 +456,9 @@ class PlanViewModel(
 
     private sealed interface SearchCommand {
         data class Query(val text: String) : SearchCommand
+
+        /** The search key: look up [text] now and pick the first place. */
+        data class Submit(val text: String) : SearchCommand
 
         data object Stop : SearchCommand
     }

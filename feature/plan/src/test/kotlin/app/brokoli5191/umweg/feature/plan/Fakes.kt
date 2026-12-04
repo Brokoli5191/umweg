@@ -21,6 +21,7 @@ import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.Waypoint
+import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -74,6 +75,9 @@ internal class FakePlaces : PlaceCatalog {
     var languages: List<String> = listOf("de", "en")
     var failure: Exception? = null
 
+    /** Thrown by [find] from this call on (counted from 1), if set. */
+    var failureFromFind: Int? = null
+
     /** Thrown by [details], if set. */
     var detailsFailure: Exception? = null
 
@@ -87,6 +91,7 @@ internal class FakePlaces : PlaceCatalog {
         finds += Find(box, appLanguage)
         delay(findMillis)
         failure?.let { throw it }
+        failureFromFind?.let { if (finds.size >= it) throw IOException("offline") }
         return PlaceCatalog.Found(PoiBatch(places, trees), packs, languages, failed = emptyList(), treeCredits = treeCredits)
     }
 
@@ -106,11 +111,17 @@ internal class FakeVisits : VisitLog {
     /** Ids of places walked past lately. */
     var recent: Set<String> = emptySet()
 
+    /** Thrown by [recent], if set. */
+    var failure: Exception? = null
+
     override suspend fun record(places: List<Poi>) {
         recorded += places
     }
 
-    override suspend fun recent(): RecentVisits = RecentVisits(recent)
+    override suspend fun recent(): RecentVisits {
+        failure?.let { throw it }
+        return RecentVisits(recent)
+    }
 }
 
 internal fun poi(id: String, category: Category, position: LatLon, name: String? = id, source: SourceKind = SourceKind.OpenStreetMap) =

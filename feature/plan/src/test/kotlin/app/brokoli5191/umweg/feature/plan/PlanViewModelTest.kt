@@ -639,6 +639,113 @@ class PlanViewModelTest {
         assertNotNull(vm.walk)
     }
 
+    @Test
+    fun theSearchKeyIgnoresSuggestionsForAnOlderQuery() = runTest(dispatcher) {
+        geocoder.places = { query -> listOf(place(if (query == "Kar") "Karlsruhe" else "Karlsplatz")) }
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Kar")
+        advanceUntilIdle()
+        assertEquals(listOf("Karlsruhe"), vm.state.value.suggestions.map { it.name })
+
+        vm.onQueryChange(PlanField.Destination, "Karlsplatz")
+        advanceTimeBy(100) // Within the pause: the list is still the old one.
+        vm.onSubmit(PlanField.Destination)
+        advanceUntilIdle()
+        assertEquals("Karlsplatz", vm.state.value.destination?.name)
+        assertEquals(listOf("Kar", "Karlsplatz"), geocoder.requests.map { it.query })
+    }
+
+    @Test
+    fun theSearchKeyTakesTheFirstOfCurrentSuggestions() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Karlsplatz")
+        advanceUntilIdle()
+        vm.onSubmit(PlanField.Destination)
+        advanceUntilIdle()
+        assertEquals("Karlsplatz", vm.state.value.destination?.name)
+        assertEquals(1, geocoder.requests.size)
+    }
+
+    @Test
+    fun afterArrivingTheNextWalkStartsWhereTheWalkerIs() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(granted = true)
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
+        runCurrent()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+
+        vm.onWalkEnded(arrived = true)
+        runCurrent()
+        val elsewhere = LatLon(48.3, 16.5)
+        location.current = Fix(elsewhere, bearing = null, accuracyMeters = 10f)
+        router.requests.clear()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(elsewhere, router.requests.first().first().position)
+    }
+
+    @Test
+    fun editingWithoutANewPickRestoresTheFieldsPlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        for ((field, name) in listOf(PlanField.Destination to "Fairground", PlanField.Start to "Station")) {
+            for (typed in listOf("Stephan", "")) {
+                val revision = vm.state.value.queryRevision
+                vm.onEditingChange(field)
+                vm.onQueryChange(field, typed)
+                vm.onEditingChange(null)
+                runCurrent()
+                val state = vm.state.value
+                assertEquals(name, state.query(field))
+                assertEquals(revision + 1, state.queryRevision)
+                assertTrue(state.route is RouteState.Ready)
+            }
+        }
+    }
+
+    @Test
+    fun aFieldWithoutAPickedPlaceKeepsItsText() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Stephan")
+        vm.onEditingChange(null)
+        runCurrent()
+        assertEquals("Stephan", vm.state.value.destinationQuery)
+        assertEquals(0, vm.state.value.queryRevision)
+    }
+
+    @Test
+    fun visitsThatCannotBeReadCountAsNoVisits() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
+        visits.failure = IllegalStateException("database or disk is full")
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun aFailedSecondLookupKeepsTheFirst() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK.replace("\"timezone\"", "\"circuity\": 1.1, \"timezone\"")))
+        places.failureFromFind = 2
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(2, places.finds.size)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
     private companion object {
         val TEST_PACK = """
             {

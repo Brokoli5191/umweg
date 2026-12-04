@@ -53,6 +53,8 @@ sealed interface RouteState {
  * @property editing the field that has focus; its suggestions are shown.
  * @property queryRevision counts the times the view model set the queries itself (a picked
  *   place, a cleared field), as opposed to the user typing; the fields then take them over.
+ * @property suggestionsFor the (trimmed) query the [suggestions] were found for; they are stale
+ *   while the field says something else.
  * @property start null: the walk starts at the current position.
  * @property askForLocation the screen should ask for the location permission now.
  * @property detourStop index into the detour levels of the detour control.
@@ -68,6 +70,7 @@ data class PlanUiState(
     val queryRevision: Int = 0,
     val editing: PlanField? = null,
     val suggestions: List<Place> = emptyList(),
+    val suggestionsFor: String = "",
     val search: SearchStatus = SearchStatus.Idle,
     val startFieldShown: Boolean = false,
     val start: Place? = null,
@@ -85,6 +88,12 @@ data class PlanUiState(
     fun query(field: PlanField): String = when (field) {
         PlanField.Destination -> destinationQuery
         PlanField.Start -> startQuery
+    }
+
+    /** The place picked for [field], if any. */
+    fun picked(field: PlanField): Place? = when (field) {
+        PlanField.Destination -> destination
+        PlanField.Start -> start
     }
 
     companion object {
