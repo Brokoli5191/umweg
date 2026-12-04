@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.cache.PoiDatabase
 import app.brokoli5191.umweg.core.data.cache.PoiRepository
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
+import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -64,7 +65,7 @@ class PlacesTest {
             global = listOf(Fake("osm"), Fake("wikipedia")),
             fallbackTrees = Fake("osm-trees"),
             citySource = { pack, spec -> Fake("${pack.id}/${spec.id}") },
-            complete = { poi, languages -> poi.copy(text = Text("in ${languages.first()}", languages.first())) },
+            complete = { poi, languages -> Details(poi.copy(text = Text("in ${languages.first()}", languages.first()))) },
         )
     }
 

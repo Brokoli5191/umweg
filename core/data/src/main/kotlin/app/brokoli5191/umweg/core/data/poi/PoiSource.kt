@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -40,6 +41,12 @@ interface PoiSource {
         val POI_TTL: Duration = 7.days
     }
 }
+
+/**
+ * A place as the detail sheet shows it. [final] is false when a lookup it depends on failed and
+ * the place is shown with what there was instead: it is not worth keeping, the next look asks again.
+ */
+data class Details(val poi: Poi, val final: Boolean = true)
 
 /** The first of [languages] that [values] has a non-blank entry for, with that language. */
 internal fun pick(values: Map<String, String>, languages: List<String>): Pair<String, String>? =

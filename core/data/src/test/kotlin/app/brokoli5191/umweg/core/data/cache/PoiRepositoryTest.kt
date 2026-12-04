@@ -11,6 +11,7 @@ import app.brokoli5191.umweg.core.data.fixture
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.PoiSource
+import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -190,7 +191,7 @@ class PoiRepositoryTest {
     fun detailsAreCompletedOnce() = runTest {
         val poi = Poi("osm:node/1", Category.Historic, LatLon(48.2085, 16.3731), Attribution(SourceKind.OpenStreetMap), name = "Stock im Eisen")
         var calls = 0
-        val complete: suspend (Poi) -> Poi = { calls++; it.copy(text = Text("Ein Baumstamm voller Nägel.", "de")) }
+        val complete: suspend (Poi) -> Details = { calls++; Details(it.copy(text = Text("Ein Baumstamm voller Nägel.", "de"))) }
         val first = repository.details(poi, listOf("de", "en"), complete = complete)
         val second = repository.details(poi, listOf("de", "en"), complete = complete)
         assertEquals(1, calls)
@@ -273,6 +274,42 @@ class PoiRepositoryTest {
             assertFalse(again.failed)
             assertEquals(3, server.requestCount)
             assertEquals(first.batch.places.map { it.id }.toSet(), again.batch.places.map { it.id }.toSet())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun detailsFromAFailedWikidataLookupAreShownButNotCached() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val base = server.url("/%s/w/api.php").toString().replace("%25s", "%s")
+            val details = WikipediaDetails(OkHttpClient(), base, wikidataUrl = server.url("/wikidata/w/api.php").toString())
+            val poi = Poi(
+                id = "wikipedia:de:44568",
+                category = Category.Notable,
+                position = LatLon(48.20833333, 16.37222222),
+                attribution = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0"),
+                name = "Virgilkapelle",
+                wikidata = "Q1516408",
+                article = Article("de", "Virgilkapelle"),
+            )
+            val languages = listOf("en", "de")
+            // Wikidata answers with an error: the place's own article is shown, in the wrong language.
+            server.ok(fixture("wikipedia/geosearch_toobig_de.json"))
+            server.ok(fixture("wikipedia/details_virgilkapelle_de.json"))
+            val shown = repository.details(poi, languages) { details.complete(it, languages) }
+            assertTrue(shown.text?.value.orEmpty().startsWith("Die Virgilkapelle"))
+            assertEquals(2, server.requestCount)
+            // Not cached: the next call asks again. Now Wikidata answers: no English article, which is an answer.
+            server.ok("""{"entities":{"Q1516408":{"type":"item","id":"Q1516408"}}}""")
+            server.ok(fixture("wikipedia/details_virgilkapelle_de.json"))
+            assertEquals(shown, repository.details(poi, languages) { details.complete(it, languages) })
+            assertEquals(4, server.requestCount)
+            // That one is cached.
+            repository.details(poi, languages) { details.complete(it, languages) }
+            assertEquals(4, server.requestCount)
         } finally {
             server.close()
         }

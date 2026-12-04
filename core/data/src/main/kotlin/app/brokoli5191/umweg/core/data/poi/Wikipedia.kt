@@ -130,11 +130,14 @@ class WikipediaDetails(
     private val wikidataUrl: String = WIKIDATA_API,
     private val commonsUrl: String = COMMONS_API,
 ) {
-    /** [poi] with its text and image filled in where the article or the image file has them. */
-    suspend fun complete(poi: Poi, languages: List<String>): Poi {
-        val article = article(poi, languages)
+    /**
+     * [poi] with its text and image filled in where the article or the image file has them;
+     * not [Details.final] if Wikidata could not say which article is in the wanted language.
+     */
+    suspend fun complete(poi: Poi, languages: List<String>): Details {
+        val (article, final) = article(poi, languages)
         val file = poi.image?.file?.takeIf { poi.image?.license == null }
-        if (article == null && file == null) return poi
+        if (article == null && file == null) return Details(poi, final)
         // Files of the shared repository resolve through every wiki; without an article, ask Commons.
         val base = if (article != null) api(apiUrl, article.language) else commonsUrl.toHttpUrl()
         val titles = listOfNotNull(article?.title, file?.let { "File:$it" })
@@ -143,6 +146,8 @@ class WikipediaDetails(
             .addQueryParameter("format", "json")
             .addQueryParameter("formatversion", "2")
             .addQueryParameter("prop", "extracts|imageinfo|info")
+            // A title may name a redirect, whose own page has no extract.
+            .addQueryParameter("redirects", "1")
             .addQueryParameter("exintro", "1")
             .addQueryParameter("explaintext", "1")
             .addQueryParameter("exsentences", "4")
@@ -153,8 +158,10 @@ class WikipediaDetails(
             .addQueryParameter("titles", titles.joinToString("|"))
             .build()
         val body = client.fetch(Request.Builder().url(url).build()).successBody(SOURCE)
-        val pages = readQuery(body, if (article != null) "$SOURCE details" else "Commons details").query?.pages.orEmpty()
-        val articlePage = pages.firstOrNull { it.ns == 0 && it.missing != true }
+        val query = readQuery(body, if (article != null) "$SOURCE details" else "Commons details").query
+        val pages = query?.pages.orEmpty()
+        val wanted = article?.let { query?.resolve(it.title) }
+        val articlePage = pages.firstOrNull { it.ns == 0 && it.missing != true && it.title == wanted }
         val filePage = pages.firstOrNull { it.ns == 6 }?.imageinfo?.firstOrNull()
         val ownArticle = poi.attribution.source == SourceKind.Wikipedia
         val text = articlePage?.extract?.trim()?.takeIf { it.isNotEmpty() }?.let { extract ->
@@ -174,7 +181,7 @@ class WikipediaDetails(
                 )
             }
         }
-        return poi.copy(
+        val completed = poi.copy(
             article = if (articlePage != null) article else poi.article,
             text = text ?: poi.text,
             image = image,
@@ -184,17 +191,19 @@ class WikipediaDetails(
                 poi.attribution
             },
         )
+        return Details(completed, final)
     }
 
     /**
      * The place's own article if it is in the first of [languages]; otherwise the first article
-     * Wikidata links the place's item to, in the order of [languages]. When Wikidata cannot be
-     * asked, the place's own article.
+     * Wikidata links the place's item to, in the order of [languages]; the place's own article
+     * if there is none. When Wikidata cannot be asked, the place's own article too, but then the
+     * answer is not final.
      */
-    private suspend fun article(poi: Poi, languages: List<String>): Article? {
+    private suspend fun article(poi: Poi, languages: List<String>): Pair<Article?, Boolean> {
         val own = poi.article
-        val item = poi.wikidata ?: return own
-        if (own != null && own.language == languages.firstOrNull()) return own
+        val item = poi.wikidata ?: return own to true
+        if (own != null && own.language == languages.firstOrNull()) return own to true
         val sites = languages.distinct().associateBy { "${it.replace('-', '_')}wiki" }
         val url = wikidataUrl.toHttpUrl().newBuilder()
             .addQueryParameter("action", "wbgetentities")
@@ -210,11 +219,11 @@ class WikipediaDetails(
             response.error?.let { throw SourceUnavailableException("Wikidata: ${it.code} ${it.info}") }
             response.entities[item]?.sitelinks.orEmpty()
         } catch (e: IOException) {
-            return own
+            return own to false
         } catch (e: SerializationException) {
-            return own
+            return own to false
         }
-        return sites.entries.firstNotNullOfOrNull { (site, language) -> links[site]?.title?.let { Article(language, it) } } ?: own
+        return (sites.entries.firstNotNullOfOrNull { (site, language) -> links[site]?.title?.let { Article(language, it) } } ?: own) to true
     }
 
     private companion object {
@@ -318,7 +327,21 @@ private class QueryResponse(
 private class ApiError(val code: String = "", val info: String = "")
 
 @Serializable
-private class Query(val pages: List<Page> = emptyList())
+private class Query(
+    val pages: List<Page> = emptyList(),
+    val normalized: List<TitleChange> = emptyList(),
+    val redirects: List<TitleChange> = emptyList(),
+) {
+    /** The title of the page [title] ends up on: normalized first, then through the redirects (chains are resolved). */
+    fun resolve(title: String): String {
+        var at = normalized.firstOrNull { it.from == title }?.to ?: title
+        repeat(redirects.size) { at = redirects.firstOrNull { it.from == at }?.to ?: return at }
+        return at
+    }
+}
+
+@Serializable
+private class TitleChange(val from: String = "", val to: String = "")
 
 @Serializable
 private class Page(

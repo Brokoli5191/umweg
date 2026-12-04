@@ -121,7 +121,7 @@ class WikipediaTest {
             article = Article("de", "Haas-Haus"),
         )
         val wikidata = server.url("/wikidata/w/api.php").toString()
-        val complete = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
+        val complete = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de")).poi
 
         val links = server.takeRequest().url
         assertEquals("/wikidata/w/api.php", links.encodedPath)
@@ -174,7 +174,7 @@ class WikipediaTest {
             article = Article("de", "Virgilkapelle"),
             image = Image(url = "https://thumb.example/virgil.jpg", file = "Virgilkapelle_bwmarchitekten_05.jpg"),
         )
-        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en"))
+        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en")).poi
 
         val url = server.takeRequest().url
         assertEquals("/de/w/api.php", url.encodedPath)
@@ -201,7 +201,7 @@ class WikipediaTest {
             attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
             text = Text("A statue."),
         )
-        assertEquals(poi, WikipediaDetails(client, api()).complete(poi, listOf("de", "en")))
+        assertEquals(Details(poi), WikipediaDetails(client, api()).complete(poi, listOf("de", "en")))
         assertEquals(0, server.requestCount)
     }
 
@@ -257,9 +257,45 @@ class WikipediaTest {
         server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
         val poi = virgilkapelle.copy(wikidata = "Q1516408")
         val wikidata = server.url("/wikidata/w/api.php").toString()
-        WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
         assertEquals("/wikidata/w/api.php", server.takeRequest().url.encodedPath)
         assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
+        // Shown, but not an answer worth keeping.
+        assertFalse(details.final)
+        assertEquals(Article("de", "Virgilkapelle"), details.poi.article)
+    }
+
+    @Test
+    fun anItemWithoutAnArticleInTheWantedLanguageKeepsTheOwnOneAsAFinalAnswer() = runTest {
+        server.enqueue(ok("""{"entities":{"Q1516408":{"type":"item","id":"Q1516408"}}}"""))
+        server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+        assertTrue(details.final)
+        assertEquals("de", details.poi.text?.language)
+    }
+
+    @Test
+    fun aTitleThatNamesARedirectGetsTheTargetsText() = runTest {
+        // Not recorded (Wikipedia answered 429 from the sandbox): the fixture follows the documented
+        // format, mediawiki.org/wiki/API:Query, "Resolving redirects". The redirect's own page is not in it.
+        server.enqueue(ok(fixture("wikipedia/details_stephansdom_redirect_de.json")))
+        val poi = Poi(
+            id = "osm:way/212496461",
+            category = Category.Historic,
+            position = LatLon(48.2086, 16.3731),
+            attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+            name = "Stephansdom",
+            article = Article("de", "Wiener Stephansdom"),
+        )
+        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en")).poi
+
+        val url = server.takeRequest().url
+        assertEquals("1", url.queryParameter("redirects"))
+        assertEquals("Wiener Stephansdom", url.queryParameter("titles"))
+        assertTrue(complete.text!!.value.startsWith("Der Stephansdom ist die Domkirche"))
+        assertEquals("https://de.wikipedia.org/wiki/Stephansdom", complete.text?.credit?.link)
+        assertEquals(Article("de", "Wiener Stephansdom"), complete.article)
     }
 
     @Test

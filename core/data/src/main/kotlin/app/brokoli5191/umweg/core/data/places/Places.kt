@@ -4,6 +4,7 @@ import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.city.SourceSpec
 import app.brokoli5191.umweg.core.data.cache.PoiRepository
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog.Found
+import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.poi.Attribution
@@ -64,7 +65,7 @@ class Places(
     private val global: List<PoiSource>,
     private val fallbackTrees: PoiSource?,
     private val citySource: (CityPack, SourceSpec) -> PoiSource,
-    private val complete: suspend (Poi, List<String>) -> Poi,
+    private val complete: suspend (Poi, List<String>) -> Details,
 ) : PlaceCatalog {
     private val mutex = Mutex()
     private var loaded: Loaded? = null

@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.data.cache
 
+import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -80,13 +81,13 @@ class PoiRepository internal constructor(
         trees = dao.trees(key, box.south, box.west, box.north, box.east).map { TreePoint(it.id, LatLon(it.lat, it.lon), it.species) },
     )
 
-    /** [poi] as [complete] fills it in for [languages], cached for [ttl]. */
-    suspend fun details(poi: Poi, languages: List<String>, ttl: Duration = PoiSource.POI_TTL, complete: suspend (Poi) -> Poi): Poi {
+    /** [poi] as [complete] fills it in for [languages], cached for [ttl] unless the result is not [Details.final]. */
+    suspend fun details(poi: Poi, languages: List<String>, ttl: Duration = PoiSource.POI_TTL, complete: suspend (Poi) -> Details): Poi {
         val now = clock()
         val key = "${poi.id}|${languages.joinToString(",")}"
         dao.detail(key, now - ttl.inWholeMilliseconds)?.let { cached -> decode(cached)?.let { return it } }
-        val completed = complete(poi)
-        dao.upsertDetail(DetailRow(key, json.encodeToString(Poi.serializer(), completed), now))
+        val (completed, final) = complete(poi)
+        if (final) dao.upsertDetail(DetailRow(key, json.encodeToString(Poi.serializer(), completed), now))
         return completed
     }
 
