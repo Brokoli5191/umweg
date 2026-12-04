@@ -6,8 +6,10 @@ import app.brokoli5191.umweg.core.data.cache.PoiRepository
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog.Found
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -29,8 +31,18 @@ interface PlaceCatalog {
      *   packs' local languages, English.
      * @property failed the ids of the sources that could not be asked; what they had cached is
      *   in [batch] all the same.
+     * @property treeCredits whom to credit for the trees, by the id of their source.
      */
-    data class Found(val batch: PoiBatch, val packs: List<CityPack>, val languages: List<String>, val failed: List<String>)
+    data class Found(
+        val batch: PoiBatch,
+        val packs: List<CityPack>,
+        val languages: List<String>,
+        val failed: List<String>,
+        val treeCredits: Map<String, Attribution> = emptyMap(),
+    ) {
+        /** Whom to credit for [tree]: its source, the part of its id before the first colon. */
+        fun credit(tree: TreePoint): Attribution? = treeCredits[tree.id.substringBefore(':')]
+    }
 }
 
 /**
@@ -79,6 +91,7 @@ class Places(
             packs = active,
             languages = languages,
             failed = results.filter { (_, result) -> result.failed }.map { (id, _) -> id },
+            treeCredits = sources.mapNotNull { source -> source.treeCredit(languages)?.let { source.id to it } }.toMap(),
         )
     }
 

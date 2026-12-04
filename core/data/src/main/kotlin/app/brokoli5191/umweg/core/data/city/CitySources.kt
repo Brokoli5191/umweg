@@ -50,6 +50,8 @@ private class CitySource(private val pack: CityPack, private val spec: SourceSpe
         }
         return mapper.map(records, languages).copy(truncated = truncated)
     }
+
+    override fun treeCredit(languages: List<String>): Attribution = mapper.attribution(languages)
 }
 
 /** The request for [box]; static files ignore it. Extra `params` override the defaults. */
@@ -101,14 +103,17 @@ private fun f(value: Double) = String.format(Locale.ROOT, "%.6f", value)
 internal class RecordMapper(private val pack: CityPack, private val spec: SourceSpec, private val sourceId: String) {
     private val fields = spec.fields
 
+    /** The dataset as the source line names it, in the first of [languages] it has. */
+    fun attribution(languages: List<String>) = Attribution(
+        source = SourceKind.CityData,
+        license = spec.license,
+        name = spec.name(languages),
+        link = spec.link,
+        notice = spec.notice,
+    )
+
     fun map(records: List<Record>, languages: List<String>): PoiBatch {
-        val attribution = Attribution(
-            source = SourceKind.CityData,
-            license = spec.license,
-            name = spec.name(languages),
-            link = spec.link,
-            notice = spec.notice,
-        )
+        val attribution = attribution(languages)
         val places = mutableListOf<Poi>()
         val trees = mutableListOf<TreePoint>()
         records.forEachIndexed { index, record ->

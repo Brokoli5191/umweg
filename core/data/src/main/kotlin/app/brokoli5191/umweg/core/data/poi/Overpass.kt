@@ -53,6 +53,10 @@ class OverpassTreeSource(private val client: Call.Factory, baseUrl: String, priv
         return PoiBatch(trees = elements.flatMap { it.toTrees() }, truncated = elements.size >= limit)
     }
 
+    /** Stretches are made of many trees: the credit links the license, not one element. */
+    override fun treeCredit(languages: List<String>) =
+        Attribution(source = SourceKind.OpenStreetMap, license = "ODbL", link = "https://www.openstreetmap.org/copyright")
+
     companion object {
         const val ROW_SPACING_METERS = 10.0
     }

@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -26,6 +27,13 @@ interface PoiSource {
      * @throws java.io.IOException if the source cannot be reached or answers with an error.
      */
     suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch
+
+    /**
+     * Whom to credit for the street trees [fetch] returns, named in the first of [languages]
+     * the source has: a tree-lined stretch made of them is shown with it. Null if the source
+     * has no trees.
+     */
+    fun treeCredit(languages: List<String>): Attribution? = null
 
     companion object {
         /** docs/SPEC.md, section 4: places are cached for seven days. */

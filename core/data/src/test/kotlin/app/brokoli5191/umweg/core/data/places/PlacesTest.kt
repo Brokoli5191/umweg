@@ -16,10 +16,12 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -34,11 +36,11 @@ class PlacesTest {
     private val asked = mutableListOf<Pair<String, List<String>>>()
     private val down = mutableSetOf<String>()
 
-    /** The 1st district around the examples of the `wien` pack. */
-    private val vienna = BoundingBox(south = 48.205, west = 16.36, north = 48.215, east = 16.38)
+    /** Around the hand-picked examples of the `wien` pack. */
+    private val inPack = BoundingBox(south = 48.205, west = 16.36, north = 48.215, east = 16.38)
 
-    /** Graz: no pack. */
-    private val graz = BoundingBox(south = 47.065, west = 15.43, north = 47.075, east = 15.445)
+    /** A city without a pack. */
+    private val noPack = BoundingBox(south = 47.065, west = 15.43, north = 47.075, east = 15.445)
 
     private inner class Fake(override val id: String) : PoiSource {
         override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
@@ -47,6 +49,8 @@ class PlacesTest {
             val middle = LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
             return PoiBatch(places = listOf(Poi("$id:1", Category.Art, middle, Attribution(SourceKind.OpenStreetMap))))
         }
+
+        override fun treeCredit(languages: List<String>) = Attribution(SourceKind.CityData, name = "$id, ${languages.first()}")
     }
 
     @Before
@@ -69,7 +73,7 @@ class PlacesTest {
 
     @Test
     fun aCityUsesItsPackAndItsLanguages() = runTest {
-        val found = places.find(vienna, appLanguage = "en")
+        val found = places.find(inPack, appLanguage = "en")
         assertEquals(listOf("wien"), found.packs.map { it.id })
         assertEquals(listOf("en", "de"), found.languages)
         // The pack has a tree inventory, so OpenStreetMap's trees are not asked for.
@@ -84,7 +88,7 @@ class PlacesTest {
 
     @Test
     fun outsideEveryPackOnlyTheGlobalSourcesRun() = runTest {
-        val found = places.find(graz, appLanguage = "de")
+        val found = places.find(noPack, appLanguage = "de")
         assertTrue(found.packs.isEmpty())
         assertEquals(listOf("de", "en"), found.languages)
         assertEquals(setOf("osm", "wikipedia", "osm-trees"), asked.map { it.first }.toSet())
@@ -92,9 +96,17 @@ class PlacesTest {
     }
 
     @Test
+    fun treesAreCreditedToTheirSource() = runTest {
+        val found = places.find(inPack, appLanguage = "en")
+        val tree = TreePoint("wien/baumkataster:42", LatLon(48.21, 16.37))
+        assertEquals("wien/baumkataster, en", found.credit(tree)?.name)
+        assertNull(found.credit(tree.copy(id = "elsewhere:1")))
+    }
+
+    @Test
     fun aFailingSourceIsNamedAndTheRestStillCounts() = runTest {
         down += "wikipedia"
-        val found = places.find(vienna, appLanguage = "de")
+        val found = places.find(inPack, appLanguage = "de")
         assertEquals(listOf("wikipedia"), found.failed)
         assertTrue(found.batch.places.any { it.id.startsWith("osm:") })
     }

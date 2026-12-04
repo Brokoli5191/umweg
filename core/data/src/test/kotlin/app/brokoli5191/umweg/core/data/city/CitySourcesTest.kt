@@ -25,7 +25,7 @@ class CitySourcesTest {
     private val client = OkHttpClient()
     private val box = BoundingBox(south = 48.2075, west = 16.37, north = 48.2095, east = 16.374)
 
-    private val wien: CityPack = CityPacks.parsePack(
+    private val pack: CityPack = CityPacks.parsePack(
         File(checkNotNull(System.getProperty("umweg.rootDir"))).resolve("app/src/main/assets/cities/wien/city.json").readText(),
     )
 
@@ -36,8 +36,8 @@ class CitySourcesTest {
     fun stop() = server.close()
 
     /** The pack's source, pointed at the mock server instead of the city's WFS. */
-    private fun wienSource(id: String) = wien.sources.single { it.id == id }.let { spec ->
-        citySource(wien, spec.copy(url = server.url("/daten/geo").toString()), client)
+    private fun packSource(id: String) = pack.sources.single { it.id == id }.let { spec ->
+        citySource(pack, spec.copy(url = server.url("/daten/geo").toString()), client)
     }
 
     private fun ok(body: String) = MockResponse.Builder().code(200).body(body).build()
@@ -46,7 +46,7 @@ class CitySourcesTest {
     fun anAnswerAtTheLimitIsMarkedCutOff() = runTest {
         val art = fixture("wien/wfs_kunstwerke_stephansplatz.json")
         server.enqueue(ok(art))
-        assertEquals(false, wienSource("kunstwerke").fetch(box, listOf("de")).truncated)
+        assertEquals(false, packSource("kunstwerke").fetch(box, listOf("de")).truncated)
         val root = kotlinx.serialization.json.Json.parseToJsonElement(art)
         assertTrue(cutOff(root, limit = 11))
         assertEquals(false, cutOff(root, limit = 12))
@@ -60,7 +60,7 @@ class CitySourcesTest {
     @Test
     fun treesOfTheTreeInventory() = runTest {
         server.enqueue(ok(fixture("wien/wfs_baumkataster_stephansplatz.json")))
-        val source = wienSource("baumkataster")
+        val source = packSource("baumkataster")
         val batch = source.fetch(box, listOf("de", "en"))
 
         val url = server.takeRequest().url
@@ -84,7 +84,7 @@ class CitySourcesTest {
     @Test
     fun publicArtWithCategoriesFromTheType() = runTest {
         server.enqueue(ok(fixture("wien/wfs_kunstwerke_stephansplatz.json")))
-        val places = wienSource("kunstwerke").fetch(box, listOf("en", "de")).places
+        val places = packSource("kunstwerke").fetch(box, listOf("en", "de")).places
 
         assertEquals(11, places.size)
         val fountain = places.single { it.name == "Leopoldsbrunnen" }
@@ -103,7 +103,7 @@ class CitySourcesTest {
 
     @Test
     fun yearsAreTheFirstOneWritten() {
-        val mapper = RecordMapper(wien, wien.sources.single { it.id == "kunstwerke" }, "wien/kunstwerke")
+        val mapper = RecordMapper(pack, pack.sources.single { it.id == "kunstwerke" }, "wien/kunstwerke")
         val record = Record(
             id = null,
             fields = mapOf("ID" to "1", "OBJEKTTITEL" to "X", "TYP" to "Unbekannt", "ENTSTEHUNG" to "1913 / 1958 (Kopie)"),
