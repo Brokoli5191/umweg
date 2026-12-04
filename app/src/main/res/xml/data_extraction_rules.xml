@@ -9,8 +9,13 @@
   - mbgl-offline.db: MapLibre's tile cache. MapLibre Native keeps it in Context.getFilesDir()
     unless the manifest sets com.mapbox.SetStorageExternal (it does not); it can reach tens of MB
     and would push the app over the 25 MB backup quota, which stops the whole backup.
+  - navigation.xml: the shared preferences of feature/navigate (WalkStarter), which hold the
+    notifications_asked flag. Restored on a new phone where notifications are not granted, it
+    would keep the app from ever asking again.
   - Each database with its -wal, -shm and -journal files: `path` takes no wildcards.
-  What is left is the settings file (files/datastore/settings.preferences_pb).
+  What is left is the settings file (files/datastore/settings.preferences_pb), and a few small,
+  harmless files: shared_prefs/MapboxSharedPreferences.xml, the empty *.db.lck files, the
+  marker files of ProfileInstaller and, on Android 12 and lower, AppCompat's locale file.
   Keep backup_rules.xml (Android 9 to 11) in step.
 -->
 <data-extraction-rules>
@@ -27,6 +32,7 @@
         <exclude domain="file" path="mbgl-offline.db-wal" />
         <exclude domain="file" path="mbgl-offline.db-shm" />
         <exclude domain="file" path="mbgl-offline.db-journal" />
+        <exclude domain="sharedpref" path="navigation.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="places.db" />
@@ -37,5 +43,6 @@
         <exclude domain="file" path="mbgl-offline.db-wal" />
         <exclude domain="file" path="mbgl-offline.db-shm" />
         <exclude domain="file" path="mbgl-offline.db-journal" />
+        <exclude domain="sharedpref" path="navigation.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -19,4 +19,5 @@
     <exclude domain="file" path="mbgl-offline.db-wal" />
     <exclude domain="file" path="mbgl-offline.db-shm" />
     <exclude domain="file" path="mbgl-offline.db-journal" />
+    <exclude domain="sharedpref" path="navigation.xml" />
 </full-backup-content>
