@@ -1,9 +1,9 @@
 {
   "start": {
-    "lat": 48.2109,
-    "lon": 16.3575
+    "lat": 48.2153,
+    "lon": 16.3589
   },
-  "destination": "Karlskirche",
+  "destination": "Augarten",
   "locale": "en-AT",
   "detourStop": 3,
   "dark": false
