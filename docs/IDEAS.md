@@ -21,7 +21,10 @@ the owner decides.
   walk, each other adds next to nothing to it. So the greedy insertion takes them together:
   from the Westbahnhof to the MuseumsQuartier, four of eight stops were at the same point
   (2026-12-04). A minimum distance between stops, or such places shown as one stop, would
-  leave room for others.
+  leave room for others. Stolpersteine are the worst case: in central Vienna they are about a
+  third of the OSM places in a block (659 of 2000 in a 6x6-cell block, 2026-12-05), several per
+  house and often with a picture, so they can fill the stops of a walk along one street.
+  Showing those at one address as one stop, or a switch for them, would leave room for others.
 - **Say why a detour is the direct walk.** With nothing to visit in the corridor (no data
   there, or every source offline and nothing cached), the plan is the direct walk and the
   summary reads "direct". A short note would tell that apart from a deliberate 0 %.
@@ -60,9 +63,22 @@ the owner decides.
   needs a test on a real device first, so that nothing reached by reflection goes missing.
 - **A link to the privacy policy in the app.** The data and attribution page in the settings
   could link to docs/PRIVACY.md.
-- **A block that always fails.** When Overpass cannot answer a block (it runs out of memory at
-  the query's `maxsize`), nothing is stored for it, so every plan asks for it again, and the
-  load stops at the first failing block, so the later blocks are never asked. Splitting a
-  failing block into quarters, as is done for a truncated answer, would help.
+- **Keep the screen on during a walk.** The screen goes dark on the phone's timeout, and the
+  walker has to wake it to see the map. An option in the settings could keep it on while the walk
+  is on screen, at the cost of battery.
+- **Ask for notifications again from the settings.** After "Not now" before the first walk,
+  the app never asks again, so the notifications stay off unless the user finds the system
+  settings. A line in the app's settings could take them there, or ask once more.
+- **Stable ids for tree-lined stretches.** A stretch's id is its lowest tree id, and the
+  corridor cuts streets differently from plan to plan, so a stretch walked last week can come
+  back with a new id and miss the 30-day novelty. Cutting stretches at fixed points along the
+  street, or recording visits by the trees they hold, would keep it.
+- **Places on a block's edge.** Rows are stored at their centre but replaced by box, so a way
+  whose centre lies in one block but whose shape touches only the next can drop out of the
+  cache until that block is refreshed. Replacing rows by the block that fetched them would
+  keep it.
+- **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
+  centre of its bounding box, which can lie off the object; the walk then aims at that point.
+  Taking the point of the way nearest the route, or only named ways, would help.
 - **Very long walks.** The cache asks for many cells at once, which is a load spike on the
   servers. Capping the number of blocks per plan, or spacing them out, would smooth it.

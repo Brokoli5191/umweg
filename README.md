@@ -128,7 +128,8 @@ hand font, that the colors keep their contrast, that city packs match their sche
 no text the user sees is written into the code. The service endpoints are in
 [gradle.properties](gradle.properties) (`umweg.*`), except the city data endpoints, which are
 in the city packs (`app/src/main/assets/cities/`); to use your own instances, change them
-there.
+there. They need a public HTTPS address: Android blocks plain HTTP for this app, and Android 17
+asks apps for a local-network permission (`ACCESS_LOCAL_NETWORK`) that Umweg doesn't request.
 
 CI builds a debug APK from every push. Open the run in the Actions tab; the APK is under
 Artifacts for 14 days. Downloading it needs a GitHub login. Debug and release builds are
