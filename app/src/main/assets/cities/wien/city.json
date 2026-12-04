@@ -1,0 +1,118 @@
+{
+  "$schema": "../../../../../../docs/city.schema.json",
+  "id": "wien",
+  "names": {
+    "de": "Wien",
+    "en": "Vienna"
+  },
+  "languages": ["de"],
+  "area": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [16.1794, 48.1704],
+        [16.2129, 48.1241],
+        [16.217, 48.1225],
+        [16.3109, 48.1177],
+        [16.4088, 48.1161],
+        [16.438, 48.1182],
+        [16.5782, 48.1342],
+        [16.5787, 48.136],
+        [16.5798, 48.1495],
+        [16.5788, 48.1584],
+        [16.5496, 48.2635],
+        [16.5155, 48.2881],
+        [16.439, 48.3184],
+        [16.4258, 48.3235],
+        [16.4227, 48.3242],
+        [16.4195, 48.3244],
+        [16.3956, 48.3244],
+        [16.3913, 48.3242],
+        [16.205, 48.2645],
+        [16.2034, 48.2636],
+        [16.1936, 48.2502],
+        [16.1911, 48.2444],
+        [16.1825, 48.2231],
+        [16.1794, 48.1704]
+      ]
+    ]
+  },
+  "timezone": "Europe/Vienna",
+  "sources": [
+    {
+      "id": "baumkataster",
+      "type": "wfs-geojson",
+      "names": {
+        "de": "Baumkataster",
+        "en": "Tree inventory"
+      },
+      "url": "https://data.wien.gv.at/daten/geo",
+      "layer": "ogdwien:BAUMKATOGD",
+      "params": {
+        "propertyName": "BAUM_ID,GATTUNG_ART,PFLANZJAHR,SHAPE"
+      },
+      "license": "CC BY 4.0",
+      "notice": "Datenquelle: Stadt Wien – data.wien.gv.at",
+      "link": "https://www.data.gv.at/katalog/dataset/c91a4635-8b7d-43fe-9b27-d95dec8392a7",
+      "fields": {
+        "id": "BAUM_ID",
+        "category": {
+          "value": "tree"
+        },
+        "species": "GATTUNG_ART",
+        "year": "PFLANZJAHR",
+        "skip": {
+          "GATTUNG_ART": [
+            "Jungbaum wird gepflanzt"
+          ]
+        }
+      }
+    },
+    {
+      "id": "kunstwerke",
+      "type": "wfs-geojson",
+      "names": {
+        "de": "Kunstwerke im öffentlichen Raum",
+        "en": "Public art"
+      },
+      "url": "https://data.wien.gv.at/daten/geo",
+      "layer": "ogdwien:KUNSTWERKOGD",
+      "params": {
+        "propertyName": "ID,OBJEKTTITEL,TYP,BESCHREIBUNG,ENTSTEHUNG,SHAPE"
+      },
+      "license": "CC BY 4.0",
+      "notice": "Datenquelle: Stadt Wien – data.wien.gv.at",
+      "link": "https://www.data.gv.at/katalog/dataset/3ff63cf5-8d04-4be5-9449-96411ae9fc36",
+      "fields": {
+        "id": "ID",
+        "name": {
+          "field": "OBJEKTTITEL"
+        },
+        "category": {
+          "field": "TYP",
+          "map": {
+            "Profanplastiken/Kunst am Bau freistehend": "art",
+            "Kunst am Bau wandgebunden": "art",
+            "Denkmäler": "historic",
+            "Gedenktafeln": "historic",
+            "Sakrale Kleindenkmäler": "historic",
+            "Grabmäler/Grabhaine": "historic",
+            "Brunnen": "fountain"
+          },
+          "default": "art"
+        },
+        "description": {
+          "field": "BESCHREIBUNG"
+        },
+        "year": "ENTSTEHUNG"
+      }
+    }
+  ],
+  "attribution": [
+    {
+      "text": "Datenquelle: Stadt Wien – data.wien.gv.at",
+      "license": "CC BY 4.0",
+      "url": "https://data.wien.gv.at"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "../../../../../../docs/curated.schema.json",
+  "places": [
+    {
+      "id": "example-ankeruhr",
+      "example": true,
+      "names": {
+        "de": "Ankeruhr",
+        "en": "Anker Clock"
+      },
+      "lat": 48.210761,
+      "lon": 16.3736753,
+      "category": "curiosity",
+      "texts": {
+        "de": "Eine Jugendstiluhr auf dem Schwibbogen zwischen zwei Häusern der Anker-Versicherung. Stunde um Stunde zieht eine andere Figur der Wiener Geschichte am Zifferblatt vorbei, mittags alle zusammen, mit Musik.",
+        "en": "An Art Nouveau clock on the arch between two buildings of the Anker insurance company. Hour by hour a different figure from Vienna's history glides past the dial; at noon they all come out, with music."
+      }
+    },
+    {
+      "id": "example-basiliskenhaus",
+      "example": true,
+      "names": {
+        "de": "Basiliskenhaus",
+        "en": "Basilisk House"
+      },
+      "lat": 48.209647,
+      "lon": 16.3775115,
+      "category": "curiosity",
+      "texts": {
+        "de": "Der Sage nach hauste 1212 im Brunnen dieses Hauses ein Basilisk, dessen Atem das Wasser vergiftete. Ein Bäckerlehrling hielt ihm einen Spiegel vor, und das Untier erstarrte beim eigenen Anblick zu Stein. Eine steinerne Figur an der Fassade erinnert daran.",
+        "en": "Legend has it that in 1212 a basilisk lived in the well of this house and poisoned the water with its breath. A baker's apprentice held up a mirror, and the beast turned to stone at the sight of itself. A stone figure on the façade still recalls it."
+      }
+    },
+    {
+      "id": "example-dreimaederlhaus",
+      "example": true,
+      "names": {
+        "de": "Dreimäderlhaus",
+        "en": "Dreimäderlhaus"
+      },
+      "lat": 48.2122545,
+      "lon": 16.3625354,
+      "category": "curiosity",
+      "texts": {
+        "de": "Ein schmales Biedermeierhaus auf der Mölker Bastei, erbaut 1803. Eine Operette von 1916 dichtete Franz Schubert hier eine Liebe zu einer von drei Schwestern an. Belegt ist davon nichts, der Name ist geblieben.",
+        "en": "A slim Biedermeier house on the Mölker Bastei, built in 1803. An operetta of 1916 made up a romance between Franz Schubert and one of three sisters who lived here. Nothing of it is documented, but the name stuck."
+      }
+    }
+  ]
+}
