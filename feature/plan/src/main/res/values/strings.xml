@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Detour control on the plan screen: how much longer the walk may take. Read by accessibility services as the slider's name. -->
+    <string name="detour_control">Detour</string>
+    <!-- Detour control: label at the 0 % end, also spoken for that stop. -->
+    <string name="detour_direct">direct</string>
+    <!-- Detour control: label at the far end. -->
+    <string name="detour_long_way">the long way round</string>
+    <!-- Detour control: spoken value of a stop. %1$s is a percentage formatted for the language, e.g. "15%". -->
+    <string name="detour_more">+%1$s</string>
+</resources>

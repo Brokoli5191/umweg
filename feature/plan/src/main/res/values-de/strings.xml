@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detour_control">Umweg</string>
+    <string name="detour_direct">direkt</string>
+    <string name="detour_long_way">auf Umwegen</string>
+    <string name="detour_more">+%1$s</string>
+</resources>
