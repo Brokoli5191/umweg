@@ -51,4 +51,15 @@
     <string name="nav_recenter">Back to my position</string>
     <!-- Accessibility: the progress rail at the edge of the screen. -->
     <string name="nav_progress">Progress of the walk</string>
+
+    <!-- Before the first walk on Android 13 and later: why the app asks for notifications, one line. The system dialog follows. -->
+    <string name="nav_ask_notifications">So you hear about the next turn and the places you pass, even with the screen off.</string>
+    <!-- Button in the line above: goes on to the system dialog. Shown in the hand font, lowercase. -->
+    <string name="nav_continue">continue</string>
+    <!-- Button that goes ahead without what was asked. Shown in the hand font, lowercase. -->
+    <string name="nav_not_now">not now</string>
+    <!-- The precise location was not allowed: the walk cannot start. -->
+    <string name="nav_needs_precise_location">To guide you on foot, I need your precise location. You can allow it in the app\'s settings.</string>
+    <!-- Button that opens the app's page in the system settings. Shown in the hand font, lowercase. -->
+    <string name="nav_open_settings">settings</string>
 </resources>
