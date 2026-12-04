@@ -106,6 +106,25 @@ class NavigateViewModelTest {
     }
 
     @Test
+    fun detailsThatFailInAnyWayLeaveTheCardAsItWas() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        places.failure = IllegalStateException("unexpected")
+        walkTo(250.0, 0.0)
+        walkTo(290.0, 0.0)
+        assertEquals(TestWalk.fountain, vm.state.value.passing)
+    }
+
+    @Test
+    fun detailsThatFailInAnyWayLeaveTheSheetAsItWas() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        // SerializationException, which a details parser may throw, is an IllegalArgumentException.
+        places.failure = IllegalArgumentException("not json")
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertEquals(TestWalk.statue, vm.state.value.selected)
+    }
+
+    @Test
     fun aTappedStopOpensItsSheetWithTheDetails() = runTest(dispatcher) {
         val (_, vm) = walking()
         vm.onStopClick(TestWalk.statue.id)

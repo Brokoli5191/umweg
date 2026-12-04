@@ -116,6 +116,19 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun aSearchThatFailsInAnyWayIsAFailedSearch() = runTest(dispatcher) {
+        // SerializationException, which the geocoder's parser may throw, is an IllegalArgumentException.
+        for (failure in listOf(IllegalStateException("unexpected"), IllegalArgumentException("not json"))) {
+            geocoder.failure = failure
+            val vm = viewModel()
+            vm.onQueryChange(PlanField.Destination, "Fairground")
+            advanceUntilIdle()
+            assertEquals(failure.toString(), SearchStatus.Failed, vm.state.value.search)
+            assertTrue(vm.state.value.suggestions.isEmpty())
+        }
+    }
+
+    @Test
     fun pickingADestinationRoutesFromThePosition() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onLocationAccessChecked(granted = true)
@@ -501,6 +514,34 @@ class PlanViewModelTest {
         val ready = vm.state.value.route as RouteState.Ready
         assertEquals(listOf(Here, There), ready.route.path)
         assertTrue(vm.state.value.stops.isEmpty())
+    }
+
+    @Test
+    fun aLookupThatFailsInAnyWayKeepsTheDirectWalk() = runTest(dispatcher) {
+        for (failure in listOf(IllegalStateException("unexpected"), IllegalArgumentException("not json"))) {
+            places.failure = failure
+            val vm = viewModel()
+            planned(vm)
+            // The same state as for an IOException: the direct walk without stops.
+            val ready = vm.state.value.route as RouteState.Ready
+            assertEquals(failure.toString(), listOf(Here, There), ready.route.path)
+            assertTrue(vm.state.value.stops.isEmpty())
+        }
+    }
+
+    @Test
+    fun detailsThatFailInAnyWayLeaveTheSheetAsItIs() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
+        places.detailsFailure = IllegalStateException("unexpected")
+        val vm = viewModel()
+        planned(vm)
+        vm.onStopClick("osm:statue")
+        advanceUntilIdle()
+        assertEquals("osm:statue", vm.state.value.selected?.id)
+        assertNull(vm.state.value.selected?.text)
+
+        // Planning on goes on: no crash, the plan is still there.
+        assertTrue(vm.state.value.route is RouteState.Ready)
     }
 
     @Test

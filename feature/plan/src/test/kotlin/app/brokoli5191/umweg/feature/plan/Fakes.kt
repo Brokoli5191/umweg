@@ -21,7 +21,6 @@ import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.Waypoint
-import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,7 +30,7 @@ internal class FakeGeocoder : Geocoder {
 
     val requests = mutableListOf<Request>()
     var places: (String) -> List<Place> = { query -> listOf(place(query)) }
-    var failure: IOException? = null
+    var failure: Exception? = null
 
     override suspend fun search(query: String, near: LatLon?, language: String): List<Place> {
         requests += Request(query, near, language)
@@ -73,7 +72,10 @@ internal class FakePlaces : PlaceCatalog {
     var treeCredits: Map<String, Attribution> = emptyMap()
     var packs: List<CityPack> = emptyList()
     var languages: List<String> = listOf("de", "en")
-    var failure: IOException? = null
+    var failure: Exception? = null
+
+    /** Thrown by [details], if set. */
+    var detailsFailure: Exception? = null
 
     /** How long looking up details takes. */
     var detailsMillis = 0L
@@ -91,6 +93,7 @@ internal class FakePlaces : PlaceCatalog {
     override suspend fun details(poi: Poi, languages: List<String>): Poi {
         details += poi.id to languages
         delay(detailsMillis)
+        detailsFailure?.let { throw it }
         return poi.copy(text = Text("More about ${poi.name}.", languages.first()))
     }
 

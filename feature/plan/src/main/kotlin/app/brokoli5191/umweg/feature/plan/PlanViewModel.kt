@@ -23,7 +23,7 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -195,7 +195,9 @@ class PlanViewModel(
         detailsJob = viewModelScope.launch {
             val complete = try {
                 places.details(stop, placeLanguages.ifEmpty { listOf(language()) })
-            } catch (_: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 // The sheet shows what is known.
                 return@launch
             }
@@ -260,7 +262,9 @@ class PlanViewModel(
         local.update { it.copy(search = SearchStatus.Searching) }
         val places = try {
             geocoder.search(query, near = lastFix?.position ?: mapCenter, language = language())
-        } catch (_: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             local.update { it.copy(suggestions = emptyList(), search = SearchStatus.Failed) }
             return
         }
@@ -351,7 +355,9 @@ class PlanViewModel(
         }
         var found = try {
             places.find(area(Corridor.CIRCUITY), language())
-        } catch (_: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             return Walk(WanderPlanner.onTheWay(baseline, emptyList()) { 0.0 }, planned.end, detour, score = { 0.0 }, languages = listOf(language()))
         }
         // A pack whose streets run straighter widens the corridor: look again, mostly in the cache.
@@ -359,7 +365,9 @@ class PlanViewModel(
         if (circuity < Corridor.CIRCUITY && detour > 0.0) {
             found = try {
                 places.find(area(circuity), language())
-            } catch (_: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 found
             }
         }

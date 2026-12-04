@@ -26,7 +26,6 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -69,7 +68,7 @@ internal class FakeVisits : VisitLog {
 
 internal class FakePlaces : PlaceCatalog {
     val details = mutableListOf<Pair<String, List<String>>>()
-    var failure: IOException? = null
+    var failure: Exception? = null
 
     override suspend fun find(box: BoundingBox, appLanguage: String): PlaceCatalog.Found = error("not used on the way")
 

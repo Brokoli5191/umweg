@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.poi.Poi
-import java.io.IOException
 import kotlin.math.roundToLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -92,7 +92,9 @@ class NavigateViewModel(
         val walk = session.state.value.walk ?: return null
         return try {
             places.details(poi, walk.languages)
-        } catch (_: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             // The card and the sheet show what is known.
             null
         }
