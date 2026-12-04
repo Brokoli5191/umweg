@@ -116,12 +116,23 @@ no text the user sees is written into the code. The service endpoints are in
 [gradle.properties](gradle.properties) (`umweg.*`); to use your own instances, change them
 there.
 
+CI builds a debug APK from every push. Open the run in the Actions tab; the APK is under
+Artifacts for 14 days. It is signed with a debug key, not the release key, so it won't install
+over a release. Uninstall one before installing the other.
+
 ### Releasing
 
-Pushing a tag made of `v` and the `versionName` in [app/build.gradle.kts](app/build.gradle.kts),
-`v0.1.0` for now, starts [the release workflow](.github/workflows/release.yml). It checks that
-tag and version match, builds the APK and publishes a GitHub release with it. To sign the
-APK, it needs four repository secrets:
+[The release workflow](.github/workflows/release.yml) builds the release APK and publishes a
+GitHub release with it. It starts in one of two ways:
+
+- **Run workflow.** In the Actions tab, pick "Release", then "Run workflow". The release gets
+  the `versionName` in [app/build.gradle.kts](app/build.gradle.kts), `0.1.0` for now, as tag
+  `v0.1.0` on the newest commit of the branch you chose. If that tag exists, the run stops;
+  raise `versionName` and `versionCode` first. GitHub shows the button once the workflow is on
+  the default branch.
+- **A tag.** Push a tag made of `v` and the `versionName`. The run checks that the two match.
+
+To sign the APK, the workflow needs four repository secrets:
 
 | Secret | Value |
 |---|---|
@@ -168,12 +179,12 @@ the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
 - The libraries in the APK keep theirs. Most, AndroidX and Kotlin among them, are under
   Apache 2.0; MapLibre Native is under BSD 2-Clause, Protocol Buffers (inside DataStore) under
   BSD 3-Clause, and Google Play services under the Android Software Development Kit License.
+  The app lists each library with its license, and the notices of the open-source code
+  inside Play services, on its open-source licenses page (settings, then data and
+  attribution). The build collects them; a library under a license it doesn't know stops the
+  build.
 
 ## Contact
 
 E-mail: [brokoli5191@gmx.de](mailto:brokoli5191@gmx.de). Bugs and ideas are best filed as
 [GitHub issues](https://github.com/Brokoli5191/umweg/issues).
-  The app lists each library with its license, and the notices of the open-source code
-  inside Play services, on its open-source licenses page (settings, then data and
-  attribution). The build collects them; a library under a license it doesn't know stops the
-  build.

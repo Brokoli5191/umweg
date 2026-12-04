@@ -4,6 +4,9 @@ on:
   push:
     tags:
       - "v*"
+  # "Run workflow" in the Actions tab: releases the versionName of the branch it runs on, with
+  # a new tag on that branch's latest commit.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -30,15 +33,41 @@ jobs:
       - name: Install Android SDK packages
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
 
-      - name: Check that the tag is the app's version
+      # A pushed tag has to be the app's version; a run from the button makes that tag, so it
+      # must not exist yet.
+      - name: Work out the tag
+        id: tag
         env:
-          TAG: ${{ github.ref_name }}
+          PUSHED: ${{ github.ref_name }}
         run: |
           version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
-          if [ "v$version" != "$TAG" ]; then
-            echo "::error::Tag $TAG does not match versionName $version in app/build.gradle.kts"
+          if [ -z "$version" ]; then
+            echo "::error::No versionName in app/build.gradle.kts"
             exit 1
           fi
+          tag="v$version"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            if [ "$tag" != "$PUSHED" ]; then
+              echo "::error::Tag $PUSHED does not match versionName $version in app/build.gradle.kts"
+              exit 1
+            fi
+          else
+            # git ls-remote --exit-code: 0 found, 2 not found, anything else failed.
+            found=0
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null || found=$?
+            case "$found" in
+              0)
+                echo "::error::$tag exists already. Raise versionName and versionCode in app/build.gradle.kts for a new release."
+                exit 1
+                ;;
+              2) ;;
+              *)
+                echo "::error::Could not look up the tags on GitHub."
+                exit 1
+                ;;
+            esac
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       # The keystore comes from the repository's secrets. Without all four, the APK is built
       # unsigned and the release notes say so.
@@ -70,18 +99,24 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.tag.outputs.tag }}
           SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
           out=app/build/outputs/apk/release
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            where=(--verify-tag)
+          else
+            # The new tag goes on the commit this run built.
+            where=(--target "$GITHUB_SHA")
+          fi
           if [ "$SIGNED" = "true" ]; then
             apk="umweg-$TAG.apk"
             cp "$out/app-release.apk" "$apk"
-            gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" "${where[@]}" --generate-notes
           else
             apk="umweg-$TAG-unsigned.apk"
             cp "$out/app-release-unsigned.apk" "$apk"
-            gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" "${where[@]}" --generate-notes \
               --notes "**This APK is unsigned.** The repository's signing secrets were missing when it was built, and Android installs only signed APKs: sign it with apksigner, or build Umweg from source."
           fi
 

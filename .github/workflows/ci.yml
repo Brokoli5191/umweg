@@ -34,6 +34,23 @@ jobs:
       - name: Build, test, lint
         run: ./gradlew assembleDebug testDebugUnitTest lintDebug --stacktrace
 
+      # An APK to try from every push: the debug build, signed with the runner's debug key.
+      - name: Name the debug APK
+        id: apk
+        run: |
+          apk="umweg-debug-${GITHUB_SHA::7}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.path }}
+          # The APK itself, not a zip around it.
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload reports
         if: failure()
         uses: actions/upload-artifact@v7
