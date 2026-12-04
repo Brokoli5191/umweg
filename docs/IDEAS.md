@@ -8,9 +8,14 @@ the owner decides.
   permission list, once it is confirmed that MapLibre does not depend on it.
 - **Remember the last camera.** The plan map could open where it was left instead of the
   world view while the first location fix is pending.
-- **Swap stops when the cap binds.** The greedy insertion stops at 8 stops (docs/SPEC.md,
-  section 5). Where more good places fit the budget, a swap pass (a weak stop out, a better one
-  further off in) could raise the walk's total score.
+- **Let the detour show where places are dense.** The greedy insertion (docs/SPEC.md,
+  section 5) picks by score per added metre and stops at 8 stops. Where the direct walk passes
+  many places, eight of them cost next to nothing and the cap binds before the budget does, so
+  the slider hardly changes the walk. From the Rathaus to the Karlskirche at +50 %, all eight
+  stops were memorials along the direct walk, and the walk used 4 of the 14 extra minutes
+  (2026-12-04, with the Vienna pack only: OpenStreetMap and Wikipedia were unreachable from
+  the build sandbox). A swap pass (a stop on the way out, a better one further off in) or a
+  share of the budget the walk should use would spend more of it.
 - **Say why a detour is the direct walk.** With nothing to visit in the corridor (no data
   there, or every source offline and nothing cached), the plan is the direct walk and the
   summary reads "direct". A short note would tell that apart from a deliberate 0 %.
