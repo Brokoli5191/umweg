@@ -17,6 +17,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -80,6 +81,63 @@ class WikipediaTest {
     fun aFullAnswerIsMarkedCutOff() = runTest {
         server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_de.json")))
         assertTrue(WikipediaPoiSource(client, api(), limit = 49).fetch(box, listOf("de")).truncated)
+    }
+
+    @Test
+    fun theFirstWikiNamesAPlaceAndALaterOneMayTellWhatItIs() = runTest {
+        server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_en.json")))
+        server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_de.json")))
+        val places = WikipediaPoiSource(client, api()).fetch(box, listOf("en", "de")).places
+        assertEquals("/en/w/api.php", server.takeRequest().url.encodedPath)
+        assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
+
+        // The 47 German places, four only English has, each item once.
+        assertEquals(51, places.size)
+        assertEquals(places.size, places.map { it.wikidata }.distinct().size)
+        // The English article leaves open what its coordinate marks; the German one says.
+        val chapel = places.single { it.wikidata == "Q1516408" }
+        assertEquals("Vergilius Chapel", chapel.name)
+        assertEquals(Article("en", "Vergilius Chapel"), chapel.article)
+        assertFalse(chapel.enrichOnly)
+        // Neither does for these: they may only enrich a place another source has.
+        assertEquals(setOf("Q207576", "Q262623", "Q129612", "Q463452"), places.filter { it.enrichOnly }.map { it.wikidata }.toSet())
+        // The city, its timeline, and a siege placed on the timeline's coordinate.
+        assertTrue(places.none { it.wikidata in setOf("Q1741", "Q7805982", "Q7510505") })
+    }
+
+    @Test
+    fun detailsInTheAppLanguageComeFromTheArticleWikidataLinksTheItemTo() = runTest {
+        server.enqueue(ok(fixture("wikipedia/sitelinks_haas.json")))
+        server.enqueue(ok(fixture("wikipedia/details_haas_en.json")))
+        val poi = Poi(
+            id = "wikipedia:de:1146225",
+            category = Category.Notable,
+            position = LatLon(48.208, 16.371),
+            attribution = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0", link = "https://de.wikipedia.org/wiki/Haas-Haus"),
+            name = "Haas-Haus",
+            wikidata = "Q697572",
+            article = Article("de", "Haas-Haus"),
+        )
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        val complete = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
+
+        val links = server.takeRequest().url
+        assertEquals("/wikidata/w/api.php", links.encodedPath)
+        assertEquals("wbgetentities", links.queryParameter("action"))
+        assertEquals("Q697572", links.queryParameter("ids"))
+        assertEquals("sitelinks", links.queryParameter("props"))
+        assertEquals("enwiki|dewiki", links.queryParameter("sitefilter"))
+        val details = server.takeRequest().url
+        assertEquals("/en/w/api.php", details.encodedPath)
+        assertEquals("Haas House", details.queryParameter("titles"))
+
+        assertEquals(Article("en", "Haas House"), complete.article)
+        val text = complete.text!!
+        assertEquals("en", text.language)
+        assertTrue(text.value.startsWith("The Haas House is a building in "))
+        // The place's own source: no second credit under the text.
+        assertEquals(null, text.credit)
+        assertEquals("https://en.wikipedia.org/wiki/Haas_House", complete.attribution.link)
     }
 
     @Test
