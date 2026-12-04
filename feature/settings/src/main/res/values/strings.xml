@@ -44,9 +44,11 @@
     <string name="credits_wikimedia">texts and pictures</string>
     <string name="credits_umweg">this app</string>
 
-    <string name="credits_openstreetmap_detail">Map data, places, search and walking routes. © OpenStreetMap contributors, ODbL 1.0</string>
+    <!-- The credit lines write "Copyright", not the sign: the hand font has no ©, and every
+         string has to be in it (FontCoverageTest). -->
+    <string name="credits_openstreetmap_detail">Map data, places, search and walking routes. Copyright OpenStreetMap contributors, ODbL 1.0</string>
     <string name="credits_openfreemap" translatable="false">OpenFreeMap</string>
-    <string name="credits_openfreemap_detail">Map tiles. © OpenMapTiles</string>
+    <string name="credits_openfreemap_detail">Map tiles. Copyright OpenMapTiles</string>
     <string name="credits_photon" translatable="false">Photon</string>
     <string name="credits_photon_detail">Search, run by komoot</string>
     <string name="credits_fossgis" translatable="false">FOSSGIS e.V.</string>

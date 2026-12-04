@@ -29,8 +29,8 @@
     <string name="credits_wikimedia">texte und bilder</string>
     <string name="credits_umweg">diese app</string>
 
-    <string name="credits_openstreetmap_detail">Kartendaten, Orte, Suche und Fußwege. © OpenStreetMap-Mitwirkende, ODbL 1.0</string>
-    <string name="credits_openfreemap_detail">Kartenkacheln. © OpenMapTiles</string>
+    <string name="credits_openstreetmap_detail">Kartendaten, Orte, Suche und Fußwege. Copyright OpenStreetMap-Mitwirkende, ODbL 1.0</string>
+    <string name="credits_openfreemap_detail">Kartenkacheln. Copyright OpenMapTiles</string>
     <string name="credits_photon_detail">Suche, betrieben von komoot</string>
     <string name="credits_fossgis_detail">Betreibt die Server für Fußwege (Valhalla) und Orte (Overpass API)</string>
     <string name="credits_fix_the_map">Stimmt etwas auf der Karte nicht?</string>
