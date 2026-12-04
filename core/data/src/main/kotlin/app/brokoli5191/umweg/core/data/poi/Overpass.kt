@@ -64,6 +64,15 @@ class OverpassTreeSource(private val client: Call.Factory, baseUrl: String, priv
 
 private const val SOURCE = "Overpass"
 
+/** How long Overpass may run a query, in seconds. It answers only once the query is done. */
+const val OVERPASS_QUERY_TIMEOUT_SECONDS = 25
+
+/**
+ * How long a client has to wait for an answer, in seconds: a query that runs to its timeout,
+ * plus the way there and back. OkHttp's default of 10 s would drop every slow answer.
+ */
+const val OVERPASS_READ_TIMEOUT_SECONDS = OVERPASS_QUERY_TIMEOUT_SECONDS + 10
+
 private val json = Json { ignoreUnknownKeys = true }
 
 private fun interpreter(baseUrl: String) =
@@ -73,7 +82,7 @@ private fun post(endpoint: okhttp3.HttpUrl, query: String): Request =
     Request.Builder().url(endpoint).post(FormBody.Builder().add("data", query).build()).build()
 
 private fun header(box: BoundingBox): String =
-    "[out:json][timeout:25][maxsize:16777216][bbox:${f(box.south)},${f(box.west)},${f(box.north)},${f(box.east)}];"
+    "[out:json][timeout:$OVERPASS_QUERY_TIMEOUT_SECONDS][maxsize:16777216][bbox:${f(box.south)},${f(box.west)},${f(box.north)},${f(box.east)}];"
 
 private fun f(value: Double) = String.format(Locale.ROOT, "%.6f", value)
 

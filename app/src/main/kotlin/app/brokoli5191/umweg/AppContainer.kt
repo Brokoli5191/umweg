@@ -16,6 +16,7 @@ import app.brokoli5191.umweg.core.data.net.userAgent
 import app.brokoli5191.umweg.core.data.places.CityAssets
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.places.Places
+import app.brokoli5191.umweg.core.data.poi.OVERPASS_READ_TIMEOUT_SECONDS
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.OverpassTreeSource
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
@@ -29,6 +30,7 @@ import app.brokoli5191.umweg.core.data.visit.Visits
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.feature.navigate.NavigationSession
 import app.brokoli5191.umweg.feature.settings.LicenseNotice
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +62,11 @@ class AppContainer(context: Context) {
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 2 })
         .build()
 
+    /** Overpass answers only once a query is done, which can take longer than other APIs. */
+    private val overpassClient: OkHttpClient = apiClient.newBuilder()
+        .readTimeout(OVERPASS_READ_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
+        .build()
+
     val appLanguage = AppLanguage(context)
 
     /** Appearance and categories; the per-app language and the launcher icon Android keeps. */
@@ -89,10 +96,10 @@ class AppContainer(context: Context) {
             cities = { withContext(Dispatchers.IO) { CityAssets.load(assets) } },
             repository = poiRepository,
             global = listOf(
-                OverpassPoiSource(apiClient, BuildConfig.OVERPASS_BASE_URL),
+                OverpassPoiSource(overpassClient, BuildConfig.OVERPASS_BASE_URL),
                 WikipediaPoiSource(apiClient, BuildConfig.WIKIPEDIA_API_URL),
             ),
-            fallbackTrees = OverpassTreeSource(apiClient, BuildConfig.OVERPASS_BASE_URL),
+            fallbackTrees = OverpassTreeSource(overpassClient, BuildConfig.OVERPASS_BASE_URL),
             citySource = { pack, spec -> citySource(pack, spec, apiClient) },
             complete = wikipediaDetails::complete,
         )

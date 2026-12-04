@@ -85,8 +85,9 @@ gets no request from the app until that time has passed (at most an hour;
   roughly 10,000 requests and under 1 GB per day per user; quotas answer with HTTP 429.
 - How Umweg asks Overpass (`OverpassPoiSource`, `OverpassTreeSource`): one POST to
   `<umweg.overpassBaseUrl>/api/interpreter` per block of the cache grid, with a server-side
-  `[timeout:25]` and an output limit (2,000 places, 5,000 trees). Trees are only asked for
-  where no active city pack has a tree inventory.
+  `[timeout:25]` and an output limit (2,000 places, 5,000 trees). Overpass answers only once
+  the query is done, so the app waits up to 35 s for it. Trees are only asked for where no
+  active city pack has a tree inventory.
 - The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
   cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
   serve when the source is unreachable. An answer that reaches the output limit is asked for
