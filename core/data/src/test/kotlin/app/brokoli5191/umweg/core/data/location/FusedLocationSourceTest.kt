@@ -2,19 +2,31 @@ package app.brokoli5191.umweg.core.data.location
 
 import android.Manifest
 import android.app.Application
+import android.location.Location
 import android.os.Looper
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import com.google.android.gms.location.CurrentLocationRequest
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LastLocationRequest
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 class FusedLocationSourceTest {
@@ -41,5 +53,54 @@ class FusedLocationSourceTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private val app get() = ApplicationProvider.getApplicationContext<Application>().also {
+        shadowOf(it).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+    /**
+     * A client whose current location never arrives and whose last location is [ageMs] old.
+     * Like Play services it answers null for a last location older than the request allows.
+     */
+    private fun client(ageMs: Long, lastRequests: MutableList<LastLocationRequest> = mutableListOf()): FusedLocationProviderClient {
+        val location = Location("fused").apply {
+            latitude = 48.2
+            longitude = 16.37
+            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() - ageMs * 1_000_000
+        }
+        return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(FusedLocationProviderClient::class.java)) { _, method, args ->
+            when {
+                method.name == "getCurrentLocation" -> {
+                    // The request bounds what Play services would wait; the source must not rely on it.
+                    val request = args[0] as CurrentLocationRequest
+                    assertTrue(request.durationMillis in 1..10_000)
+                    TaskCompletionSource<Location>().task
+                }
+                method.name == "getLastLocation" && args?.size == 1 -> {
+                    val request = args[0] as LastLocationRequest
+                    lastRequests += request
+                    Tasks.forResult(location.takeIf { ageMs <= request.maxUpdateAgeMillis })
+                }
+                else -> error("unexpected ${method.name}")
+            }
+        } as FusedLocationProviderClient
+    }
+
+    @Test
+    fun aFreshPositionThatNeverComesStillGivesTheRecentLastOneInTime() = runTest {
+        val source = FusedLocationSource(app, client(ageMs = 60_000))
+        // The caller's own limit, in virtual time.
+        val fix = withTimeoutOrNull(15_000) { source.current() }
+        assertEquals(LatLon(48.2, 16.37), fix?.position)
+    }
+
+    @Test
+    fun aLastPositionFromHoursAgoIsNoPosition() = runTest {
+        val lastRequests = mutableListOf<LastLocationRequest>()
+        val source = FusedLocationSource(app, client(ageMs = 3 * 3_600_000L, lastRequests))
+        assertNull(withTimeoutOrNull(15_000) { source.current() })
+        assertEquals(1, lastRequests.size)
+        assertTrue(lastRequests.single().maxUpdateAgeMillis in 1..10 * 60_000L)
     }
 }

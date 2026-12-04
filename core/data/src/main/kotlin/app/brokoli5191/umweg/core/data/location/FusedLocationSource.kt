@@ -8,6 +8,9 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.location.CurrentLocationRequest
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LastLocationRequest
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -20,15 +23,21 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * [LocationSource] on Google Play services' fused location provider (docs/SPEC.md, section 6).
  * A device without Play services, or with too old a version, has no position here: [current]
  * answers null and [updates] stays silent, so the plan asks for a start instead.
  */
-class FusedLocationSource(context: Context) : LocationSource {
+class FusedLocationSource internal constructor(
+    context: Context,
+    private val client: FusedLocationProviderClient,
+    private val freshTimeoutMs: Long = FRESH_TIMEOUT_MS,
+) : LocationSource {
+    constructor(context: Context) : this(context, LocationServices.getFusedLocationProviderClient(context.applicationContext))
+
     private val context = context.applicationContext
-    private val client = LocationServices.getFusedLocationProviderClient(this.context)
 
     private fun permitted(): Boolean = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
@@ -37,10 +46,18 @@ class FusedLocationSource(context: Context) : LocationSource {
     @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun current(): Fix? {
         if (!permitted()) return null
-        val cancellation = CancellationTokenSource()
         return try {
-            val fresh = client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellation.token).await(cancellation)
-            (fresh ?: client.lastLocation.await())?.toFix()
+            // The caller gives up after 15 s: leave time for the last-known fallback.
+            val fresh = withTimeoutOrNull(freshTimeoutMs) {
+                val cancellation = CancellationTokenSource()
+                val request = CurrentLocationRequest.Builder()
+                    .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                    .setDurationMillis(freshTimeoutMs)
+                    .setMaxUpdateAgeMillis(FRESH_MAX_AGE_MS)
+                    .build()
+                client.getCurrentLocation(request, cancellation.token).await(cancellation)
+            }
+            (fresh ?: client.getLastLocation(LastLocationRequest.Builder().setMaxUpdateAgeMillis(LAST_MAX_AGE_MS).build()).await())?.toFix()
         } catch (_: SecurityException) {
             null
         } catch (_: ApiException) {
@@ -69,7 +86,19 @@ class FusedLocationSource(context: Context) : LocationSource {
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** Well below PlanViewModel's 15 s. */
+        const val FRESH_TIMEOUT_MS = 8_000L
+
+        /** A cached position this young is as good as a fresh one for balanced accuracy. */
+        const val FRESH_MAX_AGE_MS = 60_000L
+
+        /**
+         * The last known position counts for "where am I now" only for a few minutes: a walk
+         * starts where the user stands, and a position from an hour ago may be in another town.
+         */
+        const val LAST_MAX_AGE_MS = 5 * 60_000L
+
         const val PRECISE_INTERVAL_MS = 1_000L
         const val BALANCED_INTERVAL_MS = 10_000L
     }
