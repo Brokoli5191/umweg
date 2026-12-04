@@ -1,0 +1,1608 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.4 2390de5a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-04T13:19:32Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 1566470386,
+  "lat": 48.2026945,
+  "lon": 16.3577496,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470412,
+  "lat": 48.2027780,
+  "lon": 16.3576013,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548434,
+  "lat": 48.2012413,
+  "lon": 16.3574729,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548490,
+  "lat": 48.2012728,
+  "lon": 16.3574438,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548551,
+  "lat": 48.2013152,
+  "lon": 16.3574492,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548580,
+  "lat": 48.2013431,
+  "lon": 16.3574292,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548615,
+  "lat": 48.2013759,
+  "lon": 16.3574056,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548654,
+  "lat": 48.2014134,
+  "lon": 16.3573892,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548745,
+  "lat": 48.2014619,
+  "lon": 16.3572237,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548763,
+  "lat": 48.2014644,
+  "lon": 16.3571473,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548782,
+  "lat": 48.2014959,
+  "lon": 16.3572164,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548830,
+  "lat": 48.2015662,
+  "lon": 16.3577639,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571549053,
+  "lat": 48.2020208,
+  "lon": 16.3574747,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571549354,
+  "lat": 48.2023930,
+  "lon": 16.3572292,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470005,
+  "lat": 48.2010574,
+  "lon": 16.3587918,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470009,
+  "lat": 48.2010881,
+  "lon": 16.3589296,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470017,
+  "lat": 48.2011187,
+  "lon": 16.3590549,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470019,
+  "lat": 48.2011730,
+  "lon": 16.3592617,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470021,
+  "lat": 48.2012189,
+  "lon": 16.3593912,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470022,
+  "lat": 48.2012732,
+  "lon": 16.3595395,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470023,
+  "lat": 48.2013345,
+  "lon": 16.3596710,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470027,
+  "lat": 48.2013999,
+  "lon": 16.3598193,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470041,
+  "lat": 48.2014709,
+  "lon": 16.3599551,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470148,
+  "lat": 48.2018412,
+  "lon": 16.3600366,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470150,
+  "lat": 48.2018609,
+  "lon": 16.3599475,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470154,
+  "lat": 48.2018934,
+  "lon": 16.3600125,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470158,
+  "lat": 48.2019062,
+  "lon": 16.3598973,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470164,
+  "lat": 48.2019122,
+  "lon": 16.3589400,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470165,
+  "lat": 48.2019239,
+  "lon": 16.3600686,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470167,
+  "lat": 48.2019417,
+  "lon": 16.3599623,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470176,
+  "lat": 48.2019633,
+  "lon": 16.3601454,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470178,
+  "lat": 48.2019692,
+  "lon": 16.3600214,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470183,
+  "lat": 48.2019985,
+  "lon": 16.3590194,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470185,
+  "lat": 48.2020013,
+  "lon": 16.3595207,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470189,
+  "lat": 48.2020086,
+  "lon": 16.3600982,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470213,
+  "lat": 48.2020319,
+  "lon": 16.3594831,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470218,
+  "lat": 48.2020430,
+  "lon": 16.3592429,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470235,
+  "lat": 48.2020792,
+  "lon": 16.3594267,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470236,
+  "lat": 48.2020820,
+  "lon": 16.3597462,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470240,
+  "lat": 48.2021140,
+  "lon": 16.3593891,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470241,
+  "lat": 48.2021168,
+  "lon": 16.3588085,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470243,
+  "lat": 48.2021711,
+  "lon": 16.3584534,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470247,
+  "lat": 48.2022045,
+  "lon": 16.3585307,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470257,
+  "lat": 48.2022365,
+  "lon": 16.3595750,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470261,
+  "lat": 48.2022435,
+  "lon": 16.3600700,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470265,
+  "lat": 48.2022741,
+  "lon": 16.3596585,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470272,
+  "lat": 48.2023298,
+  "lon": 16.3597650,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470284,
+  "lat": 48.2023660,
+  "lon": 16.3598360,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470285,
+  "lat": 48.2023785,
+  "lon": 16.3605650,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470295,
+  "lat": 48.2024022,
+  "lon": 16.3606548,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470304,
+  "lat": 48.2024342,
+  "lon": 16.3605148,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470335,
+  "lat": 48.2025274,
+  "lon": 16.3605378,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470337,
+  "lat": 48.2025358,
+  "lon": 16.3604000,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470340,
+  "lat": 48.2025678,
+  "lon": 16.3606360,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470349,
+  "lat": 48.2025873,
+  "lon": 16.3607801,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470360,
+  "lat": 48.2026277,
+  "lon": 16.3605315,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470362,
+  "lat": 48.2026472,
+  "lon": 16.3607926,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470364,
+  "lat": 48.2026527,
+  "lon": 16.3608386,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470376,
+  "lat": 48.2026680,
+  "lon": 16.3606945,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470394,
+  "lat": 48.2027154,
+  "lon": 16.3609200,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470396,
+  "lat": 48.2027168,
+  "lon": 16.3607947,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470398,
+  "lat": 48.2027196,
+  "lon": 16.3607404,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470406,
+  "lat": 48.2027711,
+  "lon": 16.3608469,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470407,
+  "lat": 48.2027724,
+  "lon": 16.3595896,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470413,
+  "lat": 48.2028100,
+  "lon": 16.3595374,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470417,
+  "lat": 48.2028156,
+  "lon": 16.3607905,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470418,
+  "lat": 48.2028588,
+  "lon": 16.3594873,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470420,
+  "lat": 48.2028629,
+  "lon": 16.3607258,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470424,
+  "lat": 48.2029005,
+  "lon": 16.3606715,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470425,
+  "lat": 48.2029061,
+  "lon": 16.3594392,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470426,
+  "lat": 48.2029089,
+  "lon": 16.3587103,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470427,
+  "lat": 48.2029381,
+  "lon": 16.3593954,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470428,
+  "lat": 48.2029437,
+  "lon": 16.3586518,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470432,
+  "lat": 48.2029506,
+  "lon": 16.3606109,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470434,
+  "lat": 48.2029826,
+  "lon": 16.3593536,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470436,
+  "lat": 48.2029938,
+  "lon": 16.3605483,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470438,
+  "lat": 48.2029993,
+  "lon": 16.3586080,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470439,
+  "lat": 48.2030383,
+  "lon": 16.3604939,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470441,
+  "lat": 48.2030481,
+  "lon": 16.3592867,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470445,
+  "lat": 48.2030815,
+  "lon": 16.3604334,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470446,
+  "lat": 48.2030857,
+  "lon": 16.3592408,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470447,
+  "lat": 48.2031288,
+  "lon": 16.3603791,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470448,
+  "lat": 48.2031316,
+  "lon": 16.3591886,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470449,
+  "lat": 48.2031706,
+  "lon": 16.3603227,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470450,
+  "lat": 48.2031734,
+  "lon": 16.3591343,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470453,
+  "lat": 48.2032137,
+  "lon": 16.3602684,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470455,
+  "lat": 48.2032165,
+  "lon": 16.3590988,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470457,
+  "lat": 48.2032541,
+  "lon": 16.3602120,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470460,
+  "lat": 48.2032610,
+  "lon": 16.3589943,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470462,
+  "lat": 48.2033056,
+  "lon": 16.3601472,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470464,
+  "lat": 48.2033501,
+  "lon": 16.3600867,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470468,
+  "lat": 48.2033780,
+  "lon": 16.3581777,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470469,
+  "lat": 48.2033905,
+  "lon": 16.3600282,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470474,
+  "lat": 48.2034295,
+  "lon": 16.3581130,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470481,
+  "lat": 48.2034378,
+  "lon": 16.3599718,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470489,
+  "lat": 48.2034768,
+  "lon": 16.3580796,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470492,
+  "lat": 48.2034824,
+  "lon": 16.3599175,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470495,
+  "lat": 48.2035408,
+  "lon": 16.3586915,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470501,
+  "lat": 48.2036188,
+  "lon": 16.3586518,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470510,
+  "lat": 48.2036647,
+  "lon": 16.3586059,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470511,
+  "lat": 48.2037121,
+  "lon": 16.3585495,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470516,
+  "lat": 48.2037552,
+  "lon": 16.3585056,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470519,
+  "lat": 48.2037984,
+  "lon": 16.3584576,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470523,
+  "lat": 48.2038457,
+  "lon": 16.3584075,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470533,
+  "lat": 48.2038930,
+  "lon": 16.3583511,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470535,
+  "lat": 48.2039362,
+  "lon": 16.3583114,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1566470537,
+  "lat": 48.2039710,
+  "lon": 16.3582696,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548163,
+  "lat": 48.2010570,
+  "lon": 16.3593500,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548282,
+  "lat": 48.2011043,
+  "lon": 16.3594828,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548359,
+  "lat": 48.2011673,
+  "lon": 16.3596483,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548429,
+  "lat": 48.2012219,
+  "lon": 16.3597811,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548522,
+  "lat": 48.2012995,
+  "lon": 16.3599375,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548611,
+  "lat": 48.2013734,
+  "lon": 16.3600812,
+  "tags": {
+    "denotation": "urban",
+    "leaf_type": "broadleaved",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 1571548689,
+  "lat": 48.2014304,
+  "lon": 16.3578694,
+  "tags": {
+    "denotation": "urban",
+    "natural": "tree"
+  }
+},
+{
+  "type": "node",
+  "id": 2044157048,
+  "lat": 48.2010416,
+  "lon": 16.3618110,
+  "tags": {
+    "circumference": "1.01",
+    "denotation": "urban",
+    "diameter_crown": "6",
+    "height": "14",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Acer platanoides",
+    "species:de": "Spitzahorn",
+    "species:wikidata": "Q26745",
+    "start_date": "1976",
+    "taxon": "Acer platanoides",
+    "tree:ref": "1001"
+  }
+},
+{
+  "type": "node",
+  "id": 2044160281,
+  "lat": 48.2014269,
+  "lon": 16.3618938,
+  "tags": {
+    "circumference": "1.48",
+    "denotation": "urban",
+    "diameter_crown": "7",
+    "height": "14",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Ginkgo biloba",
+    "species:de": "Fächerblattbaum",
+    "start_date": "1955",
+    "taxon": "Ginkgo biloba",
+    "tree:ref": "2004"
+  }
+},
+{
+  "type": "node",
+  "id": 2044160722,
+  "lat": 48.2014964,
+  "lon": 16.3617578,
+  "tags": {
+    "circumference": "1.35",
+    "denotation": "urban",
+    "diameter_crown": "8",
+    "height": "15",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Ginkgo biloba",
+    "species:de": "Fächerblattbaum",
+    "start_date": "1961",
+    "taxon": "Ginkgo biloba",
+    "tree:ref": "2005"
+  }
+},
+{
+  "type": "node",
+  "id": 2044161316,
+  "lat": 48.2015663,
+  "lon": 16.3616395,
+  "tags": {
+    "circumference": "1.16",
+    "denotation": "urban",
+    "diameter_crown": "9",
+    "height": "16",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Betula pendula",
+    "species:de": "Weißbirke",
+    "species:wikidata": "Q156895",
+    "start_date": "1969",
+    "taxon": "Betula pendula",
+    "tree:ref": "2006"
+  }
+},
+{
+  "type": "node",
+  "id": 2044161802,
+  "lat": 48.2016267,
+  "lon": 16.3615037,
+  "tags": {
+    "circumference": "1.04",
+    "denotation": "urban",
+    "diameter_crown": "5",
+    "height": "10",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Ginkgo biloba",
+    "species:de": "Fächerblattbaum",
+    "start_date": "1975",
+    "taxon": "Ginkgo biloba",
+    "tree:ref": "2007"
+  }
+},
+{
+  "type": "node",
+  "id": 2044176583,
+  "lat": 48.2027150,
+  "lon": 16.3619220,
+  "tags": {
+    "circumference": "1.04",
+    "denotation": "urban",
+    "diameter_crown": "6",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "9",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1975",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "1012"
+  }
+},
+{
+  "type": "node",
+  "id": 2044177024,
+  "lat": 48.2027567,
+  "lon": 16.3618672,
+  "tags": {
+    "circumference": "1.12",
+    "denotation": "urban",
+    "diameter_crown": "6",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "9",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1971",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "2014"
+  }
+},
+{
+  "type": "node",
+  "id": 2044177527,
+  "lat": 48.2028059,
+  "lon": 16.3619490,
+  "tags": {
+    "circumference": "0.77",
+    "denotation": "urban",
+    "diameter_crown": "5",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "8",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1987",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "2013"
+  }
+},
+{
+  "type": "node",
+  "id": 2044177582,
+  "lat": 48.2028564,
+  "lon": 16.3617297,
+  "tags": {
+    "circumference": "0.9",
+    "denotation": "urban",
+    "diameter_crown": "6",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "9",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1981",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "3018"
+  }
+},
+{
+  "type": "node",
+  "id": 2044177670,
+  "lat": 48.2029084,
+  "lon": 16.3618058,
+  "tags": {
+    "circumference": "0.84",
+    "denotation": "urban",
+    "diameter_crown": "6",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "7",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1984",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "3017"
+  }
+},
+{
+  "type": "node",
+  "id": 2044177677,
+  "lat": 48.2029138,
+  "lon": 16.3616449,
+  "tags": {
+    "circumference": "1.26",
+    "denotation": "urban",
+    "diameter_crown": "7",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "9",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1965",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "4018"
+  }
+},
+{
+  "type": "node",
+  "id": 2044177878,
+  "lat": 48.2029545,
+  "lon": 16.3618919,
+  "tags": {
+    "circumference": "0.81",
+    "denotation": "urban",
+    "diameter_crown": "6",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "8",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1985",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "3016"
+  }
+},
+{
+  "type": "node",
+  "id": 2044178001,
+  "lat": 48.2029659,
+  "lon": 16.3617395,
+  "tags": {
+    "circumference": "1.0",
+    "denotation": "urban",
+    "diameter_crown": "6",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "8",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1977",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "4017"
+  }
+},
+{
+  "type": "node",
+  "id": 2044178531,
+  "lat": 48.2030103,
+  "lon": 16.3619893,
+  "tags": {
+    "circumference": "0.76",
+    "denotation": "urban",
+    "diameter_crown": "5",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "8",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1987",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "3015"
+  }
+},
+{
+  "type": "node",
+  "id": 2044178581,
+  "lat": 48.2030157,
+  "lon": 16.3618209,
+  "tags": {
+    "circumference": "1.35",
+    "denotation": "urban",
+    "diameter_crown": "8",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "9",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1961",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "4016"
+  }
+},
+{
+  "type": "node",
+  "id": 2044179042,
+  "lat": 48.2030665,
+  "lon": 16.3619078,
+  "tags": {
+    "circumference": "1.22",
+    "denotation": "urban",
+    "diameter_crown": "8",
+    "genus": "Aesculus",
+    "genus:de": "Rosskastanie",
+    "height": "8",
+    "leaf_cycle": "deciduous",
+    "leaf_type": "broadleaved",
+    "natural": "tree",
+    "source": "OGD Vienna",
+    "species": "Aesculus hippocastanum",
+    "species:de": "Rosskastanie",
+    "species:wikidata": "Q26899",
+    "start_date": "1967",
+    "taxon": "Aesculus hippocastanum",
+    "tree:ref": "4015"
+  }
+}
+
+  ]
+}

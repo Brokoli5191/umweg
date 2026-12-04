@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirrors LightUmwegColors (theme/UmwegColors.kt) for the window and platform dialogs.
+     ColorTokensTest fails if the two drift apart. -->
+<resources>
+    <color name="umweg_paper">#FBF8EC</color>
+    <color name="umweg_paper_raised">#FFFDF4</color>
+    <color name="umweg_ink">#17171A</color>
+    <color name="umweg_ink_muted">#726F68</color>
+    <color name="umweg_pen">#2236C4</color>
+</resources>

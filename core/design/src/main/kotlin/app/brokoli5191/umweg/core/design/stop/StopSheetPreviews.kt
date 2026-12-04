@@ -1,0 +1,110 @@
+package app.brokoli5191.umweg.core.design.stop
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.datasource.LoremIpsum
+import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Image
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.poi.Text
+
+// Previews of the stop sheet's content in both themes, in German, right-to-left and in the
+// pseudo locales. The places are made up and the text is filler; previews leave the picture's
+// frame empty.
+
+@Preview(name = "stop, paper", showBackground = true)
+@Composable
+private fun WikipediaPaperPreview() = StopPreview(dark = false, PreviewStops.wikipedia)
+
+@Preview(name = "stop, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WikipediaNightPreview() = StopPreview(dark = true, PreviewStops.wikipedia)
+
+@Preview(name = "text from elsewhere, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun CreditedPaperPreview() = StopPreview(dark = false, PreviewStops.credited)
+
+@Preview(name = "text from elsewhere, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CreditedNightRtlPreview() = StopPreview(dark = true, PreviewStops.credited)
+
+@Preview(name = "city data, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun CityDataPaperPreview() = StopPreview(dark = false, PreviewStops.cityData)
+
+@Preview(name = "hand-picked, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CuratedNightPreview() = StopPreview(dark = true, PreviewStops.curated)
+
+@Preview(name = "text from elsewhere, pseudo en-XA", showBackground = true, locale = "en-rXA")
+@Composable
+private fun CreditedPseudoPreview() = StopPreview(dark = false, PreviewStops.credited)
+
+@Preview(name = "city data, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CityDataPseudoRtlPreview() = StopPreview(dark = true, PreviewStops.cityData)
+
+@Composable
+private fun StopPreview(dark: Boolean, stop: Poi) {
+    UmwegTheme(darkTheme = dark) {
+        Surface(color = UmwegTheme.colors.paperRaised, contentColor = UmwegTheme.colors.ink) {
+            StopDetails(stop, Modifier.padding(top = 24.dp))
+        }
+    }
+}
+
+private object PreviewStops {
+    private val filler = LoremIpsum(48).values.first()
+    private val here = LatLon(47.0, 9.0)
+    private val wikipediaText = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0", link = "https://example.org/wiki/Tarnwick")
+
+    val wikipedia = Poi(
+        id = "preview:1",
+        category = Category.Fountain,
+        position = here,
+        attribution = wikipediaText,
+        name = "Tarnwick",
+        text = Text(filler),
+        image = Image(
+            url = "https://example.org/tarnwick.jpg",
+            license = "CC BY 4.0",
+            credit = "Wren Holloway",
+            page = "https://example.org/file/tarnwick.jpg",
+        ),
+    )
+
+    val credited = Poi(
+        id = "preview:2",
+        category = Category.Art,
+        position = here,
+        attribution = Attribution(SourceKind.OpenStreetMap, "ODbL", link = "https://example.org/node/1"),
+        name = "Quillmere",
+        text = Text(filler, credit = wikipediaText),
+    )
+
+    val cityData = Poi(
+        id = "preview:3",
+        category = Category.Tree,
+        position = here,
+        attribution = Attribution(SourceKind.CityData, "CC BY 4.0", name = "Larkmoor OGD", link = "https://example.org/data"),
+    )
+
+    val curated = Poi(
+        id = "preview:4",
+        category = Category.Curiosity,
+        position = here,
+        attribution = Attribution(SourceKind.Curated),
+        name = "Brightwater",
+        text = Text(filler),
+        curated = true,
+    )
+}

@@ -1,0 +1,10 @@
+{
+  "start": {
+    "lat": 48.2236,
+    "lon": 16.3497
+  },
+  "destination": "Votivkirche",
+  "locale": "en-AT",
+  "detourStop": 3,
+  "dark": false
+}

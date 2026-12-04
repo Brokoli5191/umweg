@@ -1,0 +1,241 @@
+package app.brokoli5191.umweg.core.wander.plan
+
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Vec
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
+import app.brokoli5191.umweg.core.wander.geo.lengthMeters
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.route.Route
+import app.brokoli5191.umweg.core.wander.route.Router
+import app.brokoli5191.umweg.core.wander.route.RoutingException
+import app.brokoli5191.umweg.core.wander.route.Waypoint
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The budget loop with a router that walks straight lines times [FakeRouter.factor]. */
+class WanderPlannerTest {
+    private val frame = LocalFrame(LatLon(48.2, 16.37))
+    private fun at(x: Double, y: Double) = frame.latLon(Vec(x, y))
+
+    private val start = at(0.0, 0.0)
+    private val end = at(1000.0, 0.0)
+
+    /** The direct walk: streets 25 % longer than the straight line, at 1.25 m/s. */
+    private val baseline = Route(listOf(start, end), lengthMeters = 1_250.0, durationSeconds = 1_000.0, maneuvers = emptyList())
+
+    private val router = FakeRouter()
+    private val planner = WanderPlanner(router)
+    private val scores = mutableMapOf<String, Double>()
+    private val score: (Poi) -> Double = { scores[it.id] ?: 1.0 }
+
+    private fun place(id: String, x: Double, y: Double, score: Double = 1.0): Candidate {
+        scores[id] = score
+        return Candidate(Poi(id, Category.Art, at(x, y), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = id))
+    }
+
+    private suspend fun plan(detour: Double, vararg candidates: Candidate) =
+        planner.plan(start, end, baseline, detour, candidates.toList(), score)
+
+    @Test
+    fun picksTheBestStopsPerMeterAndOrdersThemAlongTheWay() = runTest {
+        val near = place("near", 500.0, 50.0)
+        val better = place("better", 300.0, 200.0, score = 2.0)
+        // Outside the corridor of a 30 % detour.
+        val far = place("far", 500.0, 600.0, score = 3.0)
+        val plan = plan(0.3, far, near, better)
+
+        assertEquals(listOf("better", "near"), plan.stops.map { it.poi.id })
+        val waypoints = router.requests.single()
+        assertEquals(listOf(start, better.poi.position, near.poi.position, end), waypoints.map { it.position })
+        assertEquals(listOf(false, true, true, false), waypoints.map { it.passThrough })
+        assertTrue(plan.isDetour)
+        assertEquals(360.6, plan.stops[0].alongMeters, 1.0)
+        assertEquals(610.6, plan.stops[1].alongMeters, 1.0)
+        assertEquals(113.1, plan.extraSeconds, 1.0)
+        assertSame(baseline, plan.baseline)
+    }
+
+    @Test
+    fun aWalkOverTheBudgetLosesItsWorstStop() = runTest {
+        val near = place("near", 500.0, 50.0)
+        val better = place("better", 300.0, 200.0, score = 2.0)
+        // A river between: the real walk to "better" is far longer than it looks.
+        router.extraMeters = { waypoints -> if (waypoints.any { it.position == better.poi.position }) 600.0 else 0.0 }
+        val plan = plan(0.3, near, better)
+
+        assertEquals(listOf("near"), plan.stops.map { it.poi.id })
+        // The dropped stop is not tried again.
+        assertEquals(2, router.requests.size)
+        assertTrue(plan.route.durationSeconds <= 1_300.0)
+    }
+
+    @Test
+    fun aWalkTheRouterCannotFindLosesAStop() = runTest {
+        val near = place("near", 500.0, 50.0)
+        val better = place("better", 300.0, 200.0, score = 2.0)
+        router.failure = { waypoints ->
+            RoutingException(RoutingException.Reason.NoRoute, "no path").takeIf { waypoints.any { it.position == better.poi.position } }
+        }
+        assertEquals(listOf("near"), plan(0.3, near, better).stops.map { it.poi.id })
+    }
+
+    @Test
+    fun afterThreeDropsTheDirectWalkWithThePlacesOnItIsTheAnswer() = runTest {
+        val candidates = arrayOf(
+            place("a", 150.0, 10.0),
+            place("b", 300.0, -20.0),
+            place("c", 450.0, 25.0),
+            place("d", 600.0, -10.0),
+            place("e", 750.0, 40.0),
+        )
+        router.extraMeters = { waypoints -> if (waypoints.size > 2) 10_000.0 else 0.0 }
+        val plan = plan(0.3, *candidates)
+
+        assertEquals(4, router.requests.size)
+        assertSame(baseline, plan.route)
+        // "e" is 40 m off the direct walk.
+        assertEquals(listOf("a", "b", "c", "d"), plan.stops.map { it.poi.id })
+    }
+
+    @Test
+    fun aWalkMuchShorterThanAllowedTriesOneMoreStop() = runTest {
+        val first = place("first", 500.0, 300.0)
+        val second = place("second", 800.0, -200.0)
+        // The streets turn out straighter than the estimate assumes.
+        router.factor = 1.0
+        val plan = plan(0.3, first, second)
+
+        assertEquals(2, router.requests.size)
+        assertEquals(listOf("first", "second"), plan.stops.map { it.poi.id })
+        assertTrue(plan.route.durationSeconds <= 1_300.0)
+    }
+
+    @Test
+    fun withoutADetourTheDirectWalkKeepsThePlacesWithin30Meters() = runTest {
+        val plan = plan(0.0, place("far", 600.0, 35.0), place("second", 400.0, -25.0), place("first", 200.0, 10.0))
+        assertSame(baseline, plan.route)
+        assertEquals(listOf("first", "second"), plan.stops.map { it.poi.id })
+        assertEquals(200.0, plan.stops[0].alongMeters, 1.0)
+        assertEquals(0, router.requests.size)
+        assertEquals(0.0, plan.extraSeconds, 0.0)
+    }
+
+    @Test
+    fun aStretchIsWalkedFromEndToEndInTheWalkingDirection() = runTest {
+        scores["trees"] = 1.0
+        val stretch = Candidate(
+            Poi("trees", Category.Tree, at(500.0, 20.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+            ends = at(600.0, 20.0) to at(400.0, 20.0),
+        )
+        val plan = plan(0.3, stretch)
+        assertEquals(listOf(start, at(400.0, 20.0), at(600.0, 20.0), end), router.requests.single().map { it.position })
+        assertEquals(500.5, plan.stops.single().alongMeters, 1.0)
+    }
+
+    @Test
+    fun placesAtOneSpotAreOneWaypoint() = runTest {
+        // Valhalla answered two vias 0.4 m apart with HTTP 500, error 499.
+        router.failure = { waypoints ->
+            val together = waypoints.zipWithNext().any { (a, b) -> a.position.distanceTo(b.position) < 1.0 }
+            if (together) RoutingException(RoutingException.Reason.Unavailable, "leg_shape_index not set for intermediate location") else null
+        }
+        val plaque = place("plaque", 500.0, 50.0)
+        val nextPlaque = place("next plaque", 500.3, 50.2)
+        val plan = plan(0.3, plaque, nextPlaque)
+        assertEquals(setOf("plaque", "next plaque"), plan.stops.map { it.poi.id }.toSet())
+        assertEquals(3, router.requests.single().size)
+    }
+
+    @Test
+    fun noRequestHasMoreLocationsThanTheRouterTakes() = runTest {
+        // Like Valhalla on the FOSSGIS servers, which answers error 150 past 10 locations.
+        val most = 10
+        router.failure = { if (it.size > most) RoutingException(RoutingException.Reason.Unavailable, "Exceeded max locations") else null }
+        val points = (1..6).map { place("p$it", it * 120.0, 5.0) }
+        val stretches = (1..4).map { i ->
+            Candidate(
+                Poi("s$i", Category.Tree, at(i * 200.0, 10.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+                ends = at(i * 200.0 - 25, 10.0) to at(i * 200.0 + 25, 10.0),
+            )
+        }
+        // Six places and one stretch fill the eight waypoints; a second stretch would not fit.
+        val plan = plan(0.8, *(points + stretches).toTypedArray())
+        assertEquals(7, plan.stops.size)
+        assertTrue(router.requests.all { it.size <= most })
+    }
+
+    @Test
+    fun placesAtTheEndsAreNoStopsAndNothingToVisitIsTheDirectWalk() = runTest {
+        val plan = plan(0.3, place("start", 10.0, 5.0), place("end", 995.0, 0.0))
+        assertEquals(0, router.requests.size)
+        assertSame(baseline, plan.route)
+        assertEquals(listOf("start", "end"), plan.stops.map { it.poi.id })
+    }
+
+    @Test
+    fun anUnreachableRouterIsAnError() = runTest {
+        router.failure = { RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        val error = runCatching { plan(0.3, place("near", 500.0, 50.0)) }.exceptionOrNull()
+        assertTrue(error is RoutingException && error.reason == RoutingException.Reason.Unavailable)
+    }
+
+    /** Where the walker left the route, south of it. */
+    private val strayed = at(400.0, -150.0)
+
+    @Test
+    fun aRerouteFromOffTheRouteKeepsTheStopsAheadThatFit() = runTest {
+        val ahead = place("ahead", 700.0, 60.0)
+        val plan = planner.reroute(strayed, end, listOf(ahead), detour = 0.3, score = score)
+
+        assertEquals(listOf(listOf(strayed, end), listOf(strayed, ahead.poi.position, end)), router.requests.map { r -> r.map { it.position } })
+        assertEquals(listOf(strayed, end), plan.baseline.path)
+        assertEquals(listOf("ahead"), plan.stops.map { it.poi.id })
+        assertSame(ahead, plan.stops.single().candidate)
+        assertTrue(plan.route.durationSeconds <= plan.baseline.durationSeconds * 1.3)
+    }
+
+    @Test
+    fun aRerouteDropsTheWorstStopThatNoLongerFits() = runTest {
+        val ahead = place("ahead", 700.0, 60.0)
+        val behind = place("behind", 700.0, -400.0, score = 0.5)
+        val plan = planner.reroute(strayed, end, listOf(ahead, behind), detour = 0.3, score = score)
+
+        assertEquals(3, router.requests.size)
+        assertEquals(listOf(strayed, behind.poi.position, ahead.poi.position, end), router.requests[1].map { it.position })
+        assertEquals(listOf("ahead"), plan.stops.map { it.poi.id })
+    }
+
+    @Test
+    fun aRerouteWithNoStopsLeftIsTheDirectWalk() = runTest {
+        val plan = planner.reroute(strayed, end, emptyList(), detour = 0.3, score = score)
+        assertEquals(1, router.requests.size)
+        assertSame(plan.baseline, plan.route)
+        assertTrue(plan.stops.isEmpty())
+    }
+
+    private class FakeRouter : Router {
+        var factor = 1.25
+        var extraMeters: (List<Waypoint>) -> Double = { 0.0 }
+        var failure: (List<Waypoint>) -> RoutingException? = { null }
+        val requests = mutableListOf<List<Waypoint>>()
+
+        override suspend fun route(waypoints: List<Waypoint>): Route {
+            requests += waypoints
+            failure(waypoints)?.let { throw it }
+            val path = waypoints.map { it.position }
+            val length = factor * path.lengthMeters() + extraMeters(waypoints)
+            return Route(path, length, length / SPEED, emptyList())
+        }
+
+        companion object {
+            const val SPEED = 1.25
+        }
+    }
+}

@@ -1,0 +1,219 @@
+package app.brokoli5191.umweg.feature.settings
+
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import app.brokoli5191.umweg.core.city.CityPacks
+import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.poi.Category
+
+// Previews of the settings pages in both themes, in German, right-to-left and in the pseudo
+// locales. The city, and the libraries and licenses, are made up.
+
+@Preview(name = "settings, paper", showBackground = true, heightDp = 1400)
+@Composable
+private fun SettingsPaperPreview() = SettingsPreview(dark = false)
+
+@Preview(name = "settings, night, de", showBackground = true, heightDp = 1400, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsNightPreview() = SettingsPreview(dark = true)
+
+@Preview(name = "settings, rtl", showBackground = true, heightDp = 1400, locale = "ar")
+@Composable
+private fun SettingsRtlPreview() = SettingsPreview(dark = false)
+
+@Preview(name = "settings, pseudo en-XA", showBackground = true, heightDp = 1400, locale = "en-rXA")
+@Composable
+private fun SettingsPseudoPreview() = SettingsPreview(dark = false)
+
+@Preview(name = "settings, pseudo ar-XB, night", showBackground = true, heightDp = 1400, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsPseudoRtlPreview() = SettingsPreview(dark = true)
+
+@Preview(name = "cities, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun CitiesPaperPreview() = UmwegTheme(darkTheme = false) { CitiesScreen(PreviewSettings.state, onBack = {}) }
+
+@Preview(name = "cities, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CitiesNightPreview() = UmwegTheme(darkTheme = true) { CitiesScreen(PreviewSettings.state, onBack = {}) }
+
+@Preview(name = "cities, rtl", showBackground = true, locale = "ar")
+@Composable
+private fun CitiesRtlPreview() = UmwegTheme(darkTheme = false) { CitiesScreen(PreviewSettings.state, onBack = {}) }
+
+@Preview(name = "cities, none, pseudo en-XA", showBackground = true, locale = "en-rXA")
+@Composable
+private fun NoCitiesPseudoPreview() = UmwegTheme(darkTheme = false) { CitiesScreen(PreviewSettings.state.copy(cities = emptyList()), onBack = {}) }
+
+@Preview(name = "attribution, paper", showBackground = true, heightDp = 1400)
+@Composable
+private fun AttributionPaperPreview() = UmwegTheme(darkTheme = false) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+
+@Preview(name = "attribution, night, de", showBackground = true, heightDp = 1400, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AttributionNightPreview() = UmwegTheme(darkTheme = true) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+
+@Preview(name = "attribution, rtl, night", showBackground = true, heightDp = 1400, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AttributionRtlPreview() = UmwegTheme(darkTheme = true) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+
+@Preview(name = "attribution, pseudo ar-XB", showBackground = true, heightDp = 1400, locale = "ar-rXB")
+@Composable
+private fun AttributionPseudoPreview() = UmwegTheme(darkTheme = false) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+
+@Preview(name = "licenses, paper", showBackground = true)
+@Composable
+private fun LicensesPaperPreview() = UmwegTheme(darkTheme = false) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+
+@Preview(name = "licenses, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LicensesNightPreview() = UmwegTheme(darkTheme = true) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+
+@Preview(name = "licenses, pseudo ar-XB", showBackground = true, locale = "ar-rXB")
+@Composable
+private fun LicensesPseudoRtlPreview() = UmwegTheme(darkTheme = false) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+
+@Preview(name = "license, paper", showBackground = true, heightDp = 1000)
+@Composable
+private fun LicensePaperPreview() = UmwegTheme(darkTheme = false) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
+
+@Preview(name = "license, night, de", showBackground = true, heightDp = 1000, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LicenseNightPreview() = UmwegTheme(darkTheme = true) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
+
+@Preview(name = "license, link only, paper", showBackground = true)
+@Composable
+private fun LicenseLinkPaperPreview() = UmwegTheme(darkTheme = false) { LicenseScreen(PreviewSettings.licenses[1], onBack = {}) }
+
+@Preview(name = "license, link only, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LicenseLinkNightPreview() = UmwegTheme(darkTheme = true) { LicenseScreen(PreviewSettings.licenses[1], onBack = {}) }
+
+@Preview(name = "license, play services parts, paper, de", showBackground = true, heightDp = 1000, locale = "de")
+@Composable
+private fun PlayServicesPartsPaperPreview() = UmwegTheme(darkTheme = false) { LicenseScreen(PreviewSettings.licenses[2], onBack = {}) }
+
+@Preview(name = "license, play services parts, rtl, night", showBackground = true, heightDp = 1000, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlayServicesPartsRtlPreview() = UmwegTheme(darkTheme = true) { LicenseScreen(PreviewSettings.licenses[2], onBack = {}) }
+
+@Composable
+private fun SettingsPreview(dark: Boolean) = UmwegTheme(darkTheme = dark) {
+    SettingsScreen(PreviewSettings.state, PreviewSettings.actions, onOpen = {}, onBack = {})
+}
+
+private object PreviewSettings {
+    private val city = CityPacks.parsePack(
+        """
+        {
+          "id": "brightwater",
+          "names": { "en": "Brightwater" },
+          "languages": ["en"],
+          "area": { "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] },
+          "timezone": "UTC",
+          "sources": [
+            {
+              "id": "trees", "type": "geojson-url", "url": "", "license": "CC BY 4.0",
+              "names": { "en": "Brightwater street trees" },
+              "notice": "Data: Brightwater open data",
+              "fields": { "category": { "value": "tree" } }
+            },
+            {
+              "id": "art", "type": "geojson-url", "url": "", "license": "CC0 1.0",
+              "names": { "en": "Brightwater public art" },
+              "fields": { "category": { "value": "art" } }
+            }
+          ],
+          "attribution": [{ "text": "Data: Brightwater open data", "license": "CC BY 4.0" }]
+        }
+        """.trimIndent(),
+    )
+
+    val state = SettingsUiState(
+        appearance = Appearance.System,
+        languages = listOf("en", "de"),
+        language = "de",
+        icons = LauncherIcon.entries,
+        icon = LauncherIcon.HandDrawn,
+        hidden = setOf(Category.Tree),
+        cities = listOf(city),
+        version = "0.1.0",
+        repoUrl = "",
+    )
+
+    private const val BSD_2 = """
+        ### Brightwater Maps
+
+        Copyright (c) 2026 Brightwater contributors
+
+        Redistribution and use in source and binary forms, with or without
+        modification, are permitted provided that the following conditions are
+        met:
+
+        * Redistributions of source code must retain the above copyright
+          notice, this list of conditions and the following disclaimer.
+        * Redistributions in binary form must reproduce the above copyright
+          notice, this list of conditions and the following disclaimer in
+          the documentation and/or other materials provided with the
+          distribution.
+
+        THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+        IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
+
+        ---
+
+        ### [Brightwater Gestures](https://example.org/gestures)
+
+        Copyright (c) 2026 Brightwater contributors
+        """
+
+    private const val MIT = """
+        The MIT License
+
+        Copyright (c) 2026 Brightwater contributors
+
+        Permission is hereby granted, free of charge, to any person obtaining a copy
+        of this software and associated documentation files (the "Software"), to deal
+        in the Software without restriction.
+        """
+
+    val licenses = listOf(
+        LicenseNotice(
+            id = "BSD-2-Clause",
+            name = "BSD 2-Clause License",
+            url = "https://opensource.org/licenses/BSD-2-Clause",
+            parts = listOf("Brightwater Gestures", "Brightwater Maps"),
+            texts = listOf(NoticeText(BSD_2.trimIndent())),
+        ),
+        LicenseNotice(
+            id = "brightwater-terms",
+            name = "Brightwater Software Development Kit License",
+            url = "https://example.org/terms",
+            parts = listOf("brightwater-location"),
+            texts = emptyList(),
+        ),
+        LicenseNotice(
+            id = "play-services-parts",
+            name = "",
+            url = null,
+            parts = listOf("Brightwater Annotations", "Brightwater Sniffer", "Brightwater Tasks"),
+            texts = listOf(
+                NoticeText(MIT.trimIndent(), parts = listOf("Brightwater Sniffer")),
+                NoticeText(BSD_2.trimIndent().substringBefore("---"), parts = listOf("Brightwater Annotations", "Brightwater Tasks")),
+            ),
+            kind = NoticeKind.PlayServicesParts,
+        ),
+    )
+
+    val actions = object : SettingsActions {
+        override fun onAppearanceChange(appearance: Appearance) = Unit
+
+        override fun onLanguageChange(tag: String?) = Unit
+
+        override fun onIconChange(icon: LauncherIcon) = Unit
+
+        override fun onCategoryShownChange(category: Category, shown: Boolean) = Unit
+    }
+}

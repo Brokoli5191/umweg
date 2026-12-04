@@ -1,0 +1,32 @@
+package app.brokoli5191.umweg.feature.settings
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import app.brokoli5191.umweg.core.design.R as DesignR
+
+/** A line on the data and attribution page: a source, what it gives and its license, linked. */
+internal data class Credit(val name: String, val detail: String?, val link: String?)
+
+/** A [Credit] made of string resources, for the sources every walk uses. */
+internal class CreditText(@StringRes val name: Int, @StringRes val detail: Int, @StringRes val link: Int?) {
+    @Composable
+    fun resolve() = Credit(stringResource(name), stringResource(detail), link?.let { stringResource(it) })
+}
+
+/** The map, OpenStreetMap and the services that answer from it (docs/DATA_SOURCES.md). */
+internal val MapCredits = listOf(
+    CreditText(DesignR.string.source_openstreetmap, R.string.credits_openstreetmap_detail, R.string.credits_link_openstreetmap),
+    CreditText(R.string.credits_openfreemap, R.string.credits_openfreemap_detail, R.string.credits_link_openfreemap),
+    CreditText(R.string.credits_photon, R.string.credits_photon_detail, R.string.credits_link_photon),
+    CreditText(R.string.credits_fossgis, R.string.credits_fossgis_detail, R.string.credits_link_fossgis),
+    // FOSSGIS asks for a way to report what is wrong on the map.
+    CreditText(R.string.credits_fix_the_map, R.string.credits_fix_the_map_detail, R.string.credits_link_fix_the_map),
+)
+
+/** Texts, pictures and the links between sources. */
+internal val WikimediaCredits = listOf(
+    CreditText(DesignR.string.source_wikipedia, R.string.credits_wikipedia_detail, R.string.credits_link_cc_by_sa),
+    CreditText(R.string.credits_commons, R.string.credits_commons_detail, R.string.credits_link_commons),
+    CreditText(R.string.credits_wikidata, R.string.credits_wikidata_detail, R.string.credits_link_wikidata),
+)

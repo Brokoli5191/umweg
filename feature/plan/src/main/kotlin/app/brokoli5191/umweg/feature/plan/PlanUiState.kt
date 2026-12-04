@@ -1,0 +1,128 @@
+package app.brokoli5191.umweg.feature.plan
+
+import app.brokoli5191.umweg.core.data.geocode.Place
+import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.route.Route
+
+/** The two place fields of the plan screen. */
+enum class PlanField { Destination, Start }
+
+/** Whether the app may read the position. Unknown until the screen has checked. */
+enum class LocationAccess { Unknown, Granted, NotGranted }
+
+enum class SearchStatus { Idle, Searching, NoResults, Failed }
+
+/** Why there is no route. */
+enum class RouteFailure {
+    /** No start: no position, and none typed in. */
+    NoStart,
+
+    /** The router found no walkable way. */
+    NoRoute,
+
+    /** Too far apart for a walk. */
+    TooFar,
+
+    /** The router did not answer. Worth retrying. */
+    Unavailable,
+}
+
+sealed interface RouteState {
+    data object Idle : RouteState
+
+    /** Waiting for the position (or for the permission to read it). */
+    data object Locating : RouteState
+
+    data object Planning : RouteState
+
+    /**
+     * @property baselineSeconds the walking time of the direct way, for the extra minutes.
+     */
+    data class Ready(val route: Route, val baselineSeconds: Double) : RouteState {
+        val extraSeconds: Double get() = (route.durationSeconds - baselineSeconds).coerceAtLeast(0.0)
+    }
+
+    data class Failed(val reason: RouteFailure) : RouteState
+}
+
+/**
+ * Everything the plan screen shows (flow A in docs/SPEC.md).
+ *
+ * @property editing the field that has focus; its suggestions are shown.
+ * @property queryRevision counts the times the view model set the queries itself (a picked
+ *   place, a cleared field), as opposed to the user typing; the fields then take them over.
+ * @property start null: the walk starts at the current position.
+ * @property askForLocation the screen should ask for the location permission now.
+ * @property detourStop index into the detour levels of the detour control.
+ * @property baseline the direct walk, drawn as a thin dashed line while the route takes a
+ *   detour or is being planned.
+ * @property replanning the detour changed; [route] is the last plan until the new one is there.
+ * @property stops the stops on the route in walking order, drawn with their glyphs.
+ * @property selected the stop whose sheet is open, as complete as its details are so far.
+ */
+data class PlanUiState(
+    val destinationQuery: String = "",
+    val startQuery: String = "",
+    val queryRevision: Int = 0,
+    val editing: PlanField? = null,
+    val suggestions: List<Place> = emptyList(),
+    val search: SearchStatus = SearchStatus.Idle,
+    val startFieldShown: Boolean = false,
+    val start: Place? = null,
+    val destination: Place? = null,
+    val position: Fix? = null,
+    val locationAccess: LocationAccess = LocationAccess.Unknown,
+    val askForLocation: Boolean = false,
+    val route: RouteState = RouteState.Idle,
+    val detourStop: Int = DEFAULT_DETOUR_STOP,
+    val baseline: List<LatLon> = emptyList(),
+    val replanning: Boolean = false,
+    val stops: List<Poi> = emptyList(),
+    val selected: Poi? = null,
+) {
+    fun query(field: PlanField): String = when (field) {
+        PlanField.Destination -> destinationQuery
+        PlanField.Start -> startQuery
+    }
+
+    companion object {
+        /** +30 %: a detour worth taking, not yet a hike. */
+        const val DEFAULT_DETOUR_STOP = 2
+    }
+}
+
+/** What the user can do on the plan screen. [PlanViewModel] implements it; previews stub it. */
+interface PlanActions {
+    fun onQueryChange(field: PlanField, text: String)
+
+    /** A field gained focus, or [field] is null: focus left both. */
+    fun onEditingChange(field: PlanField?)
+
+    fun onPlacePicked(place: Place)
+
+    /** The keyboard's search action: takes the first suggestion. */
+    fun onSubmit(field: PlanField)
+
+    fun onShowStartField()
+
+    /** Empties [field]. For the start, that means the current position again. */
+    fun onClearField(field: PlanField)
+
+    /** The "+" button: forget this plan. */
+    fun onNewPlan()
+
+    fun onDetourChange(stop: Int)
+
+    fun onRetry()
+
+    /** The map came to rest; a center far enough in biases the search when there is no position. */
+    fun onMapMoved(center: LatLon, zoom: Double)
+
+    /** A stop's glyph was tapped: its sheet opens. */
+    fun onStopClick(id: String)
+
+    /** The stop sheet was closed. */
+    fun onStopDismiss()
+}

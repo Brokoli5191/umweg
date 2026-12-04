@@ -1,0 +1,222 @@
+package app.brokoli5191.umweg.core.data.poi
+
+import app.brokoli5191.umweg.core.data.net.fetch
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
+import app.brokoli5191.umweg.core.wander.poi.Article
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Image
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.poi.Text
+import app.brokoli5191.umweg.core.wander.poi.TreePoint
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import java.util.Locale
+
+/**
+ * OpenStreetMap places through the Overpass API (docs/DATA_SOURCES.md): one bounded query per
+ * corridor with a server-side timeout.
+ */
+class OverpassPoiSource(private val client: Call.Factory, baseUrl: String, private val limit: Int = 2000) : PoiSource {
+    override val id = "osm"
+
+    private val endpoint = interpreter(baseUrl)
+
+    override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+        val body = client.fetch(post(endpoint, placesQuery(box, limit))).successBody(SOURCE)
+        val language = languages.firstOrNull()
+        val elements = parse(body)
+        return PoiBatch(places = elements.mapNotNull { it.toPoi(language) }, truncated = elements.size >= limit)
+    }
+}
+
+/**
+ * OpenStreetMap trees and tree rows, for areas without a city tree inventory. A tree row is
+ * turned into a tree every [ROW_SPACING_METERS] along its line.
+ */
+class OverpassTreeSource(private val client: Call.Factory, baseUrl: String, private val limit: Int = 5000) : PoiSource {
+    override val id = "osm-trees"
+
+    private val endpoint = interpreter(baseUrl)
+
+    override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+        val body = client.fetch(post(endpoint, treesQuery(box, limit))).successBody(SOURCE)
+        val elements = parse(body)
+        return PoiBatch(trees = elements.flatMap { it.toTrees() }, truncated = elements.size >= limit)
+    }
+
+    /** Stretches are made of many trees: the credit links the license, not one element. */
+    override fun treeCredit(languages: List<String>) =
+        Attribution(source = SourceKind.OpenStreetMap, license = "ODbL", link = "https://www.openstreetmap.org/copyright")
+
+    companion object {
+        const val ROW_SPACING_METERS = 10.0
+    }
+}
+
+private const val SOURCE = "Overpass"
+
+/** How long Overpass may run a query, in seconds. It answers only once the query is done. */
+const val OVERPASS_QUERY_TIMEOUT_SECONDS = 25
+
+/**
+ * How long a client has to wait for an answer, in seconds: a query that runs to its timeout,
+ * plus the way there and back. OkHttp's default of 10 s would drop every slow answer.
+ */
+const val OVERPASS_READ_TIMEOUT_SECONDS = OVERPASS_QUERY_TIMEOUT_SECONDS + 10
+
+private val json = Json { ignoreUnknownKeys = true }
+
+private fun interpreter(baseUrl: String) =
+    baseUrl.toHttpUrl().newBuilder().addPathSegments("api/interpreter").build()
+
+private fun post(endpoint: okhttp3.HttpUrl, query: String): Request =
+    Request.Builder().url(endpoint).post(FormBody.Builder().add("data", query).build()).build()
+
+private fun header(box: BoundingBox): String =
+    "[out:json][timeout:$OVERPASS_QUERY_TIMEOUT_SECONDS][maxsize:16777216][bbox:${f(box.south)},${f(box.west)},${f(box.north)},${f(box.east)}];"
+
+private fun f(value: Double) = String.format(Locale.ROOT, "%.6f", value)
+
+/** The tags of docs/SPEC.md, section 4. Unnamed heritage objects, old buildings and parks are left out. */
+internal fun placesQuery(box: BoundingBox, limit: Int): String = """
+    ${header(box)}
+    (
+    nwr["tourism"="artwork"];
+    nwr["historic"];
+    nwr["memorial"];
+    nwr["heritage"]["name"];
+    nwr["amenity"="fountain"];
+    node["natural"="tree"]["denotation"="natural_monument"];
+    way["building"]["start_date"~"^~?(1[0-8][0-9][0-9]|[1-9][0-9]{0,2})([^0-9]|$)"]["name"];
+    nwr["leisure"="park"]["name"];
+    );
+    out tags center qt $limit;
+""".trimIndent()
+
+internal fun treesQuery(box: BoundingBox, limit: Int): String = """
+    ${header(box)}
+    (
+    node["natural"="tree"];
+    way["natural"="tree_row"];
+    );
+    out geom qt $limit;
+""".trimIndent()
+
+@Serializable
+private class OverpassResponse(val elements: List<Element> = emptyList())
+
+@Serializable
+internal class Element(
+    val type: String,
+    val id: Long,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val center: Point? = null,
+    val geometry: List<Point?>? = null,
+    val tags: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+internal class Point(val lat: Double, val lon: Double)
+
+internal fun parse(body: String): List<Element> = json.decodeFromString(OverpassResponse.serializer(), body).elements
+
+private fun Element.position(): LatLon? =
+    (if (lat != null && lon != null) LatLon(lat, lon) else null) ?: center?.let { LatLon(it.lat, it.lon) }
+
+/** Which category an OpenStreetMap object belongs to, or null if it is none of ours. */
+internal fun categoryOf(tags: Map<String, String>): Category? {
+    val historic = tags["historic"]?.takeUnless { it == "no" }
+    return when {
+        tags["natural"] == "tree" -> if (tags["denotation"] == "natural_monument") Category.Tree else null
+        tags["tourism"] == "artwork" -> Category.Art
+        tags["amenity"] == "fountain" -> Category.Fountain
+        historic != null && historic in CURIOSITIES -> Category.Curiosity
+        historic != null || "memorial" in tags || "heritage" in tags -> Category.Historic
+        tags["leisure"] == "park" -> Category.Park
+        "building" in tags && (yearIn(tags["start_date"]) ?: Int.MAX_VALUE) < 1900 -> Category.Historic
+        else -> null
+    }
+}
+
+/** Small oddities among the historic objects. */
+private val CURIOSITIES = setOf("boundary_stone", "milestone", "highwater_mark")
+
+internal fun Element.toPoi(language: String?): Poi? {
+    val position = position() ?: return null
+    val category = categoryOf(tags) ?: return null
+    val name = language?.let { tags["name:$it"] } ?: tags["name"]
+    val description = language?.let { lang -> tags["description:$lang"]?.let { Text(it, lang) } }
+        ?: tags["description"]?.let { Text(it) }
+    return Poi(
+        id = "osm:$type/$id",
+        category = category,
+        position = position,
+        attribution = Attribution(
+            source = SourceKind.OpenStreetMap,
+            license = "ODbL",
+            link = "https://www.openstreetmap.org/$type/$id",
+            notice = "© OpenStreetMap contributors",
+        ),
+        name = name?.takeIf { it.isNotBlank() },
+        wikidata = tags["wikidata"]?.takeIf { WIKIDATA.matches(it) },
+        article = tags["wikipedia"]?.let(::article),
+        text = description,
+        image = tags["wikimedia_commons"]?.let(::commonsImage),
+        year = yearIn(tags["start_date"]),
+    )
+}
+
+private val WIKIDATA = Regex("Q[1-9][0-9]*")
+
+/** `de:Title` → the article "Title" in the German Wikipedia. */
+private fun article(tag: String): Article? {
+    val (language, title) = tag.split(':', limit = 2).takeIf { it.size == 2 } ?: return null
+    return if (language.matches(Regex("[a-z]{2,3}(-[a-z]+)?")) && title.isNotBlank()) Article(language, title.trim()) else null
+}
+
+/** `File:Name.jpg` on Wikimedia Commons; the license is looked up when the place is opened. */
+internal fun commonsImage(tag: String): Image? {
+    val file = tag.removePrefix("File:").takeIf { it != tag && it.isNotBlank() }?.replace(' ', '_') ?: return null
+    val page = "https://commons.wikimedia.org/wiki/File:$file"
+    val url = "https://commons.wikimedia.org/wiki/Special:FilePath/".toHttpUrl().newBuilder()
+        .addPathSegment(file).addQueryParameter("width", "960").build().toString()
+    return Image(url = url, file = file, page = page)
+}
+
+private fun Element.toTrees(): List<TreePoint> {
+    val species = tags["species"] ?: tags["genus"] ?: tags["taxon"]
+    return when (type) {
+        "node" -> position()?.let { listOf(TreePoint("osm-trees:node/$id", it, species)) }.orEmpty()
+        "way" -> along(geometry.orEmpty().filterNotNull().map { LatLon(it.lat, it.lon) }, OverpassTreeSource.ROW_SPACING_METERS)
+            .mapIndexed { i, p -> TreePoint("osm-trees:way/$id#$i", p, species) }
+        else -> emptyList()
+    }
+}
+
+/** Points every [spacing] meters along [line], starting at its first point. */
+internal fun along(line: List<LatLon>, spacing: Double): List<LatLon> {
+    if (line.isEmpty()) return emptyList()
+    val points = mutableListOf(line.first())
+    var carried = 0.0
+    for ((a, b) in line.zipWithNext()) {
+        val length = a.distanceTo(b)
+        var at = spacing - carried
+        while (at <= length) {
+            val t = at / length
+            points += LatLon(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t)
+            at += spacing
+        }
+        carried = (carried + length) % spacing
+    }
+    return points
+}

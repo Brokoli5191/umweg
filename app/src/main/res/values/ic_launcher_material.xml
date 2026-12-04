@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Background of the alternative (Material) launcher icon: the light theme's pen blue. -->
+    <color name="ic_launcher_material_background">#2236C4</color>
+</resources>

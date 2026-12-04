@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_channel_walk">Unterwegs</string>
+    <string name="nav_channel_walk_description">Die nächste Abzweigung, während du gehst, mit einem Knopf zum Beenden.</string>
+    <string name="nav_channel_along">Am Weg</string>
+    <string name="nav_channel_along_description">Die Orte, an denen du vorbeikommst, und wann du angekommen bist.</string>
+    <string name="nav_end">Weg beenden</string>
+    <string name="nav_passing_notification">Du gehst gerade vorbei an</string>
+    <string name="nav_arrived_notification">Angekommen. Schön war\'s.</string>
+    <string name="nav_notification_left">noch %1$s · %2$s</string>
+    <string name="nav_in">in %1$s</string>
+    <string name="nav_rerouting">Ich suche einen neuen Weg von hier...</string>
+    <string name="nav_waiting">Ich warte auf deinen Standort...</string>
+    <string name="nav_passing">du gehst gerade vorbei an</string>
+    <string name="nav_open_stop">Details zeigen</string>
+    <string name="nav_arrived">angekommen. schön war\'s.</string>
+    <plurals name="nav_arrived_stops">
+        <item quantity="one">Du bist an %1$d Ort vorbeigekommen.</item>
+        <item quantity="other">Du bist an %1$d Orten vorbeigekommen.</item>
+    </plurals>
+    <string name="nav_done">fertig</string>
+    <string name="nav_remaining">%1$s · %2$s</string>
+    <string name="nav_arrival">Ankunft %1$s</string>
+    <string name="nav_detour">Umweg</string>
+    <string name="nav_extra">+%1$s</string>
+    <string name="nav_extra_direct">direkt</string>
+    <string name="nav_extra_done">geschafft</string>
+    <string name="nav_others">Andere Orte</string>
+    <string name="nav_recenter">Zurück zu meinem Standort</string>
+    <string name="nav_progress">Fortschritt des Wegs</string>
+
+    <string name="nav_ask_notifications">Damit du die nächste Abzweigung und die Orte am Weg mitbekommst, auch bei dunklem Bildschirm.</string>
+    <string name="nav_continue">weiter</string>
+    <string name="nav_not_now">nicht jetzt</string>
+    <string name="nav_needs_precise_location">Um dich zu Fuß zu führen, brauche ich deinen genauen Standort. Du kannst ihn in den App-Einstellungen erlauben.</string>
+    <string name="nav_open_settings">Einstellungen</string>
+</resources>

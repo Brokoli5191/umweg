@@ -1,0 +1,886 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.4 2390de5a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-04T13:22:35Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 8358677433,
+  "lat": 48.2093309,
+  "lon": 16.3701035,
+  "tags": {
+    "artist:wikidata": "Q876804",
+    "artist_name": "Rudolf Weyr",
+    "historic": "memorial",
+    "memorial": "relief",
+    "name": "Karl der Große",
+    "ref:wien:kultur": "48143",
+    "start_date": "1906-12-02",
+    "subject:wikidata": "Q3044;Q693884",
+    "wikidata": "Q105064668"
+  }
+},
+{
+  "type": "node",
+  "id": 8672771729,
+  "lat": 48.2078643,
+  "lon": 16.3705279,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "Dr. Edith Ball, geb. Hallwig Geboren am 14.7 1910 am 10.9.1942 nach Theresienstadt am 16.5.1944 nach Auschwitz deportiert und ermordet",
+    "memorial": "stolperstein",
+    "name": "Dr. Edith Ball",
+    "network": "Steine der Erinnerung",
+    "object:city": "Wien",
+    "object:country": "AT",
+    "object:housenumber": "3",
+    "object:postcode": "1010",
+    "object:street": "Spiegelgasse",
+    "website": "https://steinedererinnerung.net/",
+    "wikimedia_commons": "File:Erinnerungsstein_für_Dr._Egon_Ball,_Dr._Edith_Ball_und_Johann_Ball.JPG"
+  }
+},
+{
+  "type": "node",
+  "id": 8672771730,
+  "lat": 48.2078628,
+  "lon": 16.3705291,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "Dr. Egon Ball\n6.4.1902\nam 10.9.1942 nach Theresienstadt und\nam 16.5.1944 nach Auschwitz\ndeportiert und ermordet",
+    "memorial": "stolperstein",
+    "name": "Dr. Egon Ball",
+    "network": "Steine der Erinnerung",
+    "object:city": "Wien",
+    "object:country": "AT",
+    "object:housenumber": "3",
+    "object:postcode": "1010",
+    "object:street": "Spiegelgasse",
+    "website": "https://steinedererinnerung.net/",
+    "wikimedia_commons": "File:Erinnerungsstein_für_Dr._Egon_Ball,_Dr._Edith_Ball_und_Johann_Ball.JPG"
+  }
+},
+{
+  "type": "node",
+  "id": 8672771731,
+  "lat": 48.2078641,
+  "lon": 16.3705296,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "Zum Gedenken an alle Menschen die hier lebten und von den Nazis deportiert und ermordet worden sind",
+    "memorial": "stolperstein",
+    "network": "Steine der Erinnerung",
+    "object:city": "Wien",
+    "object:country": "AT",
+    "object:housenumber": "3",
+    "object:postcode": "1010",
+    "object:street": "Spiegelgasse",
+    "website": "https://steinedererinnerung.net/",
+    "wikimedia_commons": "File:Erinnerungsstein_für_Dr._Egon_Ball,_Dr._Edith_Ball_und_Johann_Ball.JPG"
+  }
+},
+{
+  "type": "node",
+  "id": 8672771732,
+  "lat": 48.2078630,
+  "lon": 16.3705275,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "Johann (Hans) Ball\n19.12.1937\nam 10.9.1942 nach Theresienstadt und am 16.5.1944 nach Auschwitz deportiert und ermordet",
+    "memorial": "stolperstein",
+    "name": "Johann (Hans) Ball",
+    "network": "Steine der Erinnerung",
+    "object:city": "Wien",
+    "object:country": "AT",
+    "object:housenumber": "3",
+    "object:postcode": "1010",
+    "object:street": "Spiegelgasse",
+    "website": "https://steinedererinnerung.net/",
+    "wikimedia_commons": "File:Erinnerungsstein_für_Dr._Egon_Ball,_Dr._Edith_Ball_und_Johann_Ball.JPG"
+  }
+},
+{
+  "type": "node",
+  "id": 8672771733,
+  "lat": 48.2078616,
+  "lon": 16.3705276,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "In diesem Hause lebten\nDr. Herbert Hallwig (Haberfeld)\n6.10.1879\nFreitod in WIen am 12.11.1938",
+    "memorial": "stolperstein",
+    "name": "Dr. Herbert Hallwig",
+    "network": "Steine der Erinnerung",
+    "object:city": "Wien",
+    "object:country": "AT",
+    "object:housenumber": "3",
+    "object:postcode": "1010",
+    "object:street": "Spiegelgasse",
+    "website": "https://steinedererinnerung.net/",
+    "wikimedia_commons": "File:Erinnerungsstein_für_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG"
+  }
+},
+{
+  "type": "node",
+  "id": 8672771734,
+  "lat": 48.2078604,
+  "lon": 16.3705272,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "In diesem Hause lebten\nMargarethe Hallwig, geb. Lasch\n25.3.1884\nam 10.9.1942 nach Theresienstadt\nund am 16.5.1944 nach Auschwitz\ndeportiert und ermordet",
+    "memorial": "stolperstein",
+    "name": "Margarethe Hallwig",
+    "network": "Steine der Erinnerung",
+    "object:city": "Wien",
+    "object:country": "AT",
+    "object:housenumber": "3",
+    "object:postcode": "1010",
+    "object:street": "Spiegelgasse",
+    "website": "https://steinedererinnerung.net/",
+    "wikimedia_commons": "File:Erinnerungsstein_für_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG"
+  }
+},
+{
+  "type": "node",
+  "id": 11003228562,
+  "lat": 48.2075362,
+  "lon": 16.3703831,
+  "tags": {
+    "fixme": "Infos ergänzen",
+    "historic": "memorial",
+    "material": "metal",
+    "memorial": "plaque",
+    "name": "Franz Grillparzer",
+    "subject:wikidata": "Q154438",
+    "wikimedia_commons": "Category:Gedenktafel für Franz Grillparzer (Wien, Spiegelgasse 5)"
+  }
+},
+{
+  "type": "node",
+  "id": 269209046,
+  "lat": 48.2075963,
+  "lon": 16.3733991,
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "7",
+    "addr:postcode": "1010",
+    "addr:street": "Singerstraße",
+    "amenity": "place_of_worship",
+    "building": "church",
+    "denomination": "roman_catholic",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Deutschordenskirche St. Elisabeth",
+    "name:etymology": "Elisabeth von Thüringen",
+    "name:etymology:wikidata": "Q159862",
+    "name:hu": "Krisztus Feltámadása",
+    "ref:at:bda": "20088",
+    "religion": "christian",
+    "start_date": "1375",
+    "url:miserend": "http://miserend.hu/?templom=2687",
+    "wikidata": "Q701619"
+  }
+},
+{
+  "type": "node",
+  "id": 1262234512,
+  "lat": 48.2079241,
+  "lon": 16.3716725,
+  "tags": {
+    "attraction": "history",
+    "description:en": "(German: \"staff in iron\") , the midsection of a tree-trunk from the Middle Ages, a so-called nail-tree (Nagelbaum), into which hundreds of nails have been pounded for good luck over centuries. (Source: Wikipedia:en)",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Stock im Eisen",
+    "name:ru": "Шест в железе",
+    "ref:at:bda": "19340",
+    "ref:wien:kultur": "48307",
+    "start_date": "1440",
+    "tourism": "attraction",
+    "wheelchair": "yes",
+    "wikidata": "Q25629422",
+    "wikipedia": "de:Stock-im-Eisen (Wien)"
+  }
+},
+{
+  "type": "node",
+  "id": 8388102038,
+  "lat": 48.2093498,
+  "lon": 16.3729030,
+  "tags": {
+    "artist:wikidata": "Q1405877",
+    "artist_name": "Ferdinand Welz",
+    "fixme": "location (imported from Kulturgut Wien)",
+    "historic": "memorial",
+    "inscription": "In Memoriam / J.F.Kennedy / 1961 - 1963 Präsident der Vereinigten Staaten",
+    "memorial": "plaque",
+    "name": "J.F. Kennedy",
+    "name:ja": "ジョンFケネディ",
+    "ref:wien:kultur": "96922",
+    "subject:wikidata": "Q9696",
+    "wikidata": "Q105229111",
+    "wikimedia_commons": "Category:Gedenktafel für John F. Kennedy (Wien, Rotenturmstraße 1 - 3)"
+  }
+},
+{
+  "type": "node",
+  "id": 8672122738,
+  "lat": 48.2075967,
+  "lon": 16.3709169,
+  "tags": {
+    "description": "gewidmet vom Hauptverband des österreichischen Buchhandels",
+    "historic": "memorial",
+    "inscription": "In diesem Haus befand sich bis März 1938 die Verlagsbuchhandlung Moritz Perles Im Gedenken an alle jüdischen Buchändler und Verleger Wiens, deren Leben und Existenz nach dem \"Anschluss\" Österreichs vernichtet wurde.",
+    "memorial": "plaque",
+    "name": "Moritz Perles",
+    "object:city": "Wien",
+    "object:country": "AT",
+    "object:housenumber": "4",
+    "object:postcode": "1010",
+    "object:street": "Seilergasse",
+    "subject:wikidata": "Q1948025",
+    "subject:wikipedia": "de:Moritz Perles",
+    "wikimedia_commons": "Category:Gedenktafel für Moritz Perles (Wien, Seilergasse 4)"
+  }
+},
+{
+  "type": "node",
+  "id": 9562452649,
+  "lat": 48.2075436,
+  "lon": 16.3733118,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "1938-1988|...|Mit 1.September 1938 lösten die Nationalsozialisten die Ballei Österreich des Deutschen Ordens auf. Am 24.März 1947 erklärte die Regierung der Republik Österreich die Auflösung für widerrechtlich und nichtig.",
+    "memorial": "plaque",
+    "name": "Ballei Österreich des Deutschen Ordens",
+    "subject:wikidata": "Q805178",
+    "subject:wikipedia": "de:Ballei Österreich des Deutschen Ordens",
+    "wikimedia_commons": "File:Wien01_Singerstraße007_2017-04-05_GuentherZ_GD_Dt.OrdenAuflösung_0783.jpg"
+  }
+},
+{
+  "type": "node",
+  "id": 9680980726,
+  "lat": 48.2078158,
+  "lon": 16.3725332,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "An dieser Stelle stand das Wohn- und Sterbehaus des ungarischen Humanisten|Johannes Sambucus - Zsamboky|1531|1584",
+    "material": "stone",
+    "memorial": "plaque",
+    "name": "Johannes Sambucus",
+    "ref:wien:kultur": "96943",
+    "start_date": "~1984",
+    "subject:wikidata": "Q931436",
+    "subject:wikipedia": "de:Johannes Sambucus",
+    "wikimedia_commons": "File:Wien01_Singerstrasse003_2017-04-16_GuentherZ_GD_Sambucus-Zsamboky_0991.jpg"
+  }
+},
+{
+  "type": "node",
+  "id": 9680980727,
+  "lat": 48.2078149,
+  "lon": 16.3725364,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "An dieser Stelle stand das privilegierte Gasthaus|Zum Roten Apfel|um dessen Führung sich der Sohn des 1683 Kgl. Sobieskischen Ritterkommandanten Andrzej Taczanowski|Leopold Dassanowsky|1698-1761|besonders verdient machte||gestiftet von der Austria-Mundi-G",
+    "material": "stone",
+    "memorial": "plaque",
+    "subject:wikidata": "Q1819714",
+    "subject:wikipedia": "de:Leopold Johannes Dassanowsky",
+    "wikimedia_commons": "File:Leopold_Dassanowsky_Gedenktafel.JPG"
+  }
+},
+{
+  "type": "node",
+  "id": 9842433895,
+  "lat": 48.2075545,
+  "lon": 16.3732710,
+  "tags": {
+    "fixme": "location (imported from Wien Kulturgut)",
+    "historic": "memorial",
+    "inscription": "Wolfgang Amadeus / Mozart / wohnte im deutschen Hause / vom 16. März bis zum 2. Mai / 1781 / 1906",
+    "memorial": "plaque",
+    "name": "Wolfgang Amadeus Mozart",
+    "ref:wien:kultur": "96944",
+    "subject:wikidata": "Q254",
+    "wikimedia_commons": "Category:Gedenktafel für Wolfgang Amadeus Mozart (Wien, Singerstraße 7)"
+  }
+},
+{
+  "type": "node",
+  "id": 11929330066,
+  "lat": 48.2077786,
+  "lon": 16.3736846,
+  "tags": {
+    "historic": "memorial",
+    "memorial": "plaque",
+    "name": "Cornelius Hermann von Ayrenhoff",
+    "subject:wikidata": "Q112838",
+    "wikimedia_commons": "Category:Gedenktafel für Cornelius Hermann von Ayrenhoff (Wien, Singerstraße 7)"
+  }
+},
+{
+  "type": "node",
+  "id": 11929330067,
+  "lat": 48.2077078,
+  "lon": 16.3733592,
+  "tags": {
+    "historic": "memorial",
+    "memorial": "plaque",
+    "name": "Wolfgang Amadeus Mozart",
+    "subject:wikidata": "Q254",
+    "wikimedia_commons": "Category:Gedenktafel für Wolfgang Amadeus Mozart (Wien, Singerstraße 7)"
+  }
+},
+{
+  "type": "node",
+  "id": 11929330068,
+  "lat": 48.2076079,
+  "lon": 16.3732748,
+  "tags": {
+    "historic": "wayside_cross",
+    "name": "Elisabeth von Thüringen",
+    "subject:wikidata": "Q159862"
+  }
+},
+{
+  "type": "node",
+  "id": 11929359369,
+  "lat": 48.2076134,
+  "lon": 16.3732857,
+  "tags": {
+    "historic": "memorial",
+    "memorial": "plaque",
+    "name": "Brünn",
+    "subject:wikidata": "Q14960",
+    "wikimedia_commons": "Category:Gedenkstätte Brünn (Wien, Deutschordenshaus)"
+  }
+},
+{
+  "type": "node",
+  "id": 11929359370,
+  "lat": 48.2076037,
+  "lon": 16.3732615,
+  "tags": {
+    "historic": "memorial",
+    "memorial": "plaque",
+    "name": "800 Jahre Deutscher Orden in Wien",
+    "subject:wikidata": "Q48189",
+    "wikimedia_commons": "Category:Gedenktafel für 800 Jahre Deutscher Orden in Wien (Wien, Singerstraße 7)"
+  }
+},
+{
+  "type": "way",
+  "id": 23329490,
+  "center": {
+    "lat": 48.2094360,
+    "lon": 16.3699760
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "6",
+    "addr:postcode": "1010",
+    "addr:street": "Petersplatz",
+    "alt_name": "Filialkirche hl. Peter",
+    "amenity": "place_of_worship",
+    "building": "church",
+    "building:architecture": "barocco",
+    "denomination": "roman_catholic",
+    "fee": "no",
+    "height": "24",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "image": "https://commons.wikimedia.org/wiki/File:Wien_St._Peter-01.jpg",
+    "name": "Peterskirche",
+    "name:etymology": "Simon Petrus",
+    "name:etymology:wikidata": "Q33923",
+    "name:fr": "Église Saint-Pierre",
+    "name:hr": "Crkva svetog Petra",
+    "name:it": "Chiesa di San Pietro",
+    "name:ko": "성 베드로 성당",
+    "name:uk": "Церква Святого Петра",
+    "ref:at:bda": "50534",
+    "religion": "christian",
+    "roof:colour": "#6EBE9F",
+    "start_date": "1702",
+    "tourism": "attraction",
+    "website": "http://www.peterskirche.at/st-peter/",
+    "wheelchair": "no",
+    "wheelchair:description": "Mittels steiler Rampe erreichbar. Für die Rampe eventuell Hilfe erforderlich, da sehr steil",
+    "wikidata": "Q693884",
+    "wikipedia": "de:Peterskirche (Wien)"
+  }
+},
+{
+  "type": "way",
+  "id": 135593624,
+  "center": {
+    "lat": 48.2073621,
+    "lon": 16.3699681
+  },
+  "tags": {
+    "building": "yes",
+    "castle_type": "palace",
+    "height": "27",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Szechenyi",
+    "ref:at:bda": "50546",
+    "source": "ViennaGIS",
+    "wikidata": "Q38027287",
+    "wikimedia_commons": "Category:Palais Szechenyi"
+  }
+},
+{
+  "type": "way",
+  "id": 135593627,
+  "center": {
+    "lat": 48.2079200,
+    "lon": 16.3702889
+  },
+  "tags": {
+    "architect": "Otto Wagner",
+    "architect:wikidata": "Q84287",
+    "building": "apartments",
+    "building:levels": "6",
+    "height": "30",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Anker-Haus",
+    "name:etymology": "Versicherung \"Anker\"",
+    "ref:at:bda": "40882",
+    "roof:levels": "1",
+    "source": "ViennaGIS",
+    "start_date": "1894",
+    "wikidata": "Q37996663"
+  }
+},
+{
+  "type": "way",
+  "id": 185894316,
+  "center": {
+    "lat": 48.2081114,
+    "lon": 16.3700316
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:housenumber": "2-4",
+    "addr:postcode": "1010",
+    "addr:street": "Dorotheergasse",
+    "building": "yes",
+    "building:architecture": "baroque",
+    "castle_type": "palace",
+    "height": "26",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Bartolotti-Partenfeld",
+    "ref:at:bda": "30727",
+    "source": "ViennaGIS",
+    "start_date": "~1720",
+    "wikidata": "Q875280",
+    "wikimedia_commons": "Category:Palais Bartolotti-Partenfeld",
+    "wikipedia": "de:Palais Bartolotti-Partenfeld"
+  }
+},
+{
+  "type": "way",
+  "id": 566223621,
+  "center": {
+    "lat": 48.2083641,
+    "lon": 16.3703561
+  },
+  "tags": {
+    "amenity": "fountain",
+    "artist:wikidata": "Q431027",
+    "artist_name": "Johann Martin Fischer",
+    "barrier": "wall",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Leopoldsbrunnen",
+    "name:etymology": "Leopold III.",
+    "name:etymology:wikidata": "Q349086",
+    "name:uk": "Фонтан Леопольда",
+    "ref:at:bda": "448",
+    "ref:wien:kultur": "48140",
+    "subject:wikidata": "Q349086",
+    "wikidata": "Q38007024"
+  }
+},
+{
+  "type": "way",
+  "id": 110548902,
+  "center": {
+    "lat": 48.2083593,
+    "lon": 16.3715308
+  },
+  "tags": {
+    "architect": "Hans Hollein",
+    "architect:wikidata": "Q78884",
+    "attraction": "architecture",
+    "building": "office",
+    "building:architecture": "post_modern",
+    "building:levels": "8",
+    "description:en": "1990 building with notable and controversial architecture.",
+    "height": "37",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Haas-Haus",
+    "name:ko": "하스 하우스",
+    "name:ru": "Дом Хааса",
+    "ref:at:bda": "90022",
+    "roof:levels": "2",
+    "source": "ViennaGIS",
+    "start_date": "1990-09-19",
+    "tourism": "attraction",
+    "url": "https://www.hollein.com/eng/Architecture/Nations/Austria/Haas-Haus",
+    "wheelchair": "yes",
+    "wikidata": "Q697572",
+    "wikipedia": "de:Haas-Haus"
+  }
+},
+{
+  "type": "way",
+  "id": 110548909,
+  "center": {
+    "lat": 48.2077714,
+    "lon": 16.3714028
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:housenumber": "3",
+    "addr:postcode": "1010",
+    "addr:street": "Stock-im-Eisen-Platz",
+    "architect": "Andreas Streit",
+    "architect:wikidata": "Q500835",
+    "building": "yes",
+    "building:part": "yes",
+    "castle_type": "palace",
+    "height": "31",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Equitable",
+    "ref:at:bda": "19018",
+    "start_date": "1887",
+    "wikidata": "Q873416",
+    "wikimedia_commons": "Category:Palais Equitable",
+    "wikipedia": "de:Palais Equitable"
+  }
+},
+{
+  "type": "way",
+  "id": 185195991,
+  "center": {
+    "lat": 48.2080766,
+    "lon": 16.3724881
+  },
+  "tags": {
+    "building": "apartments",
+    "building:levels": "6",
+    "height": "30.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Churhaus",
+    "ref:at:bda": "40891",
+    "roof:levels": "1",
+    "roof:shape": "half-hipped",
+    "source": "ViennaGIS",
+    "start_date": "1958",
+    "wikidata": "Q37996732"
+  }
+},
+{
+  "type": "way",
+  "id": 185195996,
+  "center": {
+    "lat": 48.2080117,
+    "lon": 16.3720935
+  },
+  "tags": {
+    "building": "apartments",
+    "building:levels": "7",
+    "height": "30.5",
+    "name": "Zum goldenen Becher",
+    "source": "ViennaGIS",
+    "start_date": "1882",
+    "wikidata": "Q118905495"
+  }
+},
+{
+  "type": "way",
+  "id": 212496461,
+  "center": {
+    "lat": 48.2084928,
+    "lon": 16.3731689
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "3",
+    "addr:postcode": "1010",
+    "addr:street": "Stephansplatz",
+    "alt_name": "Dom- und Metropolitankirche St. Stephan",
+    "amenity": "place_of_worship",
+    "building": "cathedral",
+    "building:architecture": "gothic",
+    "building:colour": "#B3A480",
+    "building:material": "stone",
+    "check_date": "2026-06-03",
+    "denomination": "roman_catholic",
+    "ele": "174",
+    "fee": "yes",
+    "fee:conditional": "no @ (\"during prayers, only for prayers\")",
+    "fixme": "please add the charge that is required to enter this church",
+    "height": "15",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "loc_name": "Steffl",
+    "name": "Stephansdom",
+    "name:az": "Müqəddəs Ştefan kafedralı",
+    "name:bg": "Катедрала Свети Стефан",
+    "name:cnr": "Katedrala Svetog Stefana",
+    "name:cs": "Katedrála svatého Štěpána",
+    "name:de": "Stephansdom",
+    "name:en": "Saint Stephen's Cathedral",
+    "name:eo": "Katedralo de Sankta Stefano",
+    "name:es": "Catedral de San Esteban",
+    "name:et": "Püha Stefanuse katedraal",
+    "name:etymology": "Stephanus",
+    "name:etymology:wikidata": "Q161775",
+    "name:fr": "Cathédrale Saint-Étienne",
+    "name:hr": "Katedrala svetog Stjepana",
+    "name:hu": "Szent István-székesegyház",
+    "name:id": "Katedral Santo Stefanus",
+    "name:is": "Stefánskirkjan",
+    "name:it": "Cattedrale di Santo Stefano",
+    "name:ja": "シュテファン寺院",
+    "name:ko": "슈테판 대성당",
+    "name:ml": "സെന്റ് സ്റ്റീഫൻ ദൈവാലയം",
+    "name:pl": "Katedra świętego Szczepana",
+    "name:ru": "Собор Святого Стефана",
+    "name:sk": "Dóm svätého Štefana",
+    "name:sr": "Катедрала Светог Стефана",
+    "name:tr": "Aziz Stefan Katedrali",
+    "name:uk": "Собор Святого Стефана",
+    "name:zh": "聖史蒂芬大教堂",
+    "note": "Höhe bezieht sich auf das Dach. Südturm (136 m) sollte separat getaggt werden!",
+    "opening_hours": "Mo-Sa 06:00-22:00; Su 07:00-22:00",
+    "patron_saint": "St. Stephen",
+    "patron_saint:de": "St. Stephanus",
+    "patron_saint:wikidata": "Q161775",
+    "phone": "+43 1 5155235-30",
+    "ref:at:bda": "50321",
+    "religion": "christian",
+    "roof:colour": "#77796E",
+    "roof:material": "roof_tiles",
+    "start_date": "1365",
+    "tourism": "attraction",
+    "website": "https://www.stephanskirche.at/",
+    "wheelchair": "yes",
+    "wheelchair:description": "Induktionsanlage im vorderen linken Teil des Mittelschiffes und im linken Seitenschiff, dem Wiener Neustädter-Schiff.",
+    "wikidata": "Q5943",
+    "wikimedia_commons": "Category:St._Stephen's_Cathedral,_Vienna",
+    "wikipedia": "de:Stephansdom"
+  }
+},
+{
+  "type": "way",
+  "id": 311792000,
+  "center": {
+    "lat": 48.2083862,
+    "lon": 16.3729205
+  },
+  "tags": {
+    "cycleway:both": "no",
+    "highway": "pedestrian",
+    "historic": "yes",
+    "lit": "yes",
+    "name": "Stephansplatz",
+    "name:ja": "シュテファンス広場",
+    "parking:both": "no",
+    "smoothness": "good",
+    "surface": "paving_stones",
+    "tourism": "yes",
+    "wikidata": "Q701662",
+    "wikipedia": "de:Stephansplatz (Wien)"
+  }
+},
+{
+  "type": "way",
+  "id": 324050555,
+  "center": {
+    "lat": 48.2083297,
+    "lon": 16.3722963
+  },
+  "tags": {
+    "historic": "archaeological_site",
+    "level": "-3;-2;-1",
+    "name": "Maria-Magdalena-Kapelle",
+    "name:ja": "マリア・マグダレナ礼拝堂",
+    "origin": "node 2376305337",
+    "wikidata": "Q112323399",
+    "wikimedia_commons": "Category:Maria-Magdalena-Kapelle (Stephansplatz, Vienna)"
+  }
+},
+{
+  "type": "way",
+  "id": 388758688,
+  "center": {
+    "lat": 48.2083394,
+    "lon": 16.3722567
+  },
+  "tags": {
+    "building": "church",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "archaeological_site",
+    "indoor": "yes",
+    "layer": "-1",
+    "level": "-2;-3",
+    "location": "underground",
+    "name": "Virgilkapelle",
+    "name:ja": "ヴィルギル礼拝堂",
+    "note": "Closed for renovation",
+    "opening_hours": "off",
+    "ref:at:bda:heris": "56759",
+    "wheelchair": "limited",
+    "wheelchair:description": "Access only to the platform overlooking chapel - but with quite good view",
+    "wikidata": "Q1516408",
+    "wikimedia_commons": "Category:Vergilius Chapel",
+    "wikipedia": "de:Virgilkapelle"
+  }
+},
+{
+  "type": "way",
+  "id": 388758689,
+  "center": {
+    "lat": 48.2083319,
+    "lon": 16.3722307
+  },
+  "tags": {
+    "check_date": "2026-05-11",
+    "fee": "yes",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "indoor": "yes",
+    "level": "-1;-2",
+    "location": "underground",
+    "museum": "local_history",
+    "name": "Virgilkapelle",
+    "note": "Closed for renovation",
+    "opening_hours": "off",
+    "operator": "Wien Museum",
+    "operator:type": "public",
+    "ref:at:bda:heris": "56759",
+    "tourism": "museum",
+    "website": "https://www.wienmuseum.at/virgilkapelle",
+    "wheelchair": "yes",
+    "wheelchair:description": "Access only to the platform overlooking chapel - but with quite good view",
+    "wikidata": "Q1516408",
+    "wikipedia": "de:Virgilkapelle"
+  }
+},
+{
+  "type": "relation",
+  "id": 1362154,
+  "center": {
+    "lat": 48.2095383,
+    "lon": 16.3709145
+  },
+  "tags": {
+    "building": "apartments",
+    "building:levels": "4",
+    "height": "21",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Zur Brieftaube",
+    "old_name": "Oppenheimersches Haus",
+    "ref:at:bda": "20190",
+    "roof:levels": "1",
+    "source": "ViennaGIS",
+    "type": "multipolygon",
+    "wikidata": "Q37879340"
+  }
+},
+{
+  "type": "relation",
+  "id": 20567,
+  "center": {
+    "lat": 48.2077407,
+    "lon": 16.3737416
+  },
+  "tags": {
+    "building": "apartments",
+    "building:levels": "4",
+    "height": "25",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Deutschordenshaus",
+    "ref:at:bda": "20088",
+    "roof:levels": "2",
+    "source": "ViennaGIS",
+    "start_date": "1667",
+    "type": "multipolygon",
+    "wikidata": "Q1206432"
+  }
+},
+{
+  "type": "relation",
+  "id": 1541660,
+  "center": {
+    "lat": 48.2091805,
+    "lon": 16.3735178
+  },
+  "tags": {
+    "building": "yes",
+    "building:levels": "2",
+    "castle_type": "palace",
+    "height": "21",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Erzbischöfliches Palais",
+    "ref:at:bda": "20907",
+    "roof:shape": "hipped",
+    "start_date": "1632",
+    "type": "multipolygon",
+    "wikidata": "Q1363888",
+    "wikimedia_commons": "Category:Episcopal palace, Vienna",
+    "wikipedia": "de:Erzbischöfliches Palais (Wien)"
+  }
+},
+{
+  "type": "relation",
+  "id": 1541661,
+  "center": {
+    "lat": 48.2088697,
+    "lon": 16.3742556
+  },
+  "tags": {
+    "alt_name": "Zwettlerhof; Großer Zwettlhof",
+    "architect": "Leopold Mayr",
+    "architect:wikidata": "Q15825671",
+    "building": "apartments",
+    "building:levels": "6",
+    "height": "32",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Zwettlhof",
+    "ref:at:bda": "20245",
+    "source": "ViennaGIS",
+    "start_date": "1839",
+    "type": "multipolygon",
+    "wikidata": "Q98558940"
+  }
+}
+
+  ]
+}

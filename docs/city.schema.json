@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Brokoli5191/umweg/docs/city.schema.json",
+  "title": "Umweg city pack",
+  "description": "app/src/main/assets/cities/<id>/city.json. See docs/ADDING_A_CITY.md.",
+  "type": "object",
+  "required": ["id", "names", "languages", "area", "timezone"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "description": "Equal to the pack's folder name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "names": { "$ref": "#/$defs/perLanguage" },
+    "languages": {
+      "description": "Local languages, most used first (ISO 639). Wikipedia is asked in these after the app language.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/language" }
+    },
+    "area": {
+      "description": "GeoJSON Polygon or MultiPolygon in WGS 84, [lon, lat] pairs.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "coordinates"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "Polygon" },
+            "coordinates": { "$ref": "#/$defs/polygon" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "coordinates"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "MultiPolygon" },
+            "coordinates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/polygon" } }
+          }
+        }
+      ]
+    },
+    "timezone": {
+      "description": "IANA time zone, e.g. Europe/Vienna.",
+      "type": "string",
+      "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$"
+    },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "categoryWeights": {
+      "description": "Overrides the default weight of a category in this city.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/category" },
+      "additionalProperties": { "type": "number", "minimum": 0, "maximum": 10 }
+    },
+    "circuity": {
+      "description": "Street-network factor of the detour corridor (default 1.25).",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "attribution": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "license"],
+        "additionalProperties": false,
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "license": { "type": "string", "minLength": 1 },
+          "url": { "$ref": "#/$defs/httpsUrl" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "language": { "type": "string", "pattern": "^[a-z]{2,3}$" },
+    "perLanguage": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/language" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "httpsUrl": { "type": "string", "pattern": "^https://[^\\s]+$" },
+    "category": { "enum": ["art", "tree", "historic", "curiosity", "fountain", "park", "notable"] },
+    "position": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "prefixItems": [
+        { "type": "number", "minimum": -180, "maximum": 180 },
+        { "type": "number", "minimum": -90, "maximum": 90 }
+      ]
+    },
+    "polygon": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "array", "minItems": 4, "items": { "$ref": "#/$defs/position" } }
+    },
+    "field": { "type": "string", "minLength": 1 },
+    "textField": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": { "$ref": "#/$defs/field" },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/language" },
+          "additionalProperties": { "$ref": "#/$defs/field" }
+        },
+        "language": { "$ref": "#/$defs/language" }
+      },
+      "oneOf": [
+        { "required": ["field"], "not": { "required": ["fields"] } },
+        { "required": ["fields"], "not": { "required": ["field"] } }
+      ]
+    },
+    "categoryRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": { "$ref": "#/$defs/category" },
+        "field": { "$ref": "#/$defs/field" },
+        "map": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/category" } },
+        "default": { "$ref": "#/$defs/category" }
+      },
+      "oneOf": [
+        { "required": ["value"], "not": { "anyOf": [{ "required": ["field"] }, { "required": ["map"] }, { "required": ["default"] }] } },
+        { "required": ["field", "map"], "not": { "required": ["value"] } }
+      ]
+    },
+    "source": {
+      "type": "object",
+      "required": ["id", "type", "names", "url", "license", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "type": { "enum": ["wfs-geojson", "arcgis-featureserver", "socrata", "geojson-url", "csv-url"] },
+        "names": { "$ref": "#/$defs/perLanguage" },
+        "url": { "$ref": "#/$defs/httpsUrl" },
+        "license": { "type": "string", "minLength": 1 },
+        "notice": { "type": "string", "minLength": 1 },
+        "link": { "$ref": "#/$defs/httpsUrl" },
+        "layer": { "type": "string", "minLength": 1 },
+        "geometryField": { "$ref": "#/$defs/field" },
+        "params": { "type": "object", "additionalProperties": { "type": "string" } },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 50000 },
+        "ttlDays": { "type": "integer", "minimum": 1, "maximum": 365 },
+        "delimiter": { "type": "string", "minLength": 1, "maxLength": 1 },
+        "fields": {
+          "type": "object",
+          "required": ["category"],
+          "additionalProperties": false,
+          "properties": {
+            "category": { "$ref": "#/$defs/categoryRule" },
+            "id": { "$ref": "#/$defs/field" },
+            "name": { "$ref": "#/$defs/textField" },
+            "lat": { "$ref": "#/$defs/field" },
+            "lon": { "$ref": "#/$defs/field" },
+            "description": { "$ref": "#/$defs/textField" },
+            "image": { "$ref": "#/$defs/field" },
+            "imageLicense": { "$ref": "#/$defs/field" },
+            "imageCredit": { "$ref": "#/$defs/field" },
+            "year": { "$ref": "#/$defs/field" },
+            "species": { "$ref": "#/$defs/field" },
+            "wikidata": { "$ref": "#/$defs/field" },
+            "skip": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+            }
+          },
+          "dependentRequired": { "lat": ["lon"], "lon": ["lat"] }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "wfs-geojson" } } }, "then": { "required": ["layer"] } },
+        { "if": { "properties": { "type": { "const": "socrata" } } }, "then": { "required": ["geometryField"] } },
+        {
+          "if": { "properties": { "type": { "const": "csv-url" } } },
+          "then": { "properties": { "fields": { "required": ["lat", "lon"] } } }
+        }
+      ]
+    }
+  }
+}

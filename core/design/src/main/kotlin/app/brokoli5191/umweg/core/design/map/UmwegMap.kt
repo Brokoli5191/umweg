@@ -1,0 +1,355 @@
+package app.brokoli5191.umweg.core.design.map
+
+import android.graphics.RectF
+import android.view.Gravity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.brokoli5191.umweg.core.design.BuildConfig
+import app.brokoli5191.umweg.core.design.R
+import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
+import app.brokoli5191.umweg.core.design.theme.UmwegColors
+import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import kotlin.coroutines.resume
+import kotlin.math.cos
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+
+/**
+ * The full-screen basemap: MapLibre with the paper or night style, following the theme live
+ * while keeping the camera, labels in the app language, and the attribution visible above
+ * [contentPadding]. Draws [overlay] as map layers; [state] moves the camera.
+ *
+ * Screen readers reach the map after the controls laid over it, and open its stops through
+ * actions on it, one per stop. Its motion follows the system's animation scale: Compose's
+ * animations do by themselves, the camera checks it (see [UmwegMapState]).
+ *
+ * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
+ *   target out from under them, and the attribution sits above the bottom edge.
+ * @param onStopClick a stop of [overlay] was tapped, or opened by a screen reader; gets its id.
+ */
+@Composable
+fun UmwegMap(
+    modifier: Modifier = Modifier,
+    state: UmwegMapState = rememberUmwegMapState(),
+    overlay: MapOverlay = MapOverlay(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    onStopClick: (String) -> Unit = {},
+) {
+    val colors = UmwegTheme.colors
+    val description = stringResource(R.string.map_content_description)
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
+    val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
+    val attributionPadding = PaddingValues(start = insets.calculateStartPadding(layoutDirection) + 12.dp, bottom = attributionBottom + 10.dp)
+    val context = LocalContext.current
+    if (LocalInspectionMode.current) {
+        val standIn = LocalMapStandIn.current
+        if (standIn == null) {
+            MapPlaceholder(colors, overlay, contentPadding, modifier.semantics { contentDescription = description })
+        } else {
+            val style = remember(colors.isDark) { MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL) }
+            Box(modifier.semantics { contentDescription = description }) {
+                standIn(contentPadding)
+                MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
+            }
+        }
+        return
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // The language the UI is actually shown in, not the system's: a system language without
+    // a translation falls back to English, and so do the labels.
+    val language = stringResource(R.string.ui_language)
+    val currentLanguage by rememberUpdatedState(language)
+    val currentColors by rememberUpdatedState(colors)
+    val style = remember(colors.isDark) {
+        MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL)
+    }
+    val mapView = remember {
+        val options = MapLibreMapOptions.createFromAttributes(context)
+            .foregroundLoadColor(colors.paper.toArgb())
+            .logoEnabled(false)
+        MapView(context, options).also { it.onCreate(null) }
+    }
+    DisposableEffect(lifecycle, mapView) {
+        val bridge = MapViewLifecycle(mapView)
+        lifecycle.addObserver(bridge)
+        onDispose {
+            lifecycle.removeObserver(bridge)
+            bridge.moveTo(Lifecycle.State.DESTROYED)
+        }
+    }
+    val density = LocalDensity.current
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    LaunchedEffect(mapView, state) {
+        val ready = mapView.awaitMap()
+        state.attach(ready, mapView, marginPx = with(density) { CameraMargin.roundToPx() })
+        map = ready
+    }
+    DisposableEffect(state) {
+        onDispose { state.detach() }
+    }
+    SideEffect {
+        with(density) {
+            state.setPadding(
+                contentPadding.calculateLeftPadding(layoutDirection).roundToPx(),
+                contentPadding.calculateTopPadding().roundToPx(),
+                contentPadding.calculateRightPadding(layoutDirection).roundToPx(),
+                contentPadding.calculateBottomPadding().roundToPx(),
+            )
+        }
+    }
+
+    // A new style keeps the camera: the camera belongs to the map, and our styles carry none.
+    // The overlay's sources and layers go with the old style and are added to the new one.
+    var layers by remember { mutableStateOf<OverlayLayers?>(null) }
+    LaunchedEffect(map, style) {
+        val m = map ?: return@LaunchedEffect
+        layers = null
+        m.setStyle(Style.Builder().fromJson(style.json)) { loaded ->
+            loaded.applyLabelLanguage(currentLanguage)
+            layers = OverlayLayers.install(context, loaded, currentColors)
+        }
+    }
+    LaunchedEffect(map, language) {
+        map?.style?.takeIf { it.isFullyLoaded }?.applyLabelLanguage(language)
+    }
+
+    // A new route is drawn in once; after a theme switch it is simply there.
+    var revealed by remember { mutableStateOf<List<LatLon>>(emptyList()) }
+    LaunchedEffect(layers, overlay.route) {
+        val current = layers ?: return@LaunchedEffect
+        current.setRoute(overlay.route)
+        if (overlay.route.isEmpty() || overlay.route == revealed) {
+            current.setReveal(1f)
+            return@LaunchedEffect
+        }
+        current.setReveal(0f)
+        Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
+        revealed = overlay.route
+    }
+    LaunchedEffect(layers, overlay.baseline) {
+        layers?.setBaseline(overlay.baseline)
+    }
+    LaunchedEffect(layers, overlay.start, overlay.destination, overlay.position) {
+        layers?.setMarkers(overlay)
+    }
+
+    // New stops pop in one after another; the ones already shown stay as they are.
+    var shownStops by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(layers, overlay.stops) {
+        val current = layers ?: return@LaunchedEffect
+        val stops = overlay.stops
+        val fresh = stops.map { it.id }.filterNot { it in shownStops }
+        // Counted as shown at once: interrupted by newer stops, they are simply there.
+        shownStops = stops.map { it.id }.toSet()
+        if (fresh.isEmpty()) {
+            current.setStops(stops)
+        } else {
+            val order = fresh.withIndex().associate { (i, id) -> id to i }
+            val total = PopMillis + PopStaggerMillis * (fresh.size - 1).coerceAtMost(PopStaggerLimit)
+            Animatable(0f).animateTo(1f, tween(total, easing = LinearEasing)) {
+                val elapsed = value * total
+                current.setStops(stops) { id ->
+                    val i = order[id] ?: return@setStops 1f
+                    (elapsed - PopStaggerMillis * i.coerceAtMost(PopStaggerLimit)) / PopMillis
+                }
+            }
+            current.setStops(stops)
+        }
+    }
+    val currentOnStopClick by rememberUpdatedState(onStopClick)
+    val stopActions = overlay.stops.map { stop -> stop.id to stringResource(R.string.map_open_stop, stop.label) }
+    val hitRadius = with(density) { StopHitRadius.toPx() }
+    DisposableEffect(map) {
+        val m = map ?: return@DisposableEffect onDispose {}
+        val listener = MapLibreMap.OnMapClickListener { latLng ->
+            val point = m.projection.toScreenLocation(latLng)
+            val area = RectF(point.x - hitRadius, point.y - hitRadius, point.x + hitRadius, point.y + hitRadius)
+            val id = m.queryRenderedFeatures(area, OverlayLayers.STOPS).firstNotNullOfOrNull { it.getStringProperty(OverlayLayers.ID) }
+            if (id != null) currentOnStopClick(id)
+            id != null
+        }
+        m.addOnMapClickListener(listener)
+        onDispose { m.removeOnMapClickListener(listener) }
+    }
+
+    // MapLibre's attribution control ("i", opens the source list) sits at the bottom end.
+    val margin = with(density) {
+        intArrayOf(
+            (insets.calculateLeftPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
+            0,
+            (insets.calculateRightPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
+            (attributionBottom + AttributionGap).roundToPx(),
+        )
+    }
+    val attributionTint = colors.inkMuted.toArgb()
+    LaunchedEffect(map, attributionTint, margin.toList()) {
+        val ui = map?.uiSettings ?: return@LaunchedEffect
+        ui.setAttributionTintColor(attributionTint)
+        ui.attributionGravity = Gravity.BOTTOM or Gravity.END
+        ui.setAttributionMargins(margin[0], margin[1], margin[2], margin[3])
+    }
+    Box(
+        modifier.semantics {
+            isTraversalGroup = true
+            traversalIndex = MAP_TRAVERSAL_INDEX
+        },
+    ) {
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.fillMaxSize().semantics {
+                contentDescription = description
+                customActions = stopActions.map { (id, label) ->
+                    CustomAccessibilityAction(label) {
+                        currentOnStopClick(id)
+                        true
+                    }
+                }
+            },
+        )
+        MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
+    }
+}
+
+/**
+ * Draws the basemap where MapLibre cannot run, given the content padding the camera keeps
+ * clear; [UmwegMap] puts the attribution over it. Previews leave it null and get the bare
+ * paper with the overlay sketched on it. The screenshot in the README puts a map rendered by
+ * MapLibre GL JS from the same style under the real screen this way (tools/hero).
+ */
+val LocalMapStandIn = staticCompositionLocalOf<(@Composable (contentPadding: PaddingValues) -> Unit)?> { null }
+
+/** How long the route line takes to draw in (docs/SPEC.md, section 2, "Motion"). */
+private const val RevealMillis = 900
+
+/** How long one stop takes to pop in, and how much later the next one starts. */
+private const val PopMillis = 420
+private const val PopStaggerMillis = 70
+
+/** Past this many stops, the rest pop in together, so a long list does not drag on. */
+private const val PopStaggerLimit = 12
+
+/** After the controls over the map, which keep the default of 0. */
+private const val MAP_TRAVERSAL_INDEX = 1f
+
+/** Half the side of the square a tap searches for a stop in: a 48 dp target. */
+private val StopHitRadius: Dp = 24.dp
+
+/** Room around a route when the camera fits it. */
+private val CameraMargin: Dp = 40.dp
+private val AttributionGap: Dp = 8.dp
+
+/** The basemap attribution, always visible (docs/SPEC.md, section 3). */
+@Composable
+private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelSmall,
+        color = UmwegTheme.colors.inkMuted,
+    )
+}
+
+/**
+ * Previews cannot run MapLibre. They get the bare paper with the route sketched on it, fitted
+ * into the area [contentPadding] leaves free, so screen previews show where it would be.
+ */
+@Composable
+private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadding: PaddingValues, modifier: Modifier) {
+    Box(modifier.background(colors.paper)) {
+        val box = BoundingBox.around(overlay.route + overlay.baseline + overlay.stops.map { it.position }) ?: return@Box
+        val glyphs = overlay.stops.map { it.glyph }.distinct().associateWith { painterResource(it.drawable) }
+        val glyphSize = GlyphDefaults.MapMarkerSize
+        Canvas(Modifier.fillMaxSize().padding(contentPadding).padding(CameraMargin)) {
+            // Equirectangular around the middle latitude: good enough for a sketch of a walk.
+            val squeeze = cos(Math.toRadians((box.north + box.south) / 2))
+            val spanX = ((box.east - box.west) * squeeze).coerceAtLeast(1e-9)
+            val spanY = (box.north - box.south).coerceAtLeast(1e-9)
+            val scale = minOf(size.width / spanX, size.height / spanY)
+            val left = (size.width - spanX * scale) / 2
+            val top = (size.height - spanY * scale) / 2
+            fun place(p: LatLon) = Offset((left + (p.lon - box.west) * squeeze * scale).toFloat(), (top + (box.north - p.lat) * scale).toFloat())
+            fun path(points: List<LatLon>) = Path().apply {
+                points.forEachIndexed { i, p -> place(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+            }
+            val dash = 2.dp.toPx()
+            drawPath(
+                path(overlay.baseline),
+                colors.penDim,
+                style = Stroke(dash, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3 * dash, 2.5f * dash))),
+            )
+            drawPath(path(overlay.route), colors.pen, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val side = glyphSize.toPx()
+            for (stop in overlay.stops) {
+                val at = place(stop.position)
+                translate(at.x - side / 2, at.y - side / 2) {
+                    with(glyphs.getValue(stop.glyph)) { draw(Size(side, side), colorFilter = ColorFilter.tint(colors.pen)) }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutine { continuation ->
+    getMapAsync { continuation.resume(it) }
+}

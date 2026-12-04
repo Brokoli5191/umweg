@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand. Renaming the app means changing these two. -->
+    <string name="app_name" translatable="false">Umweg</string>
+    <string name="wordmark" translatable="false">umweg.</string>
+
+    <!-- ISO 15924 code of the script this language is written in (Latn, Cyrl, Grek, …).
+         Picks the title font: the hand font covers Latn only. See docs/TRANSLATING.md. -->
+    <string name="ui_script">Latn</string>
+
+    <!-- Language code (ISO 639) of this translation. Map labels, search results and walking
+         directions are asked for in this language. See docs/TRANSLATING.md. -->
+    <string name="ui_language">en</string>
+
+    <string name="map_content_description">Map</string>
+    <!-- Screen readers: an action on the map that opens a stop's details. %1$s is the place's
+         name, or its category for a place without one. -->
+    <string name="map_open_stop">Open %1$s</string>
+    <!-- Screen readers: what a tap on a source line does, "double tap to open". It opens the
+         source's web page. -->
+    <string name="link_open">open</string>
+
+    <!-- Category of a place, next to its glyph; also the title of a place without a name. -->
+    <string name="category_art">art</string>
+    <!-- A tree-lined stretch of street. -->
+    <string name="category_tree">avenue</string>
+    <string name="category_historic">history</string>
+    <string name="category_curiosity">curiosity</string>
+    <string name="category_fountain">fountain</string>
+    <string name="category_park">park</string>
+    <!-- A place with a Wikipedia article and no other category. -->
+    <string name="category_notable">worth a look</string>
+
+    <!-- Names of data sources; not translated. -->
+    <string name="source_wikipedia" translatable="false">Wikipedia</string>
+    <string name="source_openstreetmap" translatable="false">OpenStreetMap</string>
+
+    <!-- Stop sheet: where a place comes from. Linked to the place's page there. -->
+    <string name="stop_from_wikipedia">from Wikipedia</string>
+    <string name="stop_from_openstreetmap">from OpenStreetMap</string>
+    <!-- %1$s is the name of a city's data set, e.g. "Public art". -->
+    <string name="stop_from_dataset">from %1$s</string>
+    <!-- A place picked by hand. %1$s is the app name. -->
+    <string name="stop_picked">picked for %1$s</string>
+    <!-- A source and its license: %1$s the source ("from Wikipedia"), %2$s the license ("CC BY-SA 4.0"). -->
+    <string name="stop_source_license">%1$s · %2$s</string>
+    <!-- The text comes from another source than the place. %1$s is that source with its license, e.g. "Wikipedia · CC BY-SA 4.0". -->
+    <string name="stop_text_from">text: %1$s</string>
+    <!-- Credit for the picture: %1$s is its author. -->
+    <string name="stop_picture_by">picture: %1$s</string>
+    <!-- Credit for a picture without a known author. -->
+    <string name="stop_picture">picture</string>
+    <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name. -->
+    <string name="stop_picture_of">Picture of %1$s</string>
+</resources>
