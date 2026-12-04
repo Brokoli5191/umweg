@@ -1,0 +1,14 @@
+Licenses of the artwork in design/
+
+Glyphs (glyphs/, glyphs-src/), the app icon (app-icon/) and their review sheets (preview/)
+© Brokoli5191
+Licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+Summary: https://creativecommons.org/licenses/by-sa/4.0/
+Legal code: https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Font "Umweg Hand" (font/, including the scans and intermediate files in font/source/)
+© Brokoli5191. The owner has not chosen a license yet; until then, all rights are reserved.
+The license file will go to licenses/ once it is chosen.
+
+Scripts (tools/)
+Code, under the repository's license: GPL-3.0, see ../LICENSE.
