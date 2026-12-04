@@ -83,8 +83,11 @@ import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.map.MapOverlay
 import app.brokoli5191.umweg.core.design.map.MapPosition
+import app.brokoli5191.umweg.core.design.map.MapStop
 import app.brokoli5191.umweg.core.design.map.UmwegMap
 import app.brokoli5191.umweg.core.design.map.rememberUmwegMapState
+import app.brokoli5191.umweg.core.design.stop.StopSheet
+import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.Wordmark
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
@@ -125,11 +128,13 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, modifier: Modifier = Mo
     var panelHeight by remember { mutableIntStateOf(0) }
     val panelShown = state.destination != null && state.editing == null
     val ready = state.route as? RouteState.Ready
+    val stops = remember(state.stops) { state.stops.map { MapStop(it.id, it.position, it.category.glyph) } }
     val overlay = MapOverlay(
         route = ready?.route?.path.orEmpty(),
         start = state.start?.position,
         destination = state.destination?.position,
         position = state.position?.let { MapPosition(it.position, it.bearing) },
+        stops = stops,
     )
 
     // The camera follows the plan: the destination when it is picked, the whole route when it
@@ -161,7 +166,13 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, modifier: Modifier = Mo
         PaddingValues(top = headerHeight.toDp(), bottom = if (panelShown) panelHeight.toDp() else 0.dp)
     }
     Box(modifier.fillMaxSize().background(colors.paper)) {
-        UmwegMap(Modifier.fillMaxSize(), state = mapState, overlay = overlay, contentPadding = contentPadding)
+        UmwegMap(
+            Modifier.fillMaxSize(),
+            state = mapState,
+            overlay = overlay,
+            contentPadding = contentPadding,
+            onStopClick = actions::onStopClick,
+        )
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             PlanHeader(state, actions, Modifier.onSizeChanged { headerHeight = it.height })
             if (state.editing != null) {
@@ -184,6 +195,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, modifier: Modifier = Mo
             PlanPanel(state, actions, Modifier.onSizeChanged { panelHeight = it.height })
         }
     }
+    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss) }
 }
 
 /** The wordmark with the "+" button, the place fields and the "from here" link, on paper that fades into the map. */

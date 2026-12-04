@@ -6,7 +6,11 @@ import app.brokoli5191.umweg.core.data.geocode.Geocoder
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.data.location.LocationSource
+import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Scoring
+import app.brokoli5191.umweg.core.wander.poi.dedupe
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
@@ -34,20 +38,30 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The plan screen: search with autocomplete, the start (the position or a typed place), the
- * direct walking route and the detour level. Milestone 3 plans the direct way; the wander
- * route follows with the routing core.
+ * direct walking route, the detour level, and the places along the way with their sheets.
+ * The places are those inside the corridor the detour allows (docs/SPEC.md, section 5); the
+ * wander route through them follows with the routing core.
  *
- * @param language the app language, for search results.
+ * @param language the app language, for search results and place texts.
  */
 class PlanViewModel(
     private val geocoder: Geocoder,
     private val router: Router,
     private val locationSource: LocationSource,
+    private val places: PlaceCatalog,
     private val language: () -> String,
 ) : ViewModel(), PlanActions {
     private val local = MutableStateFlow(PlanUiState())
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
     private var planJob: Job? = null
+    private var placesJob: Job? = null
+    private var detailsJob: Job? = null
+
+    /** The last route's ends and length, for the corridor. */
+    private var planned: Planned? = null
+
+    /** The language order the shown places were picked in; their details use it too. */
+    private var placeLanguages: List<String> = emptyList()
     private var lastFix: Fix? = null
     private var mapCenter: LatLon? = null
     private var askedForLocation = false
@@ -130,13 +144,36 @@ class PlanViewModel(
 
     override fun onNewPlan() {
         planJob?.cancel()
+        forgetPlaces()
         searches.trySend(SearchCommand.Stop)
         local.update { PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1) }
     }
 
     override fun onDetourChange(stop: Int) {
-        // Kept for the wander routing; the direct way does not depend on it.
+        val before = local.value.detourStop
         local.update { it.copy(detourStop = stop.coerceIn(DetourPercents.indices)) }
+        // The direct way does not depend on the detour; the corridor does.
+        if (local.value.detourStop != before) loadPlaces(debounce = true)
+    }
+
+    override fun onStopClick(id: String) {
+        val stop = local.value.stops.firstOrNull { it.id == id } ?: return
+        local.update { it.copy(selected = stop) }
+        detailsJob?.cancel()
+        detailsJob = viewModelScope.launch {
+            val complete = try {
+                places.details(stop, placeLanguages.ifEmpty { listOf(language()) })
+            } catch (_: IOException) {
+                // The sheet shows what is known.
+                return@launch
+            }
+            local.update { s -> if (s.selected?.id == id) s.copy(selected = complete) else s }
+        }
+    }
+
+    override fun onStopDismiss() {
+        detailsJob?.cancel()
+        local.update { it.copy(selected = null) }
     }
 
     override fun onRetry() = plan()
@@ -185,6 +222,7 @@ class PlanViewModel(
 
     private fun plan() {
         planJob?.cancel()
+        forgetPlaces()
         val snapshot = local.value
         val destination = snapshot.destination
         if (destination == null) {
@@ -201,8 +239,46 @@ class PlanViewModel(
                 return@launch
             }
             local.update { it.copy(route = RouteState.Ready(route, baselineSeconds = route.durationSeconds)) }
+            planned = Planned(start, destination.position, route.lengthMeters)
+            loadPlaces(debounce = false)
         }
     }
+
+    private fun forgetPlaces() {
+        placesJob?.cancel()
+        detailsJob?.cancel()
+        planned = null
+        local.update { it.copy(stops = emptyList(), selected = null) }
+    }
+
+    /**
+     * The places inside the corridor of the current detour: near-duplicates across sources
+     * merged, the best [MAX_STOPS_SHOWN] kept. After a detour change, waits for the slider to
+     * rest.
+     */
+    private fun loadPlaces(debounce: Boolean) {
+        placesJob?.cancel()
+        val planned = planned ?: return
+        val percent = DetourPercents[local.value.detourStop]
+        placesJob = viewModelScope.launch {
+            if (debounce) delay(REPLAN_DEBOUNCE_MS)
+            val corridor = Corridor.forBudget(planned.start, planned.end, planned.lengthMeters * (1 + percent / 100.0))
+            val found = try {
+                places.find(corridor.bounds(), language())
+            } catch (_: IOException) {
+                return@launch
+            }
+            placeLanguages = found.languages
+            val weights = found.packs.fold(Scoring.DEFAULT_WEIGHTS) { weights, pack -> weights + pack.categoryWeights }
+            val scoring = Scoring(weights, language = found.languages.first())
+            val stops = dedupe(found.batch.places.filter { it.position in corridor }, scoring::score)
+                .sortedByDescending(scoring::score)
+                .take(MAX_STOPS_SHOWN)
+            local.update { it.copy(stops = stops) }
+        }
+    }
+
+    private class Planned(val start: LatLon, val end: LatLon, val lengthMeters: Double)
 
     /**
      * The current position as the start. Without the permission, asks for it once and returns
@@ -247,6 +323,12 @@ class PlanViewModel(
         const val SEARCH_BIAS_MIN_ZOOM = 9.0
         const val LOCATE_TIMEOUT_MS = 15_000L
         const val STOP_TIMEOUT_MS = 5_000L
+
+        /** The slider re-plans once it has rested this long (docs/SPEC.md, flow A). */
+        const val REPLAN_DEBOUNCE_MS = 400L
+
+        /** Places shown along the way until the wander route picks its stops. */
+        const val MAX_STOPS_SHOWN = 30
     }
 }
 

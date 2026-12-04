@@ -1,6 +1,10 @@
 package app.brokoli5191.umweg.feature.plan
 
+import app.brokoli5191.umweg.core.city.CityPacks
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
@@ -30,6 +34,7 @@ class PlanViewModelTest {
     private val geocoder = FakeGeocoder()
     private val router = FakeRouter()
     private val location = FakeLocationSource()
+    private val places = FakePlaces()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -42,7 +47,7 @@ class PlanViewModelTest {
      * main dispatcher, so a test lets it run ([runCurrent]) before reading it.
      */
     private fun TestScope.viewModel(): PlanViewModel {
-        val vm = PlanViewModel(geocoder, router, location, language = { "de" })
+        val vm = PlanViewModel(geocoder, router, location, places, language = { "de" })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()
         return vm
@@ -277,5 +282,120 @@ class PlanViewModelTest {
         location.fixes.emit(Fix(Here, bearing = 90f, accuracyMeters = 5f))
         runCurrent()
         assertEquals(Here, vm.state.value.position?.position)
+    }
+
+    /** A route from [Here] to [There] through the position, and the places found for it. */
+    private fun TestScope.planned(vm: PlanViewModel) {
+        vm.onLocationAccessChecked(granted = true)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Prater"))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun theStopsAreTheBestPlacesInsideTheCorridor() = runTest(dispatcher) {
+        val middle = LatLon(48.205, 16.375)
+        places.places = listOf(
+            poi("osm:statue", Category.Art, middle, name = "Statue"),
+            // The same statue from another source, a few meters off: merged.
+            poi("wikipedia:statue", Category.Art, LatLon(48.20505, 16.37502), name = "Statue", source = SourceKind.Wikipedia),
+            poi("osm:fountain", Category.Fountain, LatLon(48.2045, 16.3755), name = "Fountain"),
+            poi("osm:park", Category.Park, LatLon(48.2055, 16.3745), name = "Park"),
+            // Inside the box, outside the ellipse.
+            poi("osm:far", Category.Curiosity, LatLon(48.2, 16.38), name = "Far"),
+        )
+        // The pack makes fountains count most.
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK))
+        val vm = viewModel()
+        planned(vm)
+
+        val find = places.finds.single()
+        assertEquals("de", find.language)
+        assertTrue(Here in find.box && There in find.box)
+        assertEquals(listOf("osm:fountain", "osm:statue", "osm:park"), vm.state.value.stops.map { it.id })
+        assertEquals("Statue", vm.state.value.stops[1].name)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
+    fun aTappedStopOpensWithWhatIsKnownAndIsFilledIn() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
+        places.languages = listOf("de", "en")
+        places.detailsMillis = 1_000
+        val vm = viewModel()
+        planned(vm)
+
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        assertEquals("osm:statue", vm.state.value.selected?.id)
+        assertNull(vm.state.value.selected?.text)
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue" to listOf("de", "en")), places.details)
+        assertEquals("More about Statue.", vm.state.value.selected?.text?.value)
+
+        vm.onStopClick("unknown")
+        runCurrent()
+        assertEquals("osm:statue", vm.state.value.selected?.id)
+        vm.onStopDismiss()
+        runCurrent()
+        assertNull(vm.state.value.selected)
+    }
+
+    @Test
+    fun theDetourSliderLooksAgainOnceItRests() = runTest(dispatcher) {
+        router.answer = { waypoints -> route(waypoints.map { it.position }, meters = 2_000.0) }
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(1, places.finds.size)
+
+        vm.onDetourChange(4)
+        advanceTimeBy(PlanViewModel.REPLAN_DEBOUNCE_MS / 2)
+        vm.onDetourChange(3)
+        advanceTimeBy(PlanViewModel.REPLAN_DEBOUNCE_MS / 2)
+        assertEquals(1, places.finds.size)
+        advanceUntilIdle()
+        assertEquals(2, places.finds.size)
+        // 50 % more than 2 km is a wider corridor than 30 % more.
+        val (before, after) = places.finds.map { it.box }
+        assertTrue(after.north > before.north && after.west < before.west)
+
+        vm.onDetourChange(3)
+        advanceUntilIdle()
+        assertEquals(2, places.finds.size)
+        // The direct way does not change with the detour.
+        assertEquals(1, router.requests.size)
+    }
+
+    @Test
+    fun aNewPlanForgetsTheStopsAndAFailedLookupKeepsTheRoute() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
+        val vm = viewModel()
+        planned(vm)
+        vm.onStopClick("osm:statue")
+        vm.onNewPlan()
+        runCurrent()
+        assertTrue(vm.state.value.stops.isEmpty())
+        assertNull(vm.state.value.selected)
+
+        places.failure = IOException("offline")
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Prater"))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertTrue(vm.state.value.stops.isEmpty())
+    }
+
+    private companion object {
+        val TEST_PACK = """
+            {
+              "id": "test-pack",
+              "names": { "en": "Test pack" },
+              "languages": ["de"],
+              "area": { "type": "Polygon", "coordinates": [[[16.3, 48.1], [16.5, 48.1], [16.5, 48.3], [16.3, 48.3], [16.3, 48.1]]] },
+              "timezone": "Europe/Vienna",
+              "categoryWeights": { "fountain": 3.0 }
+            }
+        """.trimIndent()
     }
 }

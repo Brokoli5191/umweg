@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.feature.plan
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.Route
 
 /** The two place fields of the plan screen. */
@@ -55,6 +56,8 @@ sealed interface RouteState {
  * @property start null: the walk starts at the current position.
  * @property askForLocation the screen should ask for the location permission now.
  * @property detourStop index into the detour levels of the detour control.
+ * @property stops places along the way, best first, drawn with their glyphs.
+ * @property selected the stop whose sheet is open, as complete as its details are so far.
  */
 data class PlanUiState(
     val destinationQuery: String = "",
@@ -71,6 +74,8 @@ data class PlanUiState(
     val askForLocation: Boolean = false,
     val route: RouteState = RouteState.Idle,
     val detourStop: Int = DEFAULT_DETOUR_STOP,
+    val stops: List<Poi> = emptyList(),
+    val selected: Poi? = null,
 ) {
     fun query(field: PlanField): String = when (field) {
         PlanField.Destination -> destinationQuery
@@ -109,4 +114,10 @@ interface PlanActions {
 
     /** The map came to rest; a center far enough in biases the search when there is no position. */
     fun onMapMoved(center: LatLon, zoom: Double)
+
+    /** A stop's glyph was tapped: its sheet opens. */
+    fun onStopClick(id: String)
+
+    /** The stop sheet was closed. */
+    fun onStopDismiss()
 }

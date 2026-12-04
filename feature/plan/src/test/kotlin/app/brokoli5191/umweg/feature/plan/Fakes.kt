@@ -3,12 +3,22 @@ package app.brokoli5191.umweg.feature.plan
 import app.brokoli5191.umweg.core.data.geocode.Geocoder
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.location.LocationSource
+import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -49,9 +59,39 @@ internal class FakeLocationSource : LocationSource {
     }
 }
 
+internal class FakePlaces : PlaceCatalog {
+    data class Find(val box: BoundingBox, val language: String)
+
+    val finds = mutableListOf<Find>()
+    val details = mutableListOf<Pair<String, List<String>>>()
+    var places: List<Poi> = emptyList()
+    var packs: List<CityPack> = emptyList()
+    var languages: List<String> = listOf("de", "en")
+    var failure: IOException? = null
+
+    /** How long looking up details takes. */
+    var detailsMillis = 0L
+
+    override suspend fun find(box: BoundingBox, appLanguage: String): PlaceCatalog.Found {
+        finds += Find(box, appLanguage)
+        failure?.let { throw it }
+        return PlaceCatalog.Found(PoiBatch(places), packs, languages, failed = emptyList())
+    }
+
+    override suspend fun details(poi: Poi, languages: List<String>): Poi {
+        details += poi.id to languages
+        delay(detailsMillis)
+        return poi.copy(text = Text("More about ${poi.name}.", languages.first()))
+    }
+}
+
+internal fun poi(id: String, category: Category, position: LatLon, name: String? = id, source: SourceKind = SourceKind.OpenStreetMap) =
+    Poi(id = id, category = category, position = position, attribution = Attribution(source, "ODbL"), name = name)
+
 internal val Here = LatLon(48.2, 16.37)
 internal val There = LatLon(48.21, 16.38)
 
 internal fun place(name: String, position: LatLon = There) = Place("test:$name", name, listOf("Somewhere"), position)
 
-internal fun route(points: List<LatLon>, seconds: Double = 600.0) = Route(points, lengthMeters = 800.0, durationSeconds = seconds, maneuvers = emptyList())
+internal fun route(points: List<LatLon>, seconds: Double = 600.0, meters: Double = 800.0) =
+    Route(points, lengthMeters = meters, durationSeconds = seconds, maneuvers = emptyList())

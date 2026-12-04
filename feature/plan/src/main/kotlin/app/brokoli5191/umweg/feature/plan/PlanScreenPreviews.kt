@@ -7,6 +7,10 @@ import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.Route
 import kotlin.math.PI
 import kotlin.math.sin
@@ -41,6 +45,14 @@ private fun RouteNightPreview() = PlanPreview(dark = true, PreviewStates.route)
 @Preview(name = "route, rtl", showBackground = true, locale = "ar")
 @Composable
 private fun RouteRtlPreview() = PlanPreview(dark = false, PreviewStates.route)
+
+@Preview(name = "stops, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun StopsPaperPreview() = PlanPreview(dark = false, PreviewStates.stops)
+
+@Preview(name = "stops, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun StopsNightRtlPreview() = PlanPreview(dark = true, PreviewStates.stops)
 
 @Preview(name = "no start, paper", showBackground = true)
 @Composable
@@ -84,6 +96,20 @@ private object PreviewStates {
         route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds),
     )
 
+    /** One stop of every category, strewn along both sides of the walk. */
+    val stops = route.copy(
+        stops = Category.entries.mapIndexed { i, category ->
+            val point = path[6 + i * 7]
+            val side = if (i % 2 == 0) 1 else -1
+            Poi(
+                id = "preview:stop:$i",
+                category = category,
+                position = LatLon(point.lat + side * 0.0012, point.lon - side * 0.0016),
+                attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+            )
+        },
+    )
+
     val noStart = PlanUiState(
         destinationQuery = there.name,
         destination = there,
@@ -106,4 +132,6 @@ private object PreviewActions : PlanActions {
     override fun onDetourChange(stop: Int) = Unit
     override fun onRetry() = Unit
     override fun onMapMoved(center: LatLon, zoom: Double) = Unit
+    override fun onStopClick(id: String) = Unit
+    override fun onStopDismiss() = Unit
 }
