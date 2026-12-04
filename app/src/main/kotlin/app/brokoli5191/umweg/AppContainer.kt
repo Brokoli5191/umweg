@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg
 
 import android.content.Context
+import android.os.SystemClock
 import app.brokoli5191.umweg.core.data.cache.PoiDatabase
 import app.brokoli5191.umweg.core.data.cache.PoiRepository
 import app.brokoli5191.umweg.core.data.city.citySource
@@ -24,8 +25,11 @@ import app.brokoli5191.umweg.core.data.visit.VisitDatabase
 import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.visit.Visits
 import app.brokoli5191.umweg.core.wander.route.Router
+import app.brokoli5191.umweg.feature.navigate.NavigationSession
 import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -86,6 +90,18 @@ class AppContainer(context: Context) {
 
     /** The places walked past lately; the planner prefers others. */
     val visits: VisitLog = Visits(VisitDatabase.open(context))
+
+    /**
+     * The walk in progress, for the whole process: the screens come and go, the foreground
+     * service keeps it going. It runs on the main thread, as its state is all in one place.
+     */
+    val navigation = NavigationSession(
+        locationSource = locationSource,
+        router = router,
+        visits = visits,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        elapsedMillis = SystemClock::elapsedRealtime,
+    )
 
     /** Drops cached places nobody asked for in a long time; younger ones still serve offline. */
     suspend fun trimCache() = poiRepository.purge(olderThan = CACHE_KEPT)

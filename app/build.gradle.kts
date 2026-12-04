@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     // The image loader shares the app's HTTP client (User-Agent, Retry-After).
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
