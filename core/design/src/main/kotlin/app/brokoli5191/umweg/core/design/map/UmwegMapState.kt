@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +29,10 @@ import org.maplibre.android.maps.MapView
 class UmwegMapState internal constructor(restored: MapCamera?) {
     /** Where the camera came to rest last; null until the map has moved at all. */
     var camera: MapCamera? by mutableStateOf(restored)
+        private set
+
+    /** Counts the camera moves started by hand (a pan, a pinch); a map that follows the walker stops on one. */
+    var gestureMoves: Int by mutableIntStateOf(0)
         private set
 
     private var map: MapLibreMap? = null
@@ -58,6 +63,9 @@ class UmwegMapState internal constructor(restored: MapCamera?) {
         this.map = map
         this.view = view
         this.marginPx = marginPx
+        map.addOnCameraMoveStartedListener { reason ->
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gestureMoves++
+        }
         map.addOnCameraIdleListener {
             val position = map.cameraPosition
             position.target?.let { camera = MapCamera(LatLon(it.latitude, it.longitude.wrapLongitude()), position.zoom) }

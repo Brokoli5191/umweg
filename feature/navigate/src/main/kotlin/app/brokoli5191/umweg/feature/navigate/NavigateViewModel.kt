@@ -1,0 +1,161 @@
+package app.brokoli5191.umweg.feature.navigate
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import java.io.IOException
+import kotlin.math.roundToLong
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * The navigation screen over the app's [NavigationSession]: the session walks, this adds what
+ * only the screen needs (the map following the walker, the eye toggle, the open sheet) and
+ * fills in the details of the stop being passed, so the card has its picture.
+ *
+ * @param wallClock the time of day, for the arrival time.
+ */
+class NavigateViewModel(
+    private val session: NavigationSession,
+    private val places: PlaceCatalog,
+    private val wallClock: () -> Long = System::currentTimeMillis,
+) : ViewModel(), NavigateActions {
+    private data class Local(
+        val showOthers: Boolean = false,
+        val following: Boolean = true,
+        val selected: Poi? = null,
+        /** Stops with their details looked up, by id. */
+        val complete: Map<String, Poi> = emptyMap(),
+    )
+
+    private val local = MutableStateFlow(Local())
+    private var detailsJob: Job? = null
+
+    val state: StateFlow<NavigateUiState> = combine(session.state, local, ::uiState)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), uiState(session.state.value, local.value))
+
+    init {
+        // A new walk starts with a clean screen.
+        viewModelScope.launch {
+            session.state.map { it.walk }.distinctUntilChanged().collect { local.value = Local() }
+        }
+        // The card shows a picture only with its license known: look up the stop being passed.
+        viewModelScope.launch {
+            session.state.map { (it as? NavigationState.Walking)?.near?.firstOrNull()?.poi }.distinctUntilChanged().collect { poi ->
+                if (poi != null && poi.id !in local.value.complete) {
+                    launch { complete(poi)?.let { done -> local.update { it.copy(complete = it.complete + (done.id to done)) } } }
+                }
+            }
+        }
+    }
+
+    /** Whether the screen is in front; the session then leaves the passing places to it. */
+    fun onVisibleChange(visible: Boolean) {
+        session.uiVisible.value = visible
+    }
+
+    override fun onEnd() = session.end()
+
+    override fun onShowOthersChange(show: Boolean) = local.update { it.copy(showOthers = show) }
+
+    override fun onFollowChange(follow: Boolean) = local.update { it.copy(following = follow) }
+
+    override fun onStopClick(id: String) {
+        val walk = session.state.value.walk ?: return
+        val stops = (session.state.value as? NavigationState.Walking)?.stops?.map { it.poi } ?: walk.plan.stops.map { it.poi }
+        val poi = (stops + walk.others).firstOrNull { it.id == id } ?: return
+        local.update { it.copy(selected = it.complete[id] ?: poi) }
+        if (id in local.value.complete) return
+        detailsJob?.cancel()
+        detailsJob = viewModelScope.launch {
+            val done = complete(poi) ?: return@launch
+            local.update { it.copy(complete = it.complete + (id to done), selected = if (it.selected?.id == id) done else it.selected) }
+        }
+    }
+
+    override fun onStopDismiss() {
+        detailsJob?.cancel()
+        local.update { it.copy(selected = null) }
+    }
+
+    private suspend fun complete(poi: Poi): Poi? {
+        val walk = session.state.value.walk ?: return null
+        return try {
+            places.details(poi, walk.languages)
+        } catch (_: IOException) {
+            // The card and the sheet show what is known.
+            null
+        }
+    }
+
+    private fun uiState(navigation: NavigationState, local: Local): NavigateUiState = when (navigation) {
+        NavigationState.Idle -> NavigateUiState(selected = local.selected)
+        is NavigationState.Arrived -> NavigateUiState(
+            route = navigation.walk.plan.route.path,
+            destination = navigation.walk.end,
+            arrived = true,
+            reachedCount = navigation.reached.size,
+            following = local.following,
+            selected = local.selected,
+        )
+        is NavigationState.Walking -> {
+            val progress = navigation.progress
+            val remainingSeconds = progress?.remainingSeconds ?: navigation.route.durationSeconds
+            val onRoute = navigation.stops.map { it.poi.id }.toSet()
+            // The rail is the whole walk: the routes left by re-routing, then this one.
+            val behind = navigation.behindMeters
+            val total = behind + navigation.pathMeters
+            NavigateUiState(
+                route = navigation.route.path,
+                destination = navigation.walk.end,
+                position = navigation.fix,
+                next = progress?.next,
+                rerouting = navigation.rerouting,
+                stops = navigation.behind.map { RailStop(it.poi, share(it.alongMeters, total), reached = true) } +
+                    navigation.stops.map { RailStop(it.poi, share(behind + it.alongMeters, total), it.poi.id in navigation.reached) },
+                walked = share(behind + (progress?.alongMeters ?: 0.0), total),
+                remainingMeters = progress?.remainingMeters ?: navigation.route.lengthMeters,
+                remainingSeconds = remainingSeconds,
+                arrivalMillis = wallClock() + (remainingSeconds * 1_000).roundToLong(),
+                extra = when {
+                    navigation.walk.plan.extraSeconds < DIRECT_BELOW_SECONDS -> ExtraTime.Direct
+                    navigation.extraSeconds < DIRECT_BELOW_SECONDS -> ExtraTime.Done
+                    else -> ExtraTime.Left(navigation.extraSeconds)
+                },
+                passing = navigation.near.firstOrNull()?.poi?.let { local.complete[it.id] ?: it },
+                others = if (local.showOthers) navigation.walk.others.filter { it.id !in onRoute } else emptyList(),
+                showOthers = local.showOthers,
+                following = local.following,
+                selected = local.selected,
+                reachedCount = navigation.reached.size,
+            )
+        }
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MS = 5_000L
+
+        /** Less extra time than this is no detour, as on the plan screen. */
+        const val DIRECT_BELOW_SECONDS = 30.0
+
+        fun share(meters: Double, of: Double): Float = if (of <= 0.0) 0f else (meters / of).toFloat().coerceIn(0f, 1f)
+    }
+}
+
+/** The walk a state belongs to, if any. */
+internal val NavigationState.walk: Walk?
+    get() = when (this) {
+        NavigationState.Idle -> null
+        is NavigationState.Walking -> walk
+        is NavigationState.Arrived -> walk
+    }

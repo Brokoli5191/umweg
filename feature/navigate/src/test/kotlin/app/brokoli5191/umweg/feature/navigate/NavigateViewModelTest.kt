@@ -1,0 +1,208 @@
+package app.brokoli5191.umweg.feature.navigate
+
+import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.wander.route.ManeuverKind
+import app.brokoli5191.umweg.feature.navigate.TestWalk.at
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NavigateViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val location = FakeLocationSource()
+    private val router = FakeRouter()
+    private val visits = FakeVisits()
+    private val places = FakePlaces()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    /** A session with a walk started, and its screen's view model, collected as the screen does. */
+    private fun TestScope.walking(walk: Walk = TestWalk.walk()): Pair<NavigationSession, NavigateViewModel> {
+        val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime })
+        val vm = NavigateViewModel(session, places, wallClock = { NOON })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        session.start(walk)
+        runCurrent()
+        return session to vm
+    }
+
+    /** A fix at ([x], [y]) meters, a second after the last. */
+    private fun TestScope.walkTo(x: Double, y: Double) {
+        advanceTimeBy(1_000)
+        location.send(at(x, y))
+        runCurrent()
+    }
+
+    @Test
+    fun theScreenShowsTheWalk() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        var state = vm.state.value
+        assertEquals(TestWalk.route.path, state.route)
+        assertEquals(TestWalk.end, state.destination)
+        assertNull(state.next)
+        // The stops on the rail, at 300 and 600 of 800 m.
+        assertEquals(listOf(TestWalk.fountain, TestWalk.statue), state.stops.map { it.poi })
+        assertEquals(0.375f, state.stops[0].fraction, 0.005f)
+        assertEquals(0.75f, state.stops[1].fraction, 0.005f)
+        assertEquals(ExtraTime.Left(160.0), state.extra)
+        assertEquals(NOON + 640_000, state.arrivalMillis)
+
+        walkTo(200.0, 0.0)
+        state = vm.state.value
+        assertEquals(0.25f, state.walked, 0.005f)
+        assertEquals(ManeuverKind.Left, state.next?.maneuver?.kind)
+        assertEquals(600.0, state.remainingMeters, 1.0)
+        assertEquals((NOON + 480_000).toDouble(), state.arrivalMillis.toDouble(), 1_000.0)
+        assertFalse(state.arrived)
+    }
+
+    @Test
+    fun theCardShowsTheStopBeingPassedWithItsPicture() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        walkTo(250.0, 0.0)
+        assertNull(vm.state.value.passing)
+
+        walkTo(290.0, 0.0)
+        val passing = vm.state.value.passing
+        assertEquals(TestWalk.fountain.id, passing?.id)
+        // Its details are looked up in the walk's languages, for the picture and its license.
+        assertNotNull(passing?.image)
+        assertEquals(listOf(TestWalk.fountain.id to listOf("de", "en")), places.details)
+        assertTrue(vm.state.value.stops.single { it.poi.id == TestWalk.fountain.id }.reached)
+
+        walkTo(400.0, 0.0)
+        assertNull(vm.state.value.passing)
+    }
+
+    @Test
+    fun withoutDetailsTheCardShowsWhatIsKnown() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        places.failure = IOException("offline")
+        walkTo(250.0, 0.0)
+        walkTo(290.0, 0.0)
+        assertEquals(TestWalk.fountain, vm.state.value.passing)
+    }
+
+    @Test
+    fun aTappedStopOpensItsSheetWithTheDetails() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertEquals(TestWalk.statue.id, vm.state.value.selected?.id)
+        assertNotNull(vm.state.value.selected?.image)
+
+        vm.onStopDismiss()
+        runCurrent()
+        assertNull(vm.state.value.selected)
+    }
+
+    @Test
+    fun theEyeShowsThePlacesOffTheRoute() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        assertTrue(vm.state.value.others.isEmpty())
+
+        vm.onShowOthersChange(true)
+        runCurrent()
+        assertTrue(vm.state.value.showOthers)
+        assertEquals(listOf(TestWalk.bench), vm.state.value.others)
+        // Those open their sheet too.
+        vm.onStopClick(TestWalk.bench.id)
+        runCurrent()
+        assertEquals(TestWalk.bench.id, vm.state.value.selected?.id)
+
+        vm.onShowOthersChange(false)
+        runCurrent()
+        assertTrue(vm.state.value.others.isEmpty())
+    }
+
+    @Test
+    fun theMapMovedByHandStopsFollowingUntilRecentered() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        assertTrue(vm.state.value.following)
+        vm.onFollowChange(false)
+        runCurrent()
+        assertFalse(vm.state.value.following)
+        vm.onFollowChange(true)
+        runCurrent()
+        assertTrue(vm.state.value.following)
+    }
+
+    @Test
+    fun aNewWalkStartsWithACleanScreen() = runTest(dispatcher) {
+        val (session, vm) = walking()
+        vm.onShowOthersChange(true)
+        vm.onFollowChange(false)
+        runCurrent()
+
+        session.start(TestWalk.walk())
+        runCurrent()
+        assertFalse(vm.state.value.showOthers)
+        assertTrue(vm.state.value.following)
+    }
+
+    @Test
+    fun theExtraTimeCountsDownUntilTheDetoursAreWalked() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        walkTo(200.0, 0.0)
+        val left = vm.state.value.extra as ExtraTime.Left
+        assertTrue(left.seconds < 160.0)
+        for (x in listOf(400.0, 600.0, 700.0)) walkTo(x, 0.0)
+        assertEquals(ExtraTime.Done, vm.state.value.extra)
+    }
+
+    @Test
+    fun aWalkWithoutADetourIsDirect() = runTest(dispatcher) {
+        val (_, vm) = walking(TestWalk.walk(extraSeconds = 0.0))
+        assertEquals(ExtraTime.Direct, vm.state.value.extra)
+    }
+
+    @Test
+    fun theArrivalCountsTheStopsPassedAndDoneEndsTheWalk() = runTest(dispatcher) {
+        val (session, vm) = walking()
+        for (x in listOf(100.0, 290.0, 500.0, 600.0, 700.0, 790.0)) walkTo(x, 0.0)
+        assertTrue(vm.state.value.arrived)
+        assertEquals(2, vm.state.value.reachedCount)
+        assertEquals(TestWalk.route.path, vm.state.value.route)
+
+        vm.onEnd()
+        runCurrent()
+        assertEquals(NavigationState.Idle, session.state.value)
+        assertFalse(vm.state.value.arrived)
+    }
+
+    @Test
+    fun theScreenInFrontTakesOverFromTheNotifications() = runTest(dispatcher) {
+        val (session, vm) = walking()
+        vm.onVisibleChange(true)
+        assertTrue(session.uiVisible.value)
+        vm.onVisibleChange(false)
+        assertFalse(session.uiVisible.value)
+    }
+
+    private companion object {
+        /** Noon on 1 June 2026, UTC. */
+        const val NOON = 1_780_315_200_000L
+    }
+}
