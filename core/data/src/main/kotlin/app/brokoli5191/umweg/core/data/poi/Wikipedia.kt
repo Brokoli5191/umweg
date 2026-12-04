@@ -28,6 +28,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.IOException
+import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
@@ -146,7 +147,9 @@ class WikipediaDetails(
         if (article == null && file == null) return Details(poi, final)
         // Files of the shared repository resolve through every wiki; without an article, ask Commons.
         val base = if (article != null) api(apiUrl, article.language) else commonsUrl.toHttpUrl()
-        val titles = listOfNotNull(article?.title, file?.let { "File:$it" })
+        // OSM tags may hold decomposed Unicode; MediaWiki's titles are NFC.
+        val title = article?.title?.let { Normalizer.normalize(it, Normalizer.Form.NFC) }
+        val titles = listOfNotNull(title, file?.let { "File:$it" })
         val url = base.newBuilder()
             .addQueryParameter("action", "query")
             .addQueryParameter("format", "json")
@@ -168,8 +171,10 @@ class WikipediaDetails(
         // A titles query always answers with `query.pages`, even for missing pages: an answer without is no answer (a portal's `{}`).
         val query = readQuery(body, what).query ?: throw SourceUnavailableException("$what answered without a query")
         val pages = query.pages
-        val wanted = article?.let { query.resolve(it.title) }
+        val wanted = title?.let(query::resolve)
         val articlePage = pages.firstOrNull { it.ns == 0 && it.missing != true && it.title == wanted }
+            // Only the article was asked for in namespace 0: whatever title games the answer plays, it is that page.
+            ?: title?.let { pages.filter { it.ns == 0 && it.missing != true }.singleOrNull() }
         val filePage = pages.firstOrNull { it.ns == 6 }?.imageinfo?.firstOrNull()
         val ownArticle = poi.attribution.source == SourceKind.Wikipedia
         val text = articlePage?.extract?.trim()?.takeIf { it.isNotEmpty() }?.let { extract ->
@@ -225,6 +230,8 @@ class WikipediaDetails(
             val body = client.fetch(Request.Builder().url(url).build()).successBody(SOURCE)
             val response = json.decodeFromString(EntitiesResponse.serializer(), body)
             response.error?.let { throw SourceUnavailableException("Wikidata: ${it.code} ${it.info}") }
+            // wbgetentities echoes every id asked for (a missing one as `{"missing":""}`): none is no answer (a portal's `{}`).
+            if (response.entities.isEmpty()) throw SourceUnavailableException("Wikidata answered without entities")
             response.entities[item]?.sitelinks.orEmpty()
         } catch (e: IOException) {
             return own to false
@@ -340,9 +347,10 @@ private class Query(
     val normalized: List<TitleChange> = emptyList(),
     val redirects: List<TitleChange> = emptyList(),
 ) {
-    /** The title of the page [title] ends up on: normalized first, then through the redirects (chains are resolved). */
+    /** The title of the page [title] ends up on: normalized, then through the redirects (chains are resolved). */
     fun resolve(title: String): String {
-        var at = normalized.firstOrNull { it.from == title }?.to ?: title
+        var at = title
+        repeat(normalized.size) { at = normalized.firstOrNull { it.from == at }?.to ?: return@repeat }
         repeat(redirects.size) { at = redirects.firstOrNull { it.from == at }?.to ?: return at }
         return at
     }

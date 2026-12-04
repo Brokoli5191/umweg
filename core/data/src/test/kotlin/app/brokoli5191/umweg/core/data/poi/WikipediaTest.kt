@@ -322,6 +322,64 @@ class WikipediaTest {
         assertEquals(Article("de", "Wiener Stephansdom"), complete.article)
     }
 
+    private fun article(title: String) = Poi(
+        id = "osm:way/1",
+        category = Category.Historic,
+        position = LatLon(48.2117, 16.3647),
+        attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+        name = "Bastei",
+        article = Article("de", title),
+    )
+
+    // The answers below are not recorded: they follow the documented format,
+    // mediawiki.org/wiki/API:Query, "Normalizing titles" and "Resolving redirects".
+    @Test
+    fun aDecomposedTitleIsSentComposedAndFindsItsPage() = runTest {
+        val nfd = "Mo\u0308lker Bastei"
+        val nfc = "M\u00f6lker Bastei"
+        // What a wiki answers to the decomposed title: two normalization steps, one after the other.
+        server.enqueue(ok("""{"batchcomplete":true,"query":{"normalized":[
+            {"fromencoded":true,"from":"Mo%CC%88lker_Bastei","to":"M\u00f6lker_Bastei"},
+            {"from":"M\u00f6lker_Bastei","to":"$nfc"}],
+            "pages":[{"pageid":1,"ns":0,"title":"$nfc","extract":"Die Bastei.","fullurl":"https://de.wikipedia.org/wiki/M%C3%B6lker_Bastei"}]}}"""))
+        val complete = WikipediaDetails(client, api()).complete(article(nfd), listOf("de")).poi
+        assertEquals(nfc, server.takeRequest().url.queryParameter("titles"))
+        assertEquals("Die Bastei.", complete.text?.value)
+    }
+
+    @Test
+    fun theOnlyArticlePageIsTheOneAskedForWhateverTheTitleChanges() = runTest {
+        server.enqueue(ok("""{"query":{"normalized":[{"from":"x","to":"y"}],"pages":[{"pageid":1,"ns":0,"title":"Elsewhere","extract":"Text."}]}}"""))
+        assertEquals("Text.", WikipediaDetails(client, api()).complete(article("Bastei"), listOf("de")).poi.text?.value)
+    }
+
+    @Test
+    fun normalizationAndARedirectInOneAnswerResolveToTheTarget() = runTest {
+        server.enqueue(ok("""{"batchcomplete":true,"query":{
+            "normalized":[{"from":"Wiener_Stephansdom","to":"Wiener Stephansdom"}],
+            "redirects":[{"from":"Wiener Stephansdom","to":"Stephansdom"}],
+            "pages":[{"pageid":2,"ns":0,"title":"Stephansdom","extract":"Der Dom."},
+                     {"pageid":3,"ns":0,"title":"Other","extract":"Not this."}]}}"""))
+        assertEquals("Der Dom.", WikipediaDetails(client, api()).complete(article("Wiener_Stephansdom"), listOf("de")).poi.text?.value)
+    }
+
+    @Test
+    fun wikidataWithoutEntitiesIsNoAnswer() = runTest {
+        // wbgetentities echoes every id asked for, a missing one as {"id":..,"missing":""}; `{}` is a portal.
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        for (body in listOf("{}", """{"entities":{}}""")) {
+            server.enqueue(ok(body))
+            server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+            assertFalse(body, details.final)
+            assertEquals(body, "de", details.poi.text?.language)
+        }
+        // A missing item is an answer.
+        server.enqueue(ok("""{"entities":{"Q1516408":{"id":"Q1516408","missing":""}}}"""))
+        server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+        assertTrue(WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de")).final)
+    }
+
     @Test
     fun theArticleLinkEncodesTheTitle() {
         assertEquals("https://de.wikipedia.org/wiki/Stock_im_Eisen", articleLink("de", "Stock im Eisen"))
