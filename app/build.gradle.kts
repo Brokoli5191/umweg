@@ -11,6 +11,19 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+
+    androidResources {
+        // Per-app language on Android 13+: locales_config.xml from the shipped value folders.
+        // The default folder is English, declared in res/resources.properties.
+        generateLocaleConfig = true
+    }
+
+    buildTypes {
+        debug {
+            // en-XA (accented, longer) and ar-XB (bidi) to catch truncation and RTL issues.
+            isPseudoLocalesEnabled = true
+        }
+    }
 }
 
 dependencies {
