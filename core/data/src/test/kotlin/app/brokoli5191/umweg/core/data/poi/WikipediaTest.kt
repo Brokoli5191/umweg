@@ -14,10 +14,12 @@ import app.brokoli5191.umweg.core.wander.poi.Text
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -206,5 +208,72 @@ class WikipediaTest {
     @Test
     fun htmlInTheMetadataBecomesText() {
         assertEquals("Jane & John Doe", plain("<a href=\"//x\">Jane</a> &amp; <b>John</b>\n Doe"))
+    }
+
+    private val virgilkapelle = Poi(
+        id = "wikipedia:de:44568",
+        category = Category.Notable,
+        position = LatLon(48.20833333, 16.37222222),
+        attribution = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0", link = "https://de.wikipedia.org/wiki/Virgilkapelle"),
+        name = "Virgilkapelle",
+        article = Article("de", "Virgilkapelle"),
+    )
+
+    @Test
+    fun anApiErrorOnTheDetailsPathIsAnError() = runTest {
+        // A real MediaWiki error answer (HTTP 200, `error` object); any query can get one.
+        server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
+        val error = runCatching { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }.exceptionOrNull()
+        assertTrue(error.toString(), error is SourceUnavailableException && "toobig" in error.message.orEmpty())
+    }
+
+    @Test
+    fun anApiErrorForAnImageWithoutAnArticleIsAnError() = runTest {
+        server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
+        val photo = virgilkapelle.copy(article = null, image = Image(url = "https://thumb.example/v.jpg", file = "Virgilkapelle_bwmarchitekten_05.jpg"))
+        val commons = server.url("/commons/w/api.php").toString()
+        val error = runCatching { WikipediaDetails(client, api(), commonsUrl = commons).complete(photo, listOf("de")) }.exceptionOrNull()
+        assertTrue(error.toString(), error is SourceUnavailableException)
+        assertEquals("/commons/w/api.php", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
+    fun anUnreadableBodyIsAnErrorOnBothPaths() = runTest {
+        val html = "<html><body>Service Unavailable</body></html>"
+        server.enqueue(ok(html))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { WikipediaPoiSource(client, api()).fetch(box, listOf("de")) }
+        }
+        server.enqueue(ok(html))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }
+        }
+    }
+
+    @Test
+    fun withoutAnswerFromWikidataThePlacesOwnArticleIsUsed() = runTest {
+        // Wikidata answers with an error object (the real shape of a MediaWiki error answer).
+        server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
+        server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+        val poi = virgilkapelle.copy(wikidata = "Q1516408")
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
+        assertEquals("/wikidata/w/api.php", server.takeRequest().url.encodedPath)
+        assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
+    fun theArticleLinkEncodesTheTitle() {
+        assertEquals("https://de.wikipedia.org/wiki/Stock_im_Eisen", articleLink("de", "Stock im Eisen"))
+        assertEquals("https://de.wikipedia.org/wiki/Peterskirche_(Wien)", articleLink("de", "Peterskirche (Wien)"))
+        assertEquals("https://en.wikipedia.org/wiki/Rock_'n'_Roll_Circus", articleLink("en", "Rock 'n' Roll Circus"))
+        assertEquals("https://de.wikipedia.org/wiki/Wer_war_Karl_Lueger%3F", articleLink("de", "Wer war Karl Lueger?"))
+        assertEquals("https://en.wikipedia.org/wiki/AC%2FDC", articleLink("en", "AC/DC"))
+        assertEquals("https://en.wikipedia.org/wiki/100%25_%23_1", articleLink("en", "100% # 1"))
+        // The link reads back as the one segment it is: nothing leaks into the query or fragment.
+        val url = articleLink("en", "What? Where/When #2").toHttpUrl()
+        assertEquals(listOf("wiki", "What?_Where/When_#2"), url.pathSegments)
+        assertEquals(null, url.query)
+        assertEquals(null, url.fragment)
     }
 }

@@ -99,4 +99,12 @@ class PhotonGeocoderTest {
             kotlinx.coroutines.runBlocking { geocoder.search("Graben", near = null, language = "de") }
         }
     }
+
+    @Test
+    fun anAnswerThatIsNoJsonIsUnavailable() = runTest {
+        server.enqueue(ok("<html><body>Bad Gateway</body></html>"))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { geocoder.search("Graben", near = null, language = "de") }
+        }
+    }
 }

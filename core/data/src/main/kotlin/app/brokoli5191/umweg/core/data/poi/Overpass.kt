@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.data.poi
 
+import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -112,7 +113,12 @@ internal fun treesQuery(box: BoundingBox, limit: Int): String = """
 """.trimIndent()
 
 @Serializable
-private class OverpassResponse(val elements: List<Element> = emptyList())
+private class OverpassResponse(
+    // Null if missing: an answer without the list is not an Overpass answer.
+    val elements: List<Element>? = null,
+    /** "runtime error: …" when the query broke off on the server; the elements are then incomplete. */
+    val remark: String? = null,
+)
 
 @Serializable
 internal class Element(
@@ -128,7 +134,23 @@ internal class Element(
 @Serializable
 internal class Point(val lat: Double, val lon: Double)
 
-internal fun parse(body: String): List<Element> = json.decodeFromString(OverpassResponse.serializer(), body).elements
+/**
+ * The elements of an answer. A query that ran out of time or memory comes back with HTTP 200
+ * and a runtime error in `remark`, with no or only some of the elements; it counts as no
+ * answer, so the cache keeps what it has.
+ *
+ * @throws SourceUnavailableException if the body is not an Overpass answer or reports a runtime error.
+ */
+internal fun parse(body: String): List<Element> {
+    val response = try {
+        json.decodeFromString(OverpassResponse.serializer(), body)
+    } catch (e: IllegalArgumentException) { // SerializationException is one
+        throw SourceUnavailableException("$SOURCE answered something unreadable", e)
+    }
+    response.remark?.takeIf { it.trimStart().startsWith("runtime error", ignoreCase = true) }
+        ?.let { throw SourceUnavailableException("$SOURCE: $it") }
+    return response.elements ?: throw SourceUnavailableException("$SOURCE answered without elements")
+}
 
 private fun Element.position(): LatLon? =
     (if (lat != null && lon != null) LatLon(lat, lon) else null) ?: center?.let { LatLon(it.lat, it.lon) }

@@ -51,8 +51,7 @@ class WikipediaPoiSource(
         var truncated = false
         for (language in languages.distinct()) {
             val body = client.fetch(Request.Builder().url(searchUrl(language, clamp(box))).build()).successBody(SOURCE)
-            val response = json.decodeFromString(QueryResponse.serializer(), body)
-            response.error?.let { throw SourceUnavailableException("$SOURCE ($language): ${it.code} ${it.info}") }
+            val response = readQuery(body, "$SOURCE ($language)")
             val pages = response.query?.pages.orEmpty().sortedBy { it.index }
             truncated = truncated || pages.size >= limit || response.`continue` != null
             val areas = pages.mapNotNull { it.coordinate()?.takeIf(Coordinate::isArea) }
@@ -154,7 +153,7 @@ class WikipediaDetails(
             .addQueryParameter("titles", titles.joinToString("|"))
             .build()
         val body = client.fetch(Request.Builder().url(url).build()).successBody(SOURCE)
-        val pages = json.decodeFromString(QueryResponse.serializer(), body).query?.pages.orEmpty()
+        val pages = readQuery(body, if (article != null) "$SOURCE details" else "Commons details").query?.pages.orEmpty()
         val articlePage = pages.firstOrNull { it.ns == 0 && it.missing != true }
         val filePage = pages.firstOrNull { it.ns == 6 }?.imageinfo?.firstOrNull()
         val ownArticle = poi.attribution.source == SourceKind.Wikipedia
@@ -207,7 +206,9 @@ class WikipediaDetails(
             .build()
         val links = try {
             val body = client.fetch(Request.Builder().url(url).build()).successBody(SOURCE)
-            json.decodeFromString(EntitiesResponse.serializer(), body).entities[item]?.sitelinks.orEmpty()
+            val response = json.decodeFromString(EntitiesResponse.serializer(), body)
+            response.error?.let { throw SourceUnavailableException("Wikidata: ${it.code} ${it.info}") }
+            response.entities[item]?.sitelinks.orEmpty()
         } catch (e: IOException) {
             return own
         } catch (e: SerializationException) {
@@ -228,6 +229,22 @@ private const val SOURCE = "Wikipedia"
 internal const val WIKIPEDIA_LICENSE = "CC BY-SA 4.0"
 
 private val json = Json { ignoreUnknownKeys = true }
+
+/**
+ * What a MediaWiki API answered to a query. The API reports a failure as an `error` object
+ * with HTTP 200; an answer that is no JSON is no answer either.
+ *
+ * @throws SourceUnavailableException for both, so nothing is cached for them.
+ */
+private fun readQuery(body: String, what: String): QueryResponse {
+    val response = try {
+        json.decodeFromString(QueryResponse.serializer(), body)
+    } catch (e: IllegalArgumentException) { // SerializationException is one
+        throw SourceUnavailableException("$what answered something unreadable", e)
+    }
+    response.error?.let { throw SourceUnavailableException("$what: ${it.code} ${it.info}") }
+    return response
+}
 
 private fun api(pattern: String, language: String): HttpUrl = pattern.format(language).toHttpUrl()
 
@@ -262,6 +279,10 @@ private fun Coordinate.sameSpot(other: Coordinate): Boolean =
 /** "Name (Town)" → "Name": the parentheses only tell articles apart. */
 internal fun placeName(title: String): String = title.replace(Regex("\\s*\\([^()]*\\)$"), "").ifBlank { title }
 
+/** The article's address: spaces as underscores, everything else that does not belong in a path segment encoded. */
+internal fun articleLink(language: String, title: String): String =
+    "https://$language.wikipedia.org/wiki/".toHttpUrl().newBuilder().addPathSegment(title.replace(' ', '_')).build().toString()
+
 private fun Page.toPoi(language: String, coordinate: Coordinate): Poi? {
     val title = title ?: return null
     val base = "https://$language.wikipedia.org/wiki/"
@@ -272,7 +293,7 @@ private fun Page.toPoi(language: String, coordinate: Coordinate): Poi? {
         attribution = Attribution(
             source = SourceKind.Wikipedia,
             license = WIKIPEDIA_LICENSE,
-            link = base + title.replace(' ', '_'),
+            link = articleLink(language, title),
         ),
         name = placeName(title),
         wikidata = pageprops?.wikibaseItem,
@@ -345,7 +366,7 @@ private class ExtMetadata(
 private class MetadataValue(val value: String? = null)
 
 @Serializable
-private class EntitiesResponse(val entities: Map<String, Entity> = emptyMap())
+private class EntitiesResponse(val entities: Map<String, Entity> = emptyMap(), val error: ApiError? = null)
 
 @Serializable
 private class Entity(val sitelinks: Map<String, Sitelink> = emptyMap())

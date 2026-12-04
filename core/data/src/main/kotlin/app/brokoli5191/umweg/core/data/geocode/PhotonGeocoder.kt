@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.data.geocode
 
+import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import java.util.concurrent.ConcurrentHashMap
@@ -63,8 +64,14 @@ class PhotonGeocoder(
 
 private val json = Json { ignoreUnknownKeys = true }
 
-internal fun parsePhoton(body: String): List<Place> =
-    json.decodeFromString<PhotonResponse>(body).features.mapNotNull { it.toPlace() }.distinctBy { it.id }
+internal fun parsePhoton(body: String): List<Place> {
+    val response = try {
+        json.decodeFromString<PhotonResponse>(body)
+    } catch (e: IllegalArgumentException) { // SerializationException is one
+        throw SourceUnavailableException("Photon answered something unreadable", e)
+    }
+    return response.features.mapNotNull { it.toPlace() }.distinctBy { it.id }
+}
 
 private fun PhotonFeature.toPlace(): Place? {
     if (geometry.type != "Point" || geometry.coordinates.size < 2) return null

@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -121,5 +122,34 @@ class OverpassTest {
         server.enqueue(MockResponse.Builder().code(429).body("rate_limited").build())
         val error = runCatching { OverpassPoiSource(client, server.url("/").toString()).fetch(box, listOf("de")) }.exceptionOrNull()
         assertTrue(error is SourceUnavailableException)
+    }
+
+    @Test
+    fun aRuntimeErrorRemarkIsNoAnswer() = runTest {
+        // Recorded from an Overpass API 0.7.62.4: HTTP 200, no elements, "runtime error: Query ran out of memory".
+        val body = fixture("overpass/overpass_runtime_error.json")
+        assertThrows(SourceUnavailableException::class.java) { parse(body) }
+
+        server.enqueue(ok(body))
+        server.enqueue(ok(body))
+        val base = server.url("/").toString()
+        assertTrue(runCatching { OverpassPoiSource(client, base).fetch(box, listOf("de")) }.exceptionOrNull() is SourceUnavailableException)
+        assertTrue(runCatching { OverpassTreeSource(client, base).fetch(box, listOf("de")) }.exceptionOrNull() is SourceUnavailableException)
+    }
+
+    @Test
+    fun anUnreadableBodyIsNoAnswer() {
+        val bodies = listOf("<html><body>504 Gateway Time-out</body></html>", "", "[]", "{\"elements\": [", "{}")
+        for (body in bodies) {
+            assertThrows(body, SourceUnavailableException::class.java) { parse(body) }
+        }
+    }
+
+    @Test
+    fun otherRemarksAndEmptyAnswersAreAnswers() {
+        assertTrue(parse("{\"elements\": [], \"remark\": \"runtime remark: something harmless\"}").isEmpty())
+        assertTrue(parse("{\"elements\": []}").isEmpty())
+        assertEquals(39, parse(fixture("overpass/overpass_places_stephansplatz.json")).size)
+        assertTrue(parse(fixture("overpass/overpass_trees_neubau.json")).isNotEmpty())
     }
 }
