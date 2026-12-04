@@ -8,13 +8,13 @@ import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.visit.VisitLog
+import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
-import app.brokoli5191.umweg.core.wander.plan.WanderPlan
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.dedupe
@@ -51,7 +51,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The plan screen: search with autocomplete, the start (the position or a typed place), the
  * detour level, and the walk: the direct route first, then the wander route through the places
  * the detour allows (docs/SPEC.md, section 5), planned again when the detour changes. The stops
- * open their sheets.
+ * open their sheets; the planned [walk] is what the start button sets off on.
  *
  * @param visits the places walked past lately, which count for less (novelty).
  * @param language the app language, for search results and place texts.
@@ -76,6 +76,10 @@ class PlanViewModel(
 
     /** The ends and the direct walk of the current plan. */
     private var planned: Planned? = null
+
+    /** The walk planned for the current detour, ready to start; null until there is one. */
+    var walk: Walk? = null
+        private set
 
     /** The language order the shown places were picked in; their details use it too. */
     private var placeLanguages: List<String> = emptyList()
@@ -195,6 +199,21 @@ class PlanViewModel(
 
     override fun onRetry() = plan()
 
+    /**
+     * A walk set off from this screen has ended. At the destination, a new plan begins; ended
+     * on the way, the same plan is made again, from where the walker is now if it started at
+     * the position.
+     */
+    fun onWalkEnded(arrived: Boolean) {
+        if (arrived) {
+            onNewPlan()
+            return
+        }
+        // The position from before the walk is long out of date.
+        lastFix = null
+        plan()
+    }
+
     override fun onMapMoved(center: LatLon, zoom: Double) {
         mapCenter = center.takeIf { zoom >= SEARCH_BIAS_MIN_ZOOM }
     }
@@ -266,6 +285,7 @@ class PlanViewModel(
         wanderJob?.cancel()
         detailsJob?.cancel()
         planned = null
+        walk = null
         local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null) }
     }
 
@@ -280,13 +300,16 @@ class PlanViewModel(
         wanderJob = viewModelScope.launch {
             if (debounce) delay(REPLAN_DEBOUNCE_MS)
             val detour = DetourPercents[local.value.detourStop] / 100.0
-            val plan = try {
-                wanderPlan(planned, detour)
+            val walk = try {
+                wanderWalk(planned, detour)
             } catch (e: RoutingException) {
                 // Only an unreachable router gets here; a walk it cannot find loses stops instead.
+                this@PlanViewModel.walk = null
                 local.update { it.copy(route = RouteState.Failed(e.reason.toFailure()), replanning = false, stops = emptyList()) }
                 return@launch
             }
+            this@PlanViewModel.walk = walk
+            val plan = walk.plan
             local.update {
                 it.copy(
                     route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds),
@@ -300,10 +323,10 @@ class PlanViewModel(
 
     /**
      * The places the [detour] can reach, merged across sources, with the tree-lined stretches
-     * among the street trees, and the planner's walk through the best of them. Without places,
-     * the direct walk.
+     * among the street trees, and the planner's walk through the best of them, with what
+     * planning again on the way needs. Without places, the direct walk.
      */
-    private suspend fun wanderPlan(planned: Planned, detour: Double): WanderPlan {
+    private suspend fun wanderWalk(planned: Planned, detour: Double): Walk {
         val baseline = planned.baseline
         val budget = baseline.lengthMeters * (1 + detour)
         // The places on the direct walk count even where it leaves the corridor.
@@ -315,7 +338,7 @@ class PlanViewModel(
         var found = try {
             places.find(area(Corridor.CIRCUITY), language())
         } catch (_: IOException) {
-            return WanderPlanner.onTheWay(baseline, emptyList()) { 0.0 }
+            return Walk(WanderPlanner.onTheWay(baseline, emptyList()) { 0.0 }, planned.end, detour, score = { 0.0 }, languages = listOf(language()))
         }
         // A pack whose streets run straighter widens the corridor: look again, mostly in the cache.
         val circuity = found.packs.mapNotNull { it.circuity }.minOrNull() ?: Corridor.CIRCUITY
@@ -335,7 +358,16 @@ class PlanViewModel(
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
             dedupe(reachable, scoring::score).map { Candidate(it) } + TreeStretches.find(found.batch.trees, found::credit)
         }
-        return planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity)
+        val plan = planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity)
+        return Walk(
+            plan = plan,
+            end = planned.end,
+            detour = detour,
+            score = scoring::score,
+            circuity = circuity,
+            others = candidates.map { it.poi },
+            languages = found.languages,
+        )
     }
 
     private class Planned(val start: LatLon, val end: LatLon, val baseline: Route)

@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -498,6 +499,60 @@ class PlanViewModelTest {
         val ready = vm.state.value.route as RouteState.Ready
         assertEquals(listOf(Here, There), ready.route.path)
         assertTrue(vm.state.value.stops.isEmpty())
+    }
+
+    @Test
+    fun aReadyPlanIsTheWalkTheStartButtonSetsOffOn() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(
+            poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"),
+            // Near the direct walk, outside the corridor of a 30 % detour.
+            poi("osm:far", Category.Curiosity, LatLon(48.2, 16.38), name = "Far"),
+        )
+        val vm = viewModel()
+        assertNull(vm.walk)
+        planned(vm)
+
+        val walk = vm.walk ?: throw AssertionError("no walk to start")
+        val ready = vm.state.value.route as RouteState.Ready
+        assertEquals(ready.route, walk.plan.route)
+        assertEquals(There, walk.end)
+        assertEquals(0.3, walk.detour, 1e-9)
+        assertEquals(listOf("osm:statue"), walk.plan.stops.map { it.poi.id })
+        // What re-routing on the way needs, the scores; and for the eye, the places around the
+        // walk, the one the detour cannot reach too.
+        assertTrue(walk.score(walk.plan.stops.single().poi) > 0.0)
+        assertEquals(setOf("osm:statue", "osm:far"), walk.others.map { it.id }.toSet())
+        assertEquals(listOf("de", "en"), walk.languages)
+
+        vm.onNewPlan()
+        assertNull(vm.walk)
+    }
+
+    @Test
+    fun afterArrivingANewPlanBegins() = runTest(dispatcher) {
+        val vm = viewModel()
+        planned(vm)
+        vm.onWalkEnded(arrived = true)
+        runCurrent()
+        assertNull(vm.state.value.destination)
+        assertEquals(RouteState.Idle, vm.state.value.route)
+        assertNull(vm.walk)
+    }
+
+    @Test
+    fun aWalkEndedOnTheWayIsPlannedAgainFromWhereTheWalkerIs() = runTest(dispatcher) {
+        val vm = viewModel()
+        planned(vm)
+        val further = LatLon(48.203, 16.372)
+        location.current = Fix(further, bearing = null, accuracyMeters = 10f)
+        router.requests.clear()
+
+        vm.onWalkEnded(arrived = false)
+        advanceUntilIdle()
+        assertEquals(listOf(further, There), router.requests.first().map { it.position })
+        assertEquals("Fairground", vm.state.value.destinationQuery)
+        assertNotNull(vm.walk)
     }
 
     private companion object {

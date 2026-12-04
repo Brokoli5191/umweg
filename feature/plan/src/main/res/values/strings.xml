@@ -36,6 +36,8 @@
     <string name="plan_summary">%1$s · %2$s · %3$s</string>
     <!-- Extra walking time of the detour over the direct way. %1$s is a duration, e.g. "6 min". -->
     <string name="plan_extra">+%1$s detour</string>
+    <!-- Plan screen: the start button, sets off on the planned walk. Shown in the hand font, lowercase. -->
+    <string name="plan_start">off we go</string>
     <string name="plan_failed_no_start">Where do you start? Enter a start above.</string>
     <string name="plan_failed_no_route">There is no walking way between these two.</string>
     <string name="plan_failed_too_far">Too far to walk.</string>

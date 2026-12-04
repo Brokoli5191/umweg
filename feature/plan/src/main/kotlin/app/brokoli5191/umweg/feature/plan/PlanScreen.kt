@@ -76,6 +76,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.data.geocode.Place
+import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.design.component.InkButton
 import app.brokoli5191.umweg.core.design.component.InkTextField
 import app.brokoli5191.umweg.core.design.format.Formats
@@ -96,9 +97,11 @@ import kotlinx.coroutines.flow.drop
 /**
  * Flow A, "Plan", wired to its [PlanViewModel]: asks for the location permission when a
  * route needs the position, and checks it again whenever the screen comes back.
+ *
+ * @param onStart the start button was tapped: sets off on the planned walk.
  */
 @Composable
-fun PlanRoute(viewModel: PlanViewModel, modifier: Modifier = Modifier) {
+fun PlanRoute(viewModel: PlanViewModel, onStart: (Walk) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
@@ -113,15 +116,16 @@ fun PlanRoute(viewModel: PlanViewModel, modifier: Modifier = Modifier) {
             permission.launch(LocationPermissions)
         }
     }
-    PlanScreen(state, viewModel, modifier)
+    PlanScreen(state, viewModel, onStart = { viewModel.walk?.let(onStart) }, modifier = modifier)
 }
 
 /**
  * Flow A, "Plan": the full-screen map with the wordmark, the "+" button and the search
- * field on top; once there is a destination, the detour control and the route summary below.
+ * field on top; once there is a destination, the detour control, the route summary and the
+ * start button below.
  */
 @Composable
-fun PlanScreen(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier) {
+fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val mapState = rememberUmwegMapState()
     var headerHeight by remember { mutableIntStateOf(0) }
@@ -193,7 +197,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, modifier: Modifier = Mo
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
-            PlanPanel(state, actions, Modifier.onSizeChanged { panelHeight = it.height })
+            PlanPanel(state, actions, onStart, Modifier.onSizeChanged { panelHeight = it.height })
         }
     }
     state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss) }
@@ -386,9 +390,9 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
     }
 }
 
-/** The bottom panel: the detour question, the detour control and the route summary. */
+/** The bottom panel: the detour question, the detour control, the route summary and the start button. */
 @Composable
-private fun PlanPanel(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier) {
+private fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Column(
@@ -402,7 +406,14 @@ private fun PlanPanel(state: PlanUiState, actions: PlanActions, modifier: Modifi
     ) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
-        RouteSummary(state.route, state.replanning, actions::onRetry, Modifier.padding(top = 8.dp))
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RouteSummary(state.route, state.replanning, actions::onRetry, Modifier.weight(1f))
+            if (state.route is RouteState.Ready) {
+                Spacer(Modifier.width(12.dp))
+                // The walk being planned again is not the one the button would start.
+                InkButton(stringResource(R.string.plan_start), onClick = onStart, seed = START_SEED, enabled = !state.replanning)
+            }
+        }
     }
 }
 
@@ -465,6 +476,7 @@ private val RouteFailure.message: Int
 /** Less extra time than this reads as "direct". */
 private const val DIRECT_BELOW_SECONDS = 30.0
 private const val RETRY_SEED = 11
+private const val START_SEED = 5
 private val FieldGlyphSize = 24.dp
 
 private val LocationPermissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)

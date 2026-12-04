@@ -20,6 +20,7 @@
     <string name="plan_planning">Ich zeichne den Weg...</string>
     <string name="plan_summary">%1$s · %2$s · %3$s</string>
     <string name="plan_extra">+%1$s Umweg</string>
+    <string name="plan_start">loswandern</string>
     <string name="plan_failed_no_start">Wo fängst du an? Gib oben einen Start ein.</string>
     <string name="plan_failed_no_route">Zwischen den beiden gibt es keinen Fußweg.</string>
     <string name="plan_failed_too_far">Zu weit zum Gehen.</string>
