@@ -22,3 +22,12 @@ the owner decides.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
+- **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
+  docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
+  with the sound or vibration of its channel, and in front TalkBack reads the banner's
+  instruction. A text-to-speech voice would come behind a setting, off by default.
+- **A map that turns with the walker.** The navigation map stays north up. Turning it with
+  the direction of travel (course up) could be an option.
+- **A walk that survives the process.** The walk lives in memory, kept alive by the
+  foreground service. Should the system end the process anyway, the walk is gone; saving it
+  would let the service pick it up again.

@@ -71,6 +71,10 @@ gets no request from the app until that time has passed (at most an hour;
   stops, up to three more times when a stop has to go, and once more when the walk is much
   shorter than the detour allows. At one request a second, a plan that drops stops takes a
   few seconds; the map shows the direct walk, dashed, meanwhile.
+- On the way, a re-route (after 10 s more than 30 m off the route) asks again the same way:
+  the direct walk from the current position, then the walk through the stops still ahead.
+  A walker who stays off the route causes at most one re-route per 10 s; when the router
+  cannot be reached, the old route stays.
 - Service URLs should not be hard-coded in the app (they are configurable, see above).
 - Apps must publish an operator contact e-mail address that is easy to find on the app's
   website and store listings. **Open: the owner decides which address goes in the README
