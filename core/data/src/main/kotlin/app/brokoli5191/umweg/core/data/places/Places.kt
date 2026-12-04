@@ -1,0 +1,93 @@
+package app.brokoli5191.umweg.core.data.places
+
+import app.brokoli5191.umweg.core.city.CityPack
+import app.brokoli5191.umweg.core.city.SourceSpec
+import app.brokoli5191.umweg.core.data.cache.PoiRepository
+import app.brokoli5191.umweg.core.data.places.PlaceCatalog.Found
+import app.brokoli5191.umweg.core.data.poi.PoiSource
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Finds the places worth passing in an area and fills in what the detail sheet shows. */
+interface PlaceCatalog {
+    /** What all sources have inside [box], with names and texts preferred in [appLanguage]. */
+    suspend fun find(box: BoundingBox, appLanguage: String): Found
+
+    /** [poi] with its extract and picture credits, in the order of [languages]. */
+    suspend fun details(poi: Poi, languages: List<String>): Poi
+
+    /**
+     * What was found in an area.
+     *
+     * @property languages the order names and texts were picked in: the app language, the
+     *   packs' local languages, English.
+     * @property failed the ids of the sources that could not be asked; what they had cached is
+     *   in [batch] all the same.
+     */
+    data class Found(val batch: PoiBatch, val packs: List<CityPack>, val languages: List<String>, val failed: List<String>)
+}
+
+/**
+ * Every place worth passing in an area: the global sources everywhere, plus the sources and
+ * hand-picked places of the city packs that cover the area (docs/SPEC.md, section 4).
+ *
+ * @param cities read once, on first use.
+ * @param global the sources that run everywhere (OpenStreetMap places, Wikipedia).
+ * @param fallbackTrees street trees where no active pack has a tree inventory.
+ * @param citySource the source for one entry of a pack's `sources`.
+ * @param complete fills in what the detail sheet shows, for the given languages.
+ */
+class Places(
+    private val cities: suspend () -> CityAssets,
+    private val repository: PoiRepository,
+    private val global: List<PoiSource>,
+    private val fallbackTrees: PoiSource?,
+    private val citySource: (CityPack, SourceSpec) -> PoiSource,
+    private val complete: suspend (Poi, List<String>) -> Poi,
+) : PlaceCatalog {
+    private val mutex = Mutex()
+    private var loaded: Loaded? = null
+
+    private class Loaded(val assets: CityAssets, val sources: Map<String, List<PoiSource>>)
+
+    private suspend fun loaded(): Loaded = mutex.withLock {
+        loaded ?: cities().let { assets ->
+            Loaded(assets, assets.packs.all.associate { pack -> pack.id to pack.sources.map { citySource(pack, it) } })
+        }.also { loaded = it }
+    }
+
+    override suspend fun find(box: BoundingBox, appLanguage: String): Found {
+        val cities = loaded()
+        val active = cities.assets.packs.active(box = box)
+        val languages = languages(appLanguage, active)
+        val sources = global +
+            active.flatMap { cities.sources[it.id].orEmpty() } +
+            listOfNotNull(fallbackTrees.takeIf { active.none(CityPack::hasTrees) })
+        val results = coroutineScope {
+            sources.map { source -> async { source.id to repository.load(source, box, languages) } }.awaitAll()
+        }
+        val handPicked = (listOf(cities.assets.global) + active.mapNotNull { cities.assets.curated[it.id] })
+            .flatMap { it.inside(box, languages) }
+        return Found(
+            batch = results.fold(PoiBatch(places = handPicked)) { batch, (_, result) -> batch + result.batch }.copy(truncated = false),
+            packs = active,
+            languages = languages,
+            failed = results.filter { (_, result) -> result.failed }.map { (id, _) -> id },
+        )
+    }
+
+    /** Cached like the places. */
+    override suspend fun details(poi: Poi, languages: List<String>): Poi = repository.details(poi, languages) { complete(it, languages) }
+
+    companion object {
+        /** docs/SPEC.md, section 4: the app language, then the city's local languages, then English. */
+        fun languages(appLanguage: String, packs: List<CityPack>): List<String> =
+            (listOf(appLanguage) + packs.flatMap { it.languages } + "en").distinct()
+    }
+}

@@ -1,0 +1,108 @@
+package app.brokoli5191.umweg.core.data.places
+
+import android.content.Context
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import app.brokoli5191.umweg.core.data.cache.PoiDatabase
+import app.brokoli5191.umweg.core.data.cache.PoiRepository
+import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
+import app.brokoli5191.umweg.core.data.poi.PoiSource
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.poi.Text
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The catalog with the shipped packs and lists, and fake sources. */
+@RunWith(RobolectricTestRunner::class)
+class PlacesTest {
+    private lateinit var database: PoiDatabase
+    private lateinit var places: Places
+    private val asked = mutableListOf<Pair<String, List<String>>>()
+    private val down = mutableSetOf<String>()
+
+    /** The 1st district around the examples of the `wien` pack. */
+    private val vienna = BoundingBox(south = 48.205, west = 16.36, north = 48.215, east = 16.38)
+
+    /** Graz: no pack. */
+    private val graz = BoundingBox(south = 47.065, west = 15.43, north = 47.075, east = 15.445)
+
+    private inner class Fake(override val id: String) : PoiSource {
+        override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+            if (id in down) throw SourceUnavailableException("$id is down")
+            asked += id to languages
+            val middle = LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
+            return PoiBatch(places = listOf(Poi("$id:1", Category.Art, middle, Attribution(SourceKind.OpenStreetMap))))
+        }
+    }
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, PoiDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
+        val root = File(checkNotNull(System.getProperty("umweg.rootDir"))).resolve("app/src/main/assets")
+        places = Places(
+            cities = { CityAssets.read(list = { root.resolve(it).list()?.toList().orEmpty() }, open = { root.resolve(it).takeIf(File::isFile)?.readText() }) },
+            repository = PoiRepository(database),
+            global = listOf(Fake("osm"), Fake("wikipedia")),
+            fallbackTrees = Fake("osm-trees"),
+            citySource = { pack, spec -> Fake("${pack.id}/${spec.id}") },
+            complete = { poi, languages -> poi.copy(text = Text("in ${languages.first()}", languages.first())) },
+        )
+    }
+
+    @After
+    fun tearDown() = database.close()
+
+    @Test
+    fun aCityUsesItsPackAndItsLanguages() = runTest {
+        val found = places.find(vienna, appLanguage = "en")
+        assertEquals(listOf("wien"), found.packs.map { it.id })
+        assertEquals(listOf("en", "de"), found.languages)
+        // The pack has a tree inventory, so OpenStreetMap's trees are not asked for.
+        assertEquals(setOf("osm", "wikipedia", "wien/baumkataster", "wien/kunstwerke"), asked.map { it.first }.toSet())
+        assertTrue(asked.all { it.second == listOf("en", "de") })
+        // The pack's hand-picked examples come along, named in English.
+        val curated = found.batch.places.filter { it.curated }
+        assertEquals(3, curated.size)
+        assertTrue(curated.all { it.id.startsWith("wien/curated:example-") && it.text?.language == "en" })
+        assertEquals(emptyList<String>(), found.failed)
+    }
+
+    @Test
+    fun outsideEveryPackOnlyTheGlobalSourcesRun() = runTest {
+        val found = places.find(graz, appLanguage = "de")
+        assertTrue(found.packs.isEmpty())
+        assertEquals(listOf("de", "en"), found.languages)
+        assertEquals(setOf("osm", "wikipedia", "osm-trees"), asked.map { it.first }.toSet())
+        assertTrue(found.batch.places.none { it.curated })
+    }
+
+    @Test
+    fun aFailingSourceIsNamedAndTheRestStillCounts() = runTest {
+        down += "wikipedia"
+        val found = places.find(vienna, appLanguage = "de")
+        assertEquals(listOf("wikipedia"), found.failed)
+        assertTrue(found.batch.places.any { it.id.startsWith("osm:") })
+    }
+
+    @Test
+    fun detailsAreCompletedPerLanguageOrder() = runTest {
+        val poi = Poi("osm:node/1", Category.Historic, LatLon(48.2085, 16.3731), Attribution(SourceKind.OpenStreetMap))
+        assertEquals("in de", places.details(poi, listOf("de", "en")).text?.value)
+        assertEquals("in en", places.details(poi, listOf("en", "de")).text?.value)
+    }
+}
