@@ -18,7 +18,8 @@ class CityAssets(val packs: CityPacks, val curated: Map<String, CuratedPlaces>, 
     companion object {
         /** Reads the assets; call it off the main thread. */
         fun load(assets: AssetManager): CityAssets = read(
-            list = { assets.list(it).orEmpty().toList() },
+            // A phone lists the pack folders; Robolectric lists the files in them ("<pack>/city.json").
+            list = { path -> assets.list(path).orEmpty().map { it.substringBefore('/') }.distinct() },
             open = { path ->
                 try {
                     assets.open(path).use { it.reader().readText() }
