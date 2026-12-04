@@ -4,12 +4,17 @@ Every external service Umweg talks to, with its usage policy as checked on the d
 Re-check a policy before relying on a change in behavior, and update this file when it moves.
 If a policy forbids how the app uses a service, the integration stops until that is resolved.
 
-All requests carry `User-Agent: Umweg/<version> (github.com/Brokoli5191/umweg)`
+All requests carry `User-Agent: Umweg/<version> (https://github.com/Brokoli5191/umweg) okhttp/<version>`
 (`core/data/.../net/UserAgent.kt`) and `Referer: https://github.com/Brokoli5191/umweg`
-(`RefererInterceptor.kt`); neither says anything about the user. All endpoints are configurable
-in `gradle.properties` (`umweg.*`) and reach the code through `BuildConfig`, so a self-hosted
-instance needs no code change. The API clients (search, routing) open at most two connections
-per host (`AppContainer`).
+(`RefererInterceptor.kt`); neither says anything about the user. The spec asks for
+`Umweg/<version> (github.com/<owner>/<repo>)`; the scheme and the library were added in
+milestone 4 because Wikimedia counts an agent as identified only with an e-mail address or a
+*full* URL, and its policy asks for the library (see below). All endpoints are configurable in
+`gradle.properties` (`umweg.*`) and reach the code through `BuildConfig`, so a self-hosted
+instance needs no code change. The API clients (search, routing, places) open at most two
+connections per host (`AppContainer`). A host that answers HTTP 429 or 503 with `Retry-After`
+gets no request from the app until that time has passed (at most an hour;
+`RetryAfterInterceptor`); the caller sees the source as unavailable and uses the cache.
 
 | Service | Used for | Since | License of the data | Policy checked |
 |---|---|---|---|---|
@@ -66,7 +71,19 @@ per host (`AppContainer`).
   bulk downloads; no availability guarantee, permission revocable.
 - Overpass public instance guidance (<https://dev.overpass-api.de/overpass-doc/en/preface/commons.html>):
   roughly 10,000 requests and under 1 GB per day per user; quotas answer with HTTP 429.
-  Umweg sends one bounded query with a timeout per route corridor and caches POIs for 7 days.
+- How Umweg asks Overpass (`OverpassPoiSource`, `OverpassTreeSource`): one POST to
+  `<umweg.overpassBaseUrl>/api/interpreter` per block of the cache grid, with a server-side
+  `[timeout:25]` and an output limit (2,000 places, 5,000 trees). Trees are only asked for
+  where no active city pack has a tree inventory.
+- The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
+  cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
+  serve when the source is unreachable. An answer that reaches the output limit is asked for
+  again in quarters, down to single cells, so a dense center is not cut off on one side.
+- `overpass-api.de` is not reachable from the build sandbox. The fixtures in
+  `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
+  2026-12-04 from another public instance running the same software (`maps.mail.ru`,
+  Overpass 0.7.62.4). The app never calls that instance. **Domain to allow for live checks:
+  `overpass-api.de`.**
 
 ## Wikipedia / Wikimedia
 
@@ -76,8 +93,45 @@ per host (`AppContainer`).
   follow the User-Agent policy, honor rate limiting, no concurrent load that degrades the
   service, no spreading requests over several agents, respect the content licenses when
   showing or caching content.
+- Rate limits (<https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits>, new in 2026 and
+  marked as subject to change): 10 requests per minute for clients without identification,
+  200 per minute with a compliant User-Agent; at most 3 concurrent requests; honor
+  `Retry-After` on 429. Umweg's agent is compliant (see the top of this file), asks the wikis
+  one after another, and at most two requests per host run at once.
 - Extracts are CC BY-SA: the detail sheet names Wikipedia, links the article and states the
-  license. Images keep the license of their Commons file.
+  license. Images keep the license of their Commons file, which the sheet states with the
+  author and a link to the file page; a picture whose license is not known yet is not shown.
+
+How Umweg uses the APIs (all action API, `umweg.wikipediaApiUrl` with `%s` for the language,
+`umweg.wikidataApiUrl`, `umweg.commonsApiUrl`):
+
+- **Places** (`WikipediaPoiSource`): `generator=geosearch` over the corridor's box (shrunk
+  around its middle to the API's 10 km limit), `ggslimit=500` (the standard maximum; the recorded answer
+  takes it without a warning and resolves `colimit=max` to 500), with `prop=coordinates|pageprops`, `coprop=type|dim` and
+  `ppprop=wikibase_item|page_image_free` in the same request. `page_image_free` names the
+  article's free lead image; `prop=pageimages` was dropped because it caps at 50 pages and may
+  name non-free files (logos on the English Wikipedia). The wikis are asked in the order app
+  language → the active packs' languages → English, and an article whose Wikidata item an
+  earlier wiki returned is skipped.
+- Not every geotagged article is a place. Articles whose coordinate is typed as an area or an
+  event (`city`, `adm1st`, `country`, `river`, `event`, …) or covers more than 2 km (`dim`)
+  are dropped, and so are articles that sit within 2 m of such a coordinate (topics placed on
+  the city's coordinate). An article whose coordinate carries no type in any wiki is kept only
+  to enrich a place another source confirms within 25 m (same Wikidata item or similar name).
+- **Detail sheet** (`WikipediaDetails`), one request when a sheet opens and cached with the
+  place: `prop=extracts|imageinfo|info` with `exintro`, `explaintext`, `exsentences=4`, and
+  `iiprop=url|extmetadata` (license short name, artist) for the picture's file. The spec
+  names the REST page summary here; it was not used because the summary carries no license or
+  author for the picture, which the sheet must show, so it would need a second request per
+  sheet anyway. Files without an article are looked up on Commons.
+- For a place whose article is in another language than the app's (an OpenStreetMap place
+  with `wikidata=*`, or a place first found in the local wiki), `wbgetentities` with
+  `props=sitelinks` and a `sitefilter` of the preferred wikis picks the article in the best
+  language. If Wikidata does not answer, the sheet uses the article the place already has.
+- From the build sandbox, Wikimedia answers most requests with HTTP 429 (the shared address is
+  limited as an unidentified client; the recorder deliberately sends a generic agent, not the
+  app's). Fixtures were recorded on 2026-12-04 with a back-off of about three minutes per
+  attempt. The domains themselves are reachable.
 
 ## Stadt Wien Open Government Data (`wien` city pack)
 
