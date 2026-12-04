@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,11 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
     // The walk waiting for an answer lives in the session, not here: the permission dialog
     // outlives a recreation of the activity (rotation), and its answer then comes to a new screen.
     var dialog by rememberSaveable { mutableStateOf<StartDialog?>(null) }
+
+    // After process death the saved dialog comes back but the walk it was for does not: drop it.
+    LaunchedEffect(Unit) {
+        if (dialog == StartDialog.Notifications && currentNavigation.pendingStart == null) dialog = null
+    }
 
     fun go(walk: Walk) {
         currentNavigation.pendingStart = null
