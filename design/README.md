@@ -15,4 +15,4 @@ Delivered artwork for Umweg. The app build consumes `glyphs/`, `app-icon/` and `
 Regenerate glyphs: `cd tools/glyphs && python3 outline_svg.py ../..` (writes `glyphs/`, `glyphs-src/`, `app-icon/`).
 Regenerate the font: copy `font/source/*` next to `tools/font/*.py`, run `extract.py`, `extract2.py`, `build.py`.
 
-Licenses: glyphs and app icon CC BY-SA 4.0 (© Brokoli5191). Font: © Brokoli5191, license to be decided by the owner (SIL OFL 1.1 recommended).
+Licenses: glyphs and app icon CC BY-SA 4.0, font SIL OFL 1.1, all © Brokoli5191; see `LICENSE`.

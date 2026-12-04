@@ -160,8 +160,8 @@ the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
 - The glyphs and the app icon are © Brokoli5191 under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); see
   [design/LICENSE](design/LICENSE).
-- The font "Umweg Hand" is © Brokoli5191. Its license has not been chosen yet; until then,
-  all rights are reserved.
+- The font "Umweg Hand" is © Brokoli5191 under the
+  [SIL Open Font License 1.1](licenses/UmwegHand-OFL.txt).
 - The data keeps the licenses of its sources, listed above.
 - The libraries in the APK keep theirs. Most, AndroidX and Kotlin among them, are under
   Apache 2.0; MapLibre Native is under BSD 2-Clause, Protocol Buffers (inside DataStore) under

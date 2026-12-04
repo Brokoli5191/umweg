@@ -163,5 +163,6 @@ code in sync.
 ## Licenses
 
 - Glyphs and the hand-drawn app icon: CC BY-SA 4.0, © Brokoli5191 (`design/README.md`).
-- Font: © Brokoli5191, license to be decided by the owner before the first release.
+- Font: © Brokoli5191, SIL Open Font License 1.1
+  ([licenses/UmwegHand-OFL.txt](../licenses/UmwegHand-OFL.txt)).
 - Material Symbols: Apache License 2.0, © Google.

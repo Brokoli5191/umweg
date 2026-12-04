@@ -7,8 +7,10 @@ Summary: https://creativecommons.org/licenses/by-sa/4.0/
 Legal code: https://creativecommons.org/licenses/by-sa/4.0/legalcode
 
 Font "Umweg Hand" (font/, including the scans and intermediate files in font/source/)
-© Brokoli5191. The owner has not chosen a license yet; until then, all rights are reserved.
-The license file will go to licenses/ once it is chosen.
+© Brokoli5191
+Licensed under the SIL Open Font License, Version 1.1, with no Reserved Font Name.
+Full text: ../licenses/UmwegHand-OFL.txt
+FAQ: https://openfontlicense.org
 
 Scripts (tools/)
 Code, under the repository's license: GPL-3.0, see ../LICENSE.
