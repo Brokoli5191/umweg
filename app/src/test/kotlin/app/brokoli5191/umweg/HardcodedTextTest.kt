@@ -12,15 +12,13 @@ import org.junit.Test
 class HardcodedTextTest {
     @Test
     fun `no string literal is passed to a text composable`() {
-        val sources = UI_MODULES.flatMap { module ->
-            repoRoot.resolve("$module/src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        }
+        val sources = uiSources()
         assertTrue("no Kotlin sources found", sources.isNotEmpty())
         val offenders = sources.flatMap { file ->
             val text = file.readText()
             LITERAL_TEXT_CALL.findAll(text).map { match ->
                 val line = text.substring(0, match.range.first).count { it == '\n' } + 1
-                "${file.relativeTo(repoRoot).invariantSeparatorsPath}:$line: ${match.value.trim()}"
+                "${where(file, line)}: ${match.value.trim()}"
             }.toList()
         }
         assertTrue("String literals in text calls:\n" + offenders.joinToString("\n"), offenders.isEmpty())
@@ -45,8 +43,6 @@ class HardcodedTextTest {
     }
 
     private companion object {
-        val UI_MODULES = listOf("app", "core/design", "feature/plan", "feature/navigate", "feature/settings")
-
         /** `Text(`, `BasicText(`, `HandTitle(` …, whose text argument starts with a string literal. */
         val LITERAL_TEXT_CALL = Regex("""\b\w*(Text|Title)\s*\(\s*(text\s*=\s*)?"""")
     }

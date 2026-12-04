@@ -55,7 +55,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -78,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.design.component.InkButton
+import app.brokoli5191.umweg.core.design.component.WebPicture
 import app.brokoli5191.umweg.core.design.format.Formats
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
@@ -94,7 +94,6 @@ import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
-import coil3.compose.AsyncImage
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -399,7 +398,7 @@ private fun Thumbnail(stop: Poi) {
         contentAlignment = Alignment.Center,
     ) {
         if (image != null && !LocalInspectionMode.current) {
-            AsyncImage(model = image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize), contentScale = ContentScale.Crop)
+            WebPicture(image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize))
         } else {
             GlyphIcon(stop.category.glyph, contentDescription = null)
         }

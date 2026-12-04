@@ -12,7 +12,6 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.crossfade
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,11 +58,13 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .apply { if (stopId != null) putExtra(NavigationHost.EXTRA_STOP, stopId) }
 
-    /** Pictures go through the app's client, with its User-Agent and Retry-After handling. */
+    /**
+     * Pictures go through the app's client, with its User-Agent and Retry-After handling. Whether
+     * one fades in is up to the picture (WebPicture), which asks the system's animation setting.
+     */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.httpClient })) }
-            .crossfade(true)
             .build()
 }
 

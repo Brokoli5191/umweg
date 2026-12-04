@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.R
+import app.brokoli5191.umweg.core.design.component.WebPicture
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
@@ -41,7 +42,6 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
-import coil3.compose.AsyncImage
 
 /**
  * The detail sheet of a stop (flow B in docs/SPEC.md): a paper sheet with a 28 dp top radius
@@ -97,12 +97,7 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
                     .background(colors.paper),
             ) {
                 if (!LocalInspectionMode.current) {
-                    AsyncImage(
-                        model = image.url,
-                        contentDescription = description,
-                        modifier = Modifier.matchParentSize(),
-                        contentScale = ContentScale.Crop,
-                    )
+                    WebPicture(image.url, contentDescription = description, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 }
             }
         }
