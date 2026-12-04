@@ -2,11 +2,19 @@ package app.brokoli5191.umweg.core.data.cache
 
 import android.content.Context
 import androidx.room3.Room
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import app.brokoli5191.umweg.core.data.fixture
+import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
+import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.PoiSource
+import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Poi
@@ -15,11 +23,18 @@ import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.SerializationException
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -31,6 +46,7 @@ class PoiRepositoryTest {
     private lateinit var database: PoiDatabase
     private var now = 1_700_000_000_000L
     private lateinit var repository: PoiRepository
+    private var extraDatabase: PoiDatabase? = null
 
     /** Inside one 0.01° cell (48.20–48.21, 16.37–16.38), around its center. */
     private val box = BoundingBox(south = 48.2035, west = 16.3720, north = 48.2065, east = 16.3780)
@@ -45,7 +61,10 @@ class PoiRepositoryTest {
     }
 
     @After
-    fun tearDown() = database.close()
+    fun tearDown() {
+        database.close()
+        extraDatabase?.close()
+    }
 
     /** Returns a place and a tree at the center of every box it is asked for, and counts the requests. */
     private class FakeSource(override val whole: Boolean = false, val dense: Boolean = false) : PoiSource {
@@ -53,8 +72,12 @@ class PoiRepositoryTest {
         val boxes = mutableListOf<BoundingBox>()
         var failing = false
 
+        /** Thrown instead of an answer, if set. */
+        var error: Exception? = null
+
         override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
             if (failing) throw IOException("offline")
+            error?.let { throw it }
             boxes += box
             val center = if (whole) LatLon(48.205, 16.375) else LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
             val name = "${languages.first()}-${boxes.size}"
@@ -191,5 +214,156 @@ class PoiRepositoryTest {
         val loaded = repository.load(source, box, listOf("de"))
         assertTrue(loaded.failed)
         assertTrue(loaded.batch.places.isEmpty())
+    }
+
+    @Test
+    fun anyFailureKeepsWhatTheCacheHas() = runTest {
+        val source = FakeSource()
+        repository.load(source, box, listOf("de"))
+        now += 30.days.inWholeMilliseconds
+        // An unreadable answer, a full disk, a bug: all of them leave a failed source.
+        val errors = listOf(
+            SerializationException("not json"),
+            IllegalStateException("unexpected"),
+            IllegalArgumentException("unexpected"),
+            android.database.sqlite.SQLiteFullException("database or disk is full"),
+        )
+        for (error in errors) {
+            source.error = error
+            val loaded = repository.load(source, box, listOf("de"))
+            assertTrue(error.toString(), loaded.failed)
+            assertEquals(listOf("de-1"), loaded.batch.places.map { it.name })
+        }
+    }
+
+    @Test
+    fun aCancelledLoadIsNotAFailedSource() = runTest {
+        val source = FakeSource()
+        source.error = CancellationException("cancelled")
+        assertThrows(CancellationException::class.java) { kotlinx.coroutines.runBlocking { repository.load(source, box, listOf("de")) } }
+    }
+
+    private fun MockWebServer.ok(body: String) = enqueue(MockResponse.Builder().code(200).body(body).build())
+
+    @Test
+    fun anOverpassRuntimeErrorKeepsTheCachedPlacesAndMarksNothingFresh() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val source = OverpassPoiSource(OkHttpClient(), server.url("/").toString())
+            val area = BoundingBox(south = 48.2075, west = 16.37, north = 48.2095, east = 16.374)
+            server.ok(fixture("overpass/overpass_places_stephansplatz.json"))
+            val first = repository.load(source, area, listOf("de"))
+            assertFalse(first.failed)
+            assertTrue(first.batch.places.isNotEmpty())
+
+            now += 8.days.inWholeMilliseconds
+            // HTTP 200, no elements, "runtime error: Query ran out of memory", as Overpass really answers.
+            server.ok(fixture("overpass/overpass_runtime_error.json"))
+            val broken = repository.load(source, area, listOf("de"))
+            assertTrue(broken.failed)
+            assertEquals(first.batch, broken.batch)
+            val key = "osm|de"
+            val sevenDaysAgo = now - 7.days.inWholeMilliseconds
+            assertTrue(database.dao().freshCells(key, Cells.covering(area), sevenDaysAgo).isEmpty())
+
+            // So the next load asks again, and a good answer replaces the cache.
+            server.ok(fixture("overpass/overpass_places_stephansplatz.json"))
+            val again = repository.load(source, area, listOf("de"))
+            assertFalse(again.failed)
+            assertEquals(3, server.requestCount)
+            assertEquals(first.batch.places.map { it.id }.toSet(), again.batch.places.map { it.id }.toSet())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aFailedDetailsLookupIsNotCached() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val details = WikipediaDetails(OkHttpClient(), server.url("/%s/w/api.php").toString().replace("%25s", "%s"))
+            val poi = Poi(
+                id = "wikipedia:de:44568",
+                category = Category.Notable,
+                position = LatLon(48.20833333, 16.37222222),
+                attribution = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0"),
+                name = "Virgilkapelle",
+                article = Article("de", "Virgilkapelle"),
+            )
+            val languages = listOf("de", "en")
+            // A real MediaWiki error answer: HTTP 200 with an `error` object.
+            server.ok(fixture("wikipedia/geosearch_toobig_de.json"))
+            assertThrows(SourceUnavailableException::class.java) {
+                kotlinx.coroutines.runBlocking { repository.details(poi, languages) { details.complete(it, languages) } }
+            }
+            server.ok(fixture("wikipedia/details_virgilkapelle_de.json"))
+            val completed = repository.details(poi, languages) { details.complete(it, languages) }
+            assertTrue(completed.text?.value.orEmpty().startsWith("Die Virgilkapelle"))
+            // Now cached.
+            assertEquals(completed, repository.details(poi, languages) { details.complete(it, languages) })
+            assertEquals(2, server.requestCount)
+        } finally {
+            server.close()
+        }
+    }
+
+    /**
+     * Behaves like SQLite before 3.32 (Android 9 to 11), which fails a statement with more than
+     * 999 variables; Robolectric's SQLite is newer. Records how many cells each freshness query
+     * got (Room binds one variable per cell, plus the key and the time).
+     */
+    private class OldSqliteDriver(private val delegate: SQLiteDriver) : SQLiteDriver by delegate {
+        val cellsPerQuery = CopyOnWriteArrayList<Int>()
+
+        override fun open(fileName: String): SQLiteConnection = Connection(delegate.open(fileName))
+
+        private inner class Connection(private val connection: SQLiteConnection) : SQLiteConnection by connection {
+            override fun prepare(sql: String): SQLiteStatement {
+                val variables = sql.count { it == '?' }
+                if (variables > 999) throw android.database.sqlite.SQLiteException("too many SQL variables")
+                if ("cell IN" in sql) cellsPerQuery += variables - 2
+                return connection.prepare(sql)
+            }
+        }
+    }
+
+    @Test
+    fun aWalkOverManyCellsAsksForFreshCellsInChunks() = runTest {
+        val driver = OldSqliteDriver(AndroidSQLiteDriver())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, PoiDatabase::class.java).setDriver(driver).build()
+        extraDatabase = db
+        // One block can hold the whole area: only the freshness query is split.
+        val repository = PoiRepository(db.dao(), clock = { now }, maxBlockCells = 40)
+        val source = FakeSource()
+
+        // 40 × 30 = 1,200 cells.
+        val walk = BoundingBox(south = 48.0005, west = 16.0005, north = 48.3995, east = 16.2995)
+        val first = repository.load(source, walk, listOf("de"))
+        assertFalse(first.failed)
+        assertEquals(1, source.boxes.size)
+        assertEquals(1, first.batch.places.size)
+        assertEquals(listOf(900, 300), driver.cellsPerQuery.toList())
+
+        // Fresh in every chunk: nothing is asked for again.
+        assertFalse(repository.load(source, walk, listOf("de")).failed)
+        assertEquals(1, source.boxes.size)
+        assertTrue(driver.cellsPerQuery.all { it <= PoiRepository.MAX_CELLS_PER_QUERY })
+
+        // Moved five cells east: 1,000 of its 1,200 cells are fresh, the 200 others (the five
+        // columns at 16.30 to 16.35) are the only ones asked for.
+        val moved = BoundingBox(south = 48.0005, west = 16.0505, north = 48.3995, east = 16.3495)
+        val loaded = repository.load(source, moved, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(2, source.boxes.size)
+        val asked = source.boxes.last()
+        assertEquals(16.30, asked.west, 1e-9)
+        assertEquals(16.35, asked.east, 1e-9)
+        assertEquals(48.0, asked.south, 1e-9)
+        assertEquals(48.4, asked.north, 1e-9)
+        assertEquals(2, loaded.batch.places.size)
+        assertTrue(driver.cellsPerQuery.all { it <= PoiRepository.MAX_CELLS_PER_QUERY })
     }
 }

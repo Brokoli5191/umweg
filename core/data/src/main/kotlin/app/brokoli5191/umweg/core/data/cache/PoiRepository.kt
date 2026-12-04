@@ -7,7 +7,7 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import kotlinx.serialization.json.Json
-import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 /**
@@ -24,8 +24,8 @@ class PoiRepository internal constructor(
     constructor(database: PoiDatabase) : this(database.dao())
 
     /**
-     * What [source] has inside [box]. When the source fails, what the cache still holds is
-     * returned with [Loaded.failed] set, even if it is older than the source's TTL.
+     * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
+     * still holds is returned with [Loaded.failed] set, even if it is older than the source's TTL.
      */
     suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>): Loaded {
         val key = "${source.id}|${languages.joinToString(",")}"
@@ -34,7 +34,10 @@ class PoiRepository internal constructor(
         val failed = try {
             if (source.whole) refreshWhole(source, key, languages, now, freshSince) else refreshCells(source, key, box, languages, now, freshSince)
             false
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // An unreadable answer or a full disk is a failed source like an unreachable one.
             true
         }
         return Loaded(read(key, box), failed)
@@ -48,9 +51,13 @@ class PoiRepository internal constructor(
 
     private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long) {
         val cells = Cells.covering(box)
-        val fresh = dao.freshCells(key, cells, freshSince).toSet()
+        val fresh = freshCells(key, cells, freshSince)
         for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now)
     }
+
+    /** The cells of [cells] fetched since [freshSince], asked for in chunks that stay below SQLite's limit on variables. */
+    private suspend fun freshCells(key: String, cells: List<Long>, freshSince: Long): Set<Long> =
+        cells.chunked(MAX_CELLS_PER_QUERY).flatMapTo(HashSet()) { dao.freshCells(key, it, freshSince) }
 
     /** Asks for [block]; an answer cut off at the source's limit is asked for again in quarters, down to single cells. */
     private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long) {
@@ -103,6 +110,9 @@ class PoiRepository internal constructor(
     companion object {
         /** 6 × 6 cells, about 6.7 by 4.4 km at 48° north: one request covers a usual walk. */
         const val MAX_BLOCK_CELLS = 6
+
+        /** Below the 999 variables per statement SQLite allowed before 3.32 (Android 9 to 11); one is bound per cell. */
+        const val MAX_CELLS_PER_QUERY = 900
 
         private val WORLD = BoundingBox(-90.0, -180.0, 90.0, 180.0)
 
