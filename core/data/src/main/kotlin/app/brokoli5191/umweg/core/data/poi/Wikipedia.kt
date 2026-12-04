@@ -174,7 +174,7 @@ class WikipediaDetails(
         val wanted = title?.let(query::resolve)
         val articlePage = pages.firstOrNull { it.ns == 0 && it.missing != true && it.title == wanted }
             // Only the article was asked for in namespace 0: whatever title games the answer plays, it is that page.
-            ?: title?.let { pages.filter { it.ns == 0 && it.missing != true }.singleOrNull() }
+            ?: if (title != null) pages.singleOrNull { page -> page.ns == 0 && page.missing != true } else null
         val filePage = pages.firstOrNull { it.ns == 6 }?.imageinfo?.firstOrNull()
         val ownArticle = poi.attribution.source == SourceKind.Wikipedia
         val text = articlePage?.extract?.trim()?.takeIf { it.isNotEmpty() }?.let { extract ->
