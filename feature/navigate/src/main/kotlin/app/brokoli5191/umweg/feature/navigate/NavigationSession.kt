@@ -1,0 +1,222 @@
+package app.brokoli5191.umweg.feature.navigate
+
+import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationSource
+import app.brokoli5191.umweg.core.data.visit.VisitLog
+import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.nav.Announcement
+import app.brokoli5191.umweg.core.wander.nav.Announcer
+import app.brokoli5191.umweg.core.wander.nav.ExtraCountdown
+import app.brokoli5191.umweg.core.wander.nav.OffRouteDetector
+import app.brokoli5191.umweg.core.wander.nav.PassingDetector
+import app.brokoli5191.umweg.core.wander.nav.RouteProgress
+import app.brokoli5191.umweg.core.wander.nav.RouteTracker
+import app.brokoli5191.umweg.core.wander.plan.Candidate
+import app.brokoli5191.umweg.core.wander.plan.PlannedStop
+import app.brokoli5191.umweg.core.wander.plan.WanderPlan
+import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.route.Route
+import app.brokoli5191.umweg.core.wander.route.Router
+import app.brokoli5191.umweg.core.wander.route.RoutingException
+import kotlin.math.min
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** Where a walk is. */
+sealed interface NavigationState {
+    data object Idle : NavigationState
+
+    /**
+     * On the way.
+     *
+     * @property route the route walked now: the planned one, or the last re-route.
+     * @property pathMeters the length of [route]'s path, the scale of [RouteProgress.alongMeters].
+     * @property stops the stops of [route] in walking order.
+     * @property reached the ids of the stops walked past on this walk.
+     * @property fix the last position; null until the first.
+     * @property progress where on [route] the walker is; null until the first position.
+     * @property extraSeconds the extra time of the detours still ahead.
+     * @property near the stops within reach, the nearest first.
+     * @property rerouting off the route: a new one is being planned.
+     * @property behindMeters how far the walker came on the routes before [route], the ones
+     *   left by re-routing; the progress rail goes on from there.
+     * @property behind the stops reached on those routes, [PlannedStop.alongMeters] counted
+     *   from the start of the walk.
+     */
+    data class Walking(
+        val walk: Walk,
+        val route: Route,
+        val pathMeters: Double,
+        val stops: List<PlannedStop>,
+        val extraSeconds: Double,
+        val reached: Set<String> = emptySet(),
+        val fix: Fix? = null,
+        val progress: RouteProgress? = null,
+        val near: List<Candidate> = emptyList(),
+        val rerouting: Boolean = false,
+        val behindMeters: Double = 0.0,
+        val behind: List<PlannedStop> = emptyList(),
+    ) : NavigationState
+
+    /** At the destination; [reached] are the ids of the stops walked past. */
+    data class Arrived(val walk: Walk, val reached: Set<String>) : NavigationState
+}
+
+/** What happens on the way, for the notifications. */
+sealed interface NavigationEvent {
+    data class Announce(val announcement: Announcement) : NavigationEvent
+
+    /** The walker came within reach of [stop] for the first time on this walk. */
+    data class Passing(val stop: Poi) : NavigationEvent
+}
+
+/**
+ * A walk in progress (docs/SPEC.md, flow C and section 6), for the whole app: it outlives the
+ * screens, while the foreground service keeps the positions coming with the screen off.
+ * Follows the walker along the route, announces the maneuvers, notes the stops walked past
+ * (they count as visited), plans again from where the walker is after [OffRouteDetector.HOLD_MILLIS]
+ * off the route, and ends at the destination.
+ *
+ * @param scope runs the walk; one thread (the main one), so nothing here needs locking.
+ * @param elapsedMillis a clock that does not jump, for the time off the route.
+ */
+class NavigationSession(
+    private val locationSource: LocationSource,
+    router: Router,
+    private val visits: VisitLog,
+    private val scope: CoroutineScope,
+    private val elapsedMillis: () -> Long,
+) {
+    private val planner = WanderPlanner(router)
+    private val mutableState = MutableStateFlow<NavigationState>(NavigationState.Idle)
+    val state: StateFlow<NavigationState> = mutableState.asStateFlow()
+
+    private val mutableEvents = MutableSharedFlow<NavigationEvent>(extraBufferCapacity = EVENT_BUFFER)
+    val events: SharedFlow<NavigationEvent> = mutableEvents.asSharedFlow()
+
+    /** Whether a screen of the app is in front; the notifications then keep quiet. */
+    val uiVisible = MutableStateFlow(false)
+
+    private var walking: Job? = null
+    private var rerouting: Job? = null
+    private var course: Course? = null
+    private var passing = PassingDetector(emptyList())
+    private val offRoute = OffRouteDetector()
+
+    fun start(walk: Walk) {
+        end()
+        val plan = walk.plan
+        val course = Course(plan, start = plan.baseline.path.firstOrNull() ?: walk.end, end = walk.end)
+        this.course = course
+        passing = PassingDetector(plan.stops.map { it.candidate })
+        offRoute.reset()
+        mutableState.value = NavigationState.Walking(
+            walk = walk,
+            route = plan.route,
+            pathMeters = course.tracker.pathMeters,
+            stops = plan.stops,
+            extraSeconds = plan.extraSeconds.coerceAtLeast(0.0),
+        )
+        walking = scope.launch { locationSource.updates(precise = true).collect { onFix(it) } }
+    }
+
+    /** Ends the walk, arrived or not. */
+    fun end() {
+        rerouting?.cancel()
+        walking?.cancel()
+        rerouting = null
+        walking = null
+        course = null
+        mutableState.value = NavigationState.Idle
+    }
+
+    private fun onFix(fix: Fix) {
+        val current = mutableState.value as? NavigationState.Walking ?: return
+        val course = course ?: return
+        val progress = course.tracker.update(fix.position)
+        course.announcer.update(progress.next)?.let { mutableEvents.tryEmit(NavigationEvent.Announce(it)) }
+        val passed = passing.update(fix.position)
+        if (passed.reached.isNotEmpty()) {
+            val places = passed.reached.map { it.poi }
+            scope.launch { visits.record(places) }
+            places.forEach { mutableEvents.tryEmit(NavigationEvent.Passing(it)) }
+        }
+        val reached = current.reached + passed.reached.map { it.poi.id }
+        if (progress.arrived) {
+            mutableState.value = NavigationState.Arrived(current.walk, reached)
+            rerouting?.cancel()
+            walking?.cancel()
+            return
+        }
+        mutableState.value = current.copy(
+            fix = fix,
+            progress = progress,
+            extraSeconds = min(current.extraSeconds, course.countdown.update(fix.position, progress.remainingSeconds)),
+            reached = reached,
+            near = passed.near,
+        )
+        val planning = rerouting?.isActive == true
+        if (!planning && offRoute.update(progress.offMeters, fix.accuracyMeters?.toDouble(), elapsedMillis())) {
+            reroute(fix.position, progress)
+        }
+    }
+
+    /** Plans from [from] through the stops not yet reached that lie ahead of [progress]. */
+    private fun reroute(from: LatLon, progress: RouteProgress) {
+        val current = mutableState.value as? NavigationState.Walking ?: return
+        val walk = current.walk
+        val ahead = current.stops
+            .filter { it.alongMeters > progress.alongMeters && it.poi.id !in current.reached }
+            .map { it.candidate }
+        mutableState.value = current.copy(rerouting = true)
+        rerouting = scope.launch {
+            val plan = try {
+                planner.reroute(from, walk.end, ahead, walk.detour, walk.score, walk.circuity)
+            } catch (_: RoutingException) {
+                // Offline or no way from here: the old route stays, and the next try comes
+                // after another while off it.
+                null
+            }
+            val now = mutableState.value as? NavigationState.Walking ?: return@launch
+            if (plan == null) {
+                mutableState.value = now.copy(rerouting = false)
+                return@launch
+            }
+            val course = Course(plan, start = from, end = walk.end)
+            this@NavigationSession.course = course
+            passing.setStops(plan.stops.map { it.candidate })
+            offRoute.reset()
+            val walked = now.progress?.alongMeters ?: progress.alongMeters
+            mutableState.value = now.copy(
+                route = plan.route,
+                pathMeters = course.tracker.pathMeters,
+                stops = plan.stops,
+                progress = null,
+                near = emptyList(),
+                rerouting = false,
+                behindMeters = now.behindMeters + walked,
+                behind = now.behind + now.stops.filter { it.poi.id in now.reached }.map { it.copy(alongMeters = now.behindMeters + it.alongMeters) },
+            )
+        }
+    }
+
+    /** What follows one route; a re-route starts a new one. */
+    private class Course(plan: WanderPlan, start: LatLon, end: LatLon) {
+        val tracker = RouteTracker(plan.route)
+        val announcer = Announcer()
+        val countdown = ExtraCountdown(start, end, plan.baseline.durationSeconds)
+    }
+
+    private companion object {
+        const val EVENT_BUFFER = 16
+    }
+}

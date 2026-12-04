@@ -9,4 +9,13 @@ android {
 
 dependencies {
     implementation(project(":core:design"))
+    implementation(project(":core:data"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.service)
+    implementation(libs.coil.compose)
+
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channel of the ongoing notification during a walk: the next turn and the end button. -->
+    <string name="nav_channel_walk">Walking</string>
+    <string name="nav_channel_walk_description">The next turn while you walk, with a button to end the walk.</string>
+    <!-- Notification channel for the places passed and the arrival, while the app is in the background. -->
+    <string name="nav_channel_along">Along the way</string>
+    <string name="nav_channel_along_description">The places you pass, and when you have arrived.</string>
+    <!-- Ends the walk: content description of the circled cross in the bottom bar, and the action of the ongoing notification. -->
+    <string name="nav_end">End walk</string>
+    <!-- Title of the notification about a place being passed; its text is the place's name. -->
+    <string name="nav_passing_notification">You\'re passing</string>
+    <!-- Notification at the destination, while the app is in the background. -->
+    <string name="nav_arrived_notification">Arrived. That was lovely.</string>
+    <!-- Ongoing notification, small line: %1$s the time left ("23 min"), %2$s the distance left ("1.8 km"). -->
+    <string name="nav_notification_left">%1$s · %2$s to go</string>
+    <!-- Ongoing notification, under the instruction: %1$s the distance to the turn ("120 m"). -->
+    <string name="nav_in">in %1$s</string>
+    <!-- Banner while a new route is planned after the walker left the old one. -->
+    <string name="nav_rerouting">Finding a new way from here...</string>
+    <!-- Banner before the first position comes in. -->
+    <string name="nav_waiting">Waiting for your position...</string>
+    <!-- Card that slides up near a stop, above the stop's name. -->
+    <string name="nav_passing">you\'re passing</string>
+    <!-- Accessibility: what tapping the card does. -->
+    <string name="nav_open_stop">show details</string>
+    <!-- Heading at the destination. Shown in the hand font, lowercase. -->
+    <string name="nav_arrived">arrived. that was lovely.</string>
+    <!-- Under the heading at the destination: how many stops the walk went past. -->
+    <plurals name="nav_arrived_stops">
+        <item quantity="one">You passed %1$d place on the way.</item>
+        <item quantity="other">You passed %1$d places on the way.</item>
+    </plurals>
+    <!-- Button at the destination: back to planning. Shown in the hand font, lowercase. -->
+    <string name="nav_done">done</string>
+    <!-- Bottom bar, under the time left: %1$s the distance left ("1.8 km"), %2$s the arrival (nav_arrival). -->
+    <string name="nav_remaining">%1$s · %2$s</string>
+    <!-- Bottom bar: the arrival, %1$s a time of day formatted for the language ("2:35 PM"). -->
+    <string name="nav_arrival">arrive %1$s</string>
+    <!-- Bottom bar: label under the extra time of the detours still ahead. -->
+    <string name="nav_detour">detour</string>
+    <!-- Bottom bar: the extra time of the detours still ahead, %1$s a duration ("6 min"). Counts down as they are walked. -->
+    <string name="nav_extra">+%1$s</string>
+    <!-- Bottom bar, in place of the extra time: the walk takes no detour. -->
+    <string name="nav_extra_direct">direct</string>
+    <!-- Bottom bar, in place of the extra time: every detour is walked. -->
+    <string name="nav_extra_done">walked</string>
+    <!-- Accessibility: name of the switch that shows the places off the route on the map. -->
+    <string name="nav_others">Other places</string>
+    <!-- Accessibility: the button that brings the map back to the walker after it was moved by hand. -->
+    <string name="nav_recenter">Back to my position</string>
+    <!-- Accessibility: the progress rail at the edge of the screen. -->
+    <string name="nav_progress">Progress of the walk</string>
+</resources>
