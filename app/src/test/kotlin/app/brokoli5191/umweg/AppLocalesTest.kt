@@ -7,6 +7,7 @@ import androidx.core.os.LocaleListCompat
 import app.brokoli5191.umweg.core.design.R as DesignR
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,13 +31,32 @@ class AppLocalesTest {
         assertEquals("de", context.inAppLocales().getString(DesignR.string.ui_language))
     }
 
-    // From Android 13 the system applies the app language to every context, and AppCompat
-    // only reports it through an activity: with none, the context is left to the system.
+    // From Android 13 the system applies the app language to every context: it is left as it is.
     @Test
     @Config(sdk = [34], application = Application::class)
-    fun onAndroid14WithoutAnActivityTheContextIsLeftToTheSystem() {
+    fun onAndroid14TheContextIsLeftToTheSystem() {
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("de"))
         assertSame(context, context.inAppLocales())
+    }
+
+    @Test
+    @Config(sdk = [28], application = Application::class)
+    fun onAndroid9TheSameLanguageGivesTheSameContext() {
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("de"))
+        val first = context.inAppLocales()
+        assertSame(first, context.inAppLocales())
+        // Another language derives a new one.
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
+        assertNotSame(first, context.inAppLocales())
+        assertEquals("en", context.inAppLocales().getString(DesignR.string.ui_language))
+    }
+
+    @Test
+    @Config(sdk = [28], application = Application::class)
+    fun choosingALanguageTellsTheApp() {
+        var told = 0
+        AppCompatLocales(onSelected = { told++ }).select("de")
+        assertEquals(1, told)
     }
 
     @Test

@@ -28,7 +28,9 @@ import app.brokoli5191.umweg.core.data.visit.VisitDatabase
 import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.visit.Visits
 import app.brokoli5191.umweg.core.wander.route.Router
+import app.brokoli5191.umweg.feature.navigate.NavigationHost
 import app.brokoli5191.umweg.feature.navigate.NavigationSession
+import app.brokoli5191.umweg.feature.navigate.createNotificationChannels
 import app.brokoli5191.umweg.feature.settings.LicenseNotice
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.days
@@ -72,7 +74,10 @@ class AppContainer(context: Context) {
     /** Appearance and categories; the per-app language and the launcher icon Android keeps. */
     val settings: SettingsStore = DeviceSettings.open(context)
 
-    val appLocales = AppCompatLocales()
+    /** A language chosen renames the notification channels at once; a walk need not start first. */
+    val appLocales = AppCompatLocales(
+        onSelected = { (context.applicationContext as? NavigationHost)?.createNotificationChannels(context.applicationContext) },
+    )
 
     val launcherIcons = AppIconSwitcher(context)
 

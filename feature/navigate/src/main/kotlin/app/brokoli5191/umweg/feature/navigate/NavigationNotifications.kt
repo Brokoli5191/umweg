@@ -19,6 +19,12 @@ import app.brokoli5191.umweg.core.design.theme.LightUmwegColors
 import app.brokoli5191.umweg.core.wander.poi.Poi
 
 /**
+ * Creates the notification channels, or renames them to the app's language now. The names show
+ * in the system's notification settings, so they follow a language change without a walk.
+ */
+fun NavigationHost.createNotificationChannels(context: Context) = NavigationNotifications(context, this).createChannels()
+
+/**
  * The notifications of a walk (docs/SPEC.md, section 6): the ongoing one of the foreground
  * service with the next maneuver and an end button, and, while no screen of the app is in
  * front, the places passed and the arrival. The small icon is the notification glyph.
@@ -36,6 +42,7 @@ internal class NavigationNotifications(private val context: Context, private val
     /** What the ongoing notification said last, so an unchanged one is not posted again. */
     private var shown: List<String?>? = null
 
+    /** Creating a channel that exists updates its name and description. */
     fun createChannels() {
         manager.createNotificationChannelsCompat(
             listOf(

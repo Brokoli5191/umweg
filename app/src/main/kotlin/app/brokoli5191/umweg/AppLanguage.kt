@@ -2,6 +2,7 @@ package app.brokoli5191.umweg
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -34,15 +35,25 @@ class AppLanguage(context: Context) {
 }
 
 /**
- * This context with the per-app language applied; itself when none is set. From Android 13 the
- * system does that for every context, before it only for AppCompat activities, so a service's
- * strings come out in the system language without this.
+ * This context with the per-app language applied. From Android 13 the system applies it to the
+ * whole process, so every context is localized already and this is the context itself. Before,
+ * only AppCompat activities get it, so a service's strings come out in the system language
+ * without this; the derived context is kept while the language stays the same, as this is
+ * asked for on every notification update.
  */
 fun Context.inAppLocales(): Context {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return this
     val chosen = AppCompatDelegate.getApplicationLocales()
     if (chosen.isEmpty) return this
-    val configuration = Configuration(resources.configuration).apply {
-        setLocales(LocaleList.forLanguageTags(chosen.toLanguageTags()))
+    val tags = chosen.toLanguageTags()
+    derived?.let { (key, context) -> if (key == tags) return context }
+    // From the application context, so the cache holds no service.
+    val base = applicationContext ?: this
+    val configuration = Configuration(base.resources.configuration).apply {
+        setLocales(LocaleList.forLanguageTags(tags))
     }
-    return createConfigurationContext(configuration)
+    return base.createConfigurationContext(configuration).also { derived = tags to it }
 }
+
+@Volatile
+private var derived: Pair<String, Context>? = null

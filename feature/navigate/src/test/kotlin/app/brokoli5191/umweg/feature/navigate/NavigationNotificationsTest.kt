@@ -1,12 +1,15 @@
 package app.brokoli5191.umweg.feature.navigate
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.LocaleList
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +64,29 @@ class NavigationNotificationsTest {
         val progress = app.brokoli5191.umweg.core.wander.nav.RouteProgress(0.0, 0.0, 1_800.0, 1_380.0, null, false)
         val state = NavigationState.Walking(TestWalk.walk(), TestWalk.route, 800.0, emptyList(), 0.0, progress = progress)
         val notification = NavigationNotifications(context, Host("de")).walk(state)
-        assertTrue(notification.extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty().startsWith("noch "))
+        val sub = notification.extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty()
+        assertTrue(sub, sub.startsWith("noch "))
+        // 1800 m: the German decimal comma, which the English number format does not use.
+        assertTrue(sub, sub.contains("1,8 km"))
+        val english = NavigationNotifications(context, Host(null)).walk(state).extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty()
+        assertFalse(english, english.contains("1,8"))
     }
+
+    private fun channelName(): CharSequence? =
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).getNotificationChannel("walk")?.name
+
+    @Test
+    @Config(sdk = [28])
+    fun theChannelNamesFollowALanguageChangeWithoutAWalk() {
+        val english = Host(null)
+        english.createNotificationChannels(context)
+        val before = channelName()
+
+        Host("de").createNotificationChannels(context)
+        assertEquals(context.getString(R.string.nav_channel_walk), before)
+        assertEquals(localizedString(R.string.nav_channel_walk), channelName())
+        assertNotEquals(before, channelName())
+    }
+
+    private fun localizedString(id: Int): String = Host("de").localized(context).getString(id)
 }

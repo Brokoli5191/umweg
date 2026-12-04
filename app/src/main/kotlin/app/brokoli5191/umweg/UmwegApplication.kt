@@ -3,11 +3,13 @@ package app.brokoli5191.umweg
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.appcompat.app.AppCompatDelegate
 import app.brokoli5191.umweg.core.data.settings.Appearance
 import app.brokoli5191.umweg.core.design.map.MapSetup
 import app.brokoli5191.umweg.feature.navigate.NavigationHost
 import app.brokoli5191.umweg.feature.navigate.NavigationSession
+import app.brokoli5191.umweg.feature.navigate.createNotificationChannels
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -33,7 +35,14 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
         container = AppContainer(this)
         MapSetup.init(this, container.httpClient)
         followAppearance()
+        createNotificationChannels(this)
         scope.launch { container.trimCache() }
+    }
+
+    // The system's language changed, or from Android 13 the app's: the channel names follow.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        createNotificationChannels(this)
     }
 
     /**
