@@ -111,7 +111,8 @@ class NavigateViewModel(
         is NavigationState.Walking -> {
             val progress = navigation.progress
             val remainingSeconds = progress?.remainingSeconds ?: navigation.route.durationSeconds
-            val onRoute = navigation.stops.map { it.poi.id }.toSet()
+            // Stops already on the rail, from this route or one left behind, are not "others".
+            val onRoute = (navigation.stops + navigation.behind).map { it.poi.id }.toSet()
             // The rail is the whole walk: the routes left by re-routing, then this one.
             val behind = navigation.behindMeters
             val total = behind + navigation.pathMeters

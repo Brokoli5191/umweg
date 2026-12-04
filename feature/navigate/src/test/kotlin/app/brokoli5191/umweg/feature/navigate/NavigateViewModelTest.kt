@@ -138,6 +138,23 @@ class NavigateViewModelTest {
     }
 
     @Test
+    fun aStopLeftBehindByARerouteIsNotAnOtherPlace() = runTest(dispatcher) {
+        val (session, vm) = walking()
+        vm.onShowOthersChange(true)
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+        assertEquals(listOf(TestWalk.fountain), (session.state.value as NavigationState.Walking).behind.map { it.poi })
+
+        val state = vm.state.value
+        // The fountain stays on the rail, passed, below the walker; it is no other place.
+        val fountain = state.stops.single { it.poi.id == TestWalk.fountain.id }
+        assertTrue(fountain.reached)
+        assertTrue(fountain.fraction < state.walked)
+        assertEquals(listOf(TestWalk.bench), state.others)
+    }
+
+    @Test
     fun theMapMovedByHandStopsFollowingUntilRecentered() = runTest(dispatcher) {
         val (_, vm) = walking()
         assertTrue(vm.state.value.following)
