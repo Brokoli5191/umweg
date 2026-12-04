@@ -248,6 +248,36 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun clearingTheStartFieldRestoresTheDestinationText() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Zoo")
+        vm.onShowStartField()
+        runCurrent()
+        assertEquals("Zoo", vm.state.value.destinationQuery)
+
+        vm.onClearField(PlanField.Start)
+        advanceUntilIdle()
+        assertNull(vm.state.value.editing)
+        assertEquals("Fairground", vm.state.value.destinationQuery)
+    }
+
+    @Test
+    fun aLocationSourceThatThrowsMeansNoStart() = runTest(dispatcher) {
+        location.failure = IllegalStateException("provider died")
+        val vm = viewModel()
+        vm.onLocationAccessChecked(granted = true)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertTrue(vm.state.value.startFieldShown)
+    }
+
+    @Test
     fun aNewPlanForgetsTheRouteButKeepsTheDetour() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onDetourChange(4)

@@ -196,10 +196,12 @@ class PlanViewModel(
         searches.trySend(SearchCommand.Stop)
         local.update { s ->
             val cleared = s.copy(suggestions = emptyList(), search = SearchStatus.Idle, queryRevision = s.queryRevision + 1)
-            when (field) {
+            val result = when (field) {
                 PlanField.Destination -> cleared.copy(destination = null, destinationQuery = "")
                 PlanField.Start -> cleared.copy(start = null, startQuery = "", startFieldShown = false, editing = s.editing.takeIf { it != PlanField.Start })
             }
+            // Clearing the start field can end editing: the fields then show what is picked.
+            if (result.editing == null) result.restored() else result
         }
         plan()
     }
@@ -464,7 +466,14 @@ class PlanViewModel(
         }
         lastFix?.let { return it.position }
         local.update { it.copy(route = RouteState.Locating) }
-        val fix = withTimeoutOrNull(LOCATE_TIMEOUT_MS) { locationSource.current() }
+        val fix = try {
+            withTimeoutOrNull(LOCATE_TIMEOUT_MS) { locationSource.current() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Whatever the source throws, the walker has no position: no start.
+            null
+        }
         if (fix == null) {
             noStart()
             return null

@@ -57,9 +57,10 @@ internal class FakeRouter : Router {
 internal class FakeLocationSource : LocationSource {
     val fixes = MutableSharedFlow<Fix>(replay = 1)
     var current: Fix? = null
+    var failure: Exception? = null
     var updatesRequested = 0
 
-    override suspend fun current(): Fix? = current
+    override suspend fun current(): Fix? = failure?.let { throw it } ?: current
 
     override fun updates(precise: Boolean): Flow<Fix> {
         updatesRequested++
