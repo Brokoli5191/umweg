@@ -19,6 +19,8 @@
     <string name="plan_change_start">change the start</string>
     <!-- Content description of the "+" button: forgets the plan and starts a new one. -->
     <string name="plan_new">New plan</string>
+    <!-- Content description of the gear that opens the settings. -->
+    <string name="plan_settings">Settings</string>
     <!-- Content description of the button that empties a place field. -->
     <string name="plan_clear">Clear</string>
     <!-- Search status under a place field. -->

@@ -10,6 +10,7 @@
     <string name="plan_from_here">von hier aus</string>
     <string name="plan_change_start">Start ändern</string>
     <string name="plan_new">Neuer Plan</string>
+    <string name="plan_settings">Einstellungen</string>
     <string name="plan_clear">Löschen</string>
     <string name="plan_searching">Suche...</string>
     <string name="plan_search_nothing">Nichts gefunden.</string>

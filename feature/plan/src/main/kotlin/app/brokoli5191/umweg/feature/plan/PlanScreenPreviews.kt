@@ -80,7 +80,7 @@ private fun OfflineNightPreview() = PlanPreview(dark = true, PreviewStates.offli
 
 @Composable
 private fun PlanPreview(dark: Boolean, state: PlanUiState) {
-    UmwegTheme(darkTheme = dark) { PlanScreen(state, PreviewActions, onStart = {}) }
+    UmwegTheme(darkTheme = dark) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
 }
 
 private object PreviewStates {

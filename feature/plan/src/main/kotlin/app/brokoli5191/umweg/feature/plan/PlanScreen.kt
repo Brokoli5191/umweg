@@ -99,9 +99,10 @@ import kotlinx.coroutines.flow.drop
  * route needs the position, and checks it again whenever the screen comes back.
  *
  * @param onStart the start button was tapped: sets off on the planned walk.
+ * @param onSettings the gear was tapped: opens the settings.
  */
 @Composable
-fun PlanRoute(viewModel: PlanViewModel, onStart: (Walk) -> Unit, modifier: Modifier = Modifier) {
+fun PlanRoute(viewModel: PlanViewModel, onStart: (Walk) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
@@ -116,16 +117,16 @@ fun PlanRoute(viewModel: PlanViewModel, onStart: (Walk) -> Unit, modifier: Modif
             permission.launch(LocationPermissions)
         }
     }
-    PlanScreen(state, viewModel, onStart = { viewModel.walk?.let(onStart) }, modifier = modifier)
+    PlanScreen(state, viewModel, onStart = { viewModel.walk?.let(onStart) }, onSettings = onSettings, modifier = modifier)
 }
 
 /**
- * Flow A, "Plan": the full-screen map with the wordmark, the "+" button and the search
- * field on top; once there is a destination, the detour control, the route summary and the
- * start button below.
+ * Flow A, "Plan": the full-screen map with the wordmark, the "+" and settings buttons and the
+ * search field on top; once there is a destination, the detour control, the route summary and
+ * the start button below.
  */
 @Composable
-fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier) {
+fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val mapState = rememberUmwegMapState()
     var headerHeight by remember { mutableIntStateOf(0) }
@@ -179,7 +180,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, mo
             onStopClick = actions::onStopClick,
         )
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
-            PlanHeader(state, actions, Modifier.onSizeChanged { headerHeight = it.height })
+            PlanHeader(state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height })
             if (state.editing != null) {
                 Suggestions(
                     state = state,
@@ -203,9 +204,12 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, mo
     state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss) }
 }
 
-/** The wordmark with the "+" button, the place fields and the "from here" link, on paper that fades into the map. */
+/**
+ * The wordmark with the "+" and settings buttons, the place fields and the "from here" link, on
+ * paper that fades into the map.
+ */
 @Composable
-private fun PlanHeader(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier) {
+private fun PlanHeader(state: PlanUiState, actions: PlanActions, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val focusManager = LocalFocusManager.current
     val startFocus = remember { FocusRequester() }
@@ -239,6 +243,14 @@ private fun PlanHeader(state: PlanUiState, actions: PlanActions, modifier: Modif
                 },
             ) {
                 GlyphIcon(Glyph.UiPlus, contentDescription = stringResource(R.string.plan_new))
+            }
+            IconButton(
+                onClick = {
+                    focusManager.clearFocus()
+                    onSettings()
+                },
+            ) {
+                GlyphIcon(Glyph.UiSettings, contentDescription = stringResource(R.string.plan_settings))
             }
         }
         Column(Modifier.padding(end = 12.dp)) {

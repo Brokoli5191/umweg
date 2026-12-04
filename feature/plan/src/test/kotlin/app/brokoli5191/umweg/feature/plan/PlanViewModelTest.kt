@@ -14,6 +14,7 @@ import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -41,6 +42,7 @@ class PlanViewModelTest {
     private val location = FakeLocationSource()
     private val places = FakePlaces()
     private val visits = FakeVisits()
+    private val hidden = MutableStateFlow<Set<Category>>(emptySet())
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -53,7 +55,7 @@ class PlanViewModelTest {
      * main dispatcher, so a test lets it run ([runCurrent]) before reading it.
      */
     private fun TestScope.viewModel(): PlanViewModel {
-        val vm = PlanViewModel(geocoder, router, location, places, visits, language = { "de" }, compute = dispatcher)
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = dispatcher)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()
         return vm
@@ -527,6 +529,47 @@ class PlanViewModelTest {
 
         vm.onNewPlan()
         assertNull(vm.walk)
+    }
+
+    @Test
+    fun aCategorySwitchedOffIsLeftOutAndTheWalkIsPlannedAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(
+            poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"),
+            poi("osm:far", Category.Curiosity, LatLon(48.2, 16.38), name = "Far"),
+        )
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        // Finding the places takes a moment this time, to see the walk while it is planned.
+        places.findMillis = 1_000
+
+        hidden.value = setOf(Category.Art)
+        runCurrent()
+        // The old walk stays on the map, but cannot be started, until the new one is there.
+        assertTrue(vm.state.value.replanning)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.replanning)
+        // Nothing left worth the detour: the direct walk, which needs no new route.
+        assertTrue(vm.state.value.stops.isEmpty())
+        val walk = vm.walk ?: throw AssertionError("no walk to start")
+        assertEquals(setOf("osm:far"), walk.others.map { it.id }.toSet())
+
+        hidden.value = emptySet()
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun treesSwitchedOffMakeNoTreeLinedStretches() = runTest(dispatcher) {
+        router.answer = ::walked
+        hidden.value = setOf(Category.Tree)
+        // The row of trees that makes a stop when trees are on (treeLinedStreetsAreStops…).
+        places.trees = List(16) { i -> TreePoint("city-trees:$i", LatLon(48.2045 + i * 0.00009, 16.3755), "Tilia cordata") }
+        val vm = viewModel()
+        planned(vm)
+        assertTrue(vm.state.value.stops.isEmpty())
+        assertTrue(vm.walk?.others.orEmpty().isEmpty())
     }
 
     @Test

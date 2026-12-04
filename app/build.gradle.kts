@@ -5,6 +5,26 @@ plugins {
     alias(libs.plugins.umweg.app.icon)
 }
 
+/**
+ * The languages the UI is translated into, for the language setting: the language of the
+ * unqualified resources (res/resources.properties) and each `values-<qualifier>` folder of
+ * :core:design that sets `ui_language` (docs/TRANSLATING.md). A translation needs no code.
+ */
+val uiLanguages: List<String> = run {
+    val default = file("src/main/res/resources.properties").readLines()
+        .first { it.startsWith("unqualifiedResLocale=") }
+        .substringAfter('=').trim()
+    val translated = rootProject.file("core/design/src/main/res").listFiles().orEmpty()
+        .filter { it.name.startsWith("values-") }
+        .filter { dir -> dir.resolve("strings.xml").let { it.isFile && it.readText().contains("name=\"ui_language\"") } }
+        .map { dir ->
+            // values-de, values-de-rAT, values-b+sr+Latn → de, de-AT, sr-Latn
+            val qualifier = dir.name.removePrefix("values-")
+            if (qualifier.startsWith("b+")) qualifier.removePrefix("b+").replace('+', '-') else qualifier.replace("-r", "-")
+        }
+    (listOf(default) + translated).distinct().sorted()
+}
+
 android {
     namespace = "app.brokoli5191.umweg"
 
@@ -26,6 +46,7 @@ android {
             val value = providers.gradleProperty(property).get()
             buildConfigField("String", field, "\"$value\"")
         }
+        buildConfigField("String[]", "UI_LANGUAGES", uiLanguages.joinToString(prefix = "{", postfix = "}") { "\"$it\"" })
     }
 
     buildFeatures {

@@ -16,6 +16,7 @@ import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
+import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.dedupe
 import app.brokoli5191.umweg.core.wander.route.Route
@@ -33,8 +34,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -54,6 +58,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * open their sheets; the planned [walk] is what the start button sets off on.
  *
  * @param visits the places walked past lately, which count for less (novelty).
+ * @param hiddenCategories the kinds of places switched off in the settings: walks leave them
+ *   out, and a change plans the walk again.
  * @param language the app language, for search results and place texts.
  * @param compute runs the work that takes a while without the network: merging the places,
  *   finding the tree-lined stretches.
@@ -64,6 +70,7 @@ class PlanViewModel(
     private val locationSource: LocationSource,
     private val places: PlaceCatalog,
     private val visits: VisitLog,
+    private val hiddenCategories: Flow<Set<Category>>,
     private val language: () -> String,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), PlanActions {
@@ -103,6 +110,10 @@ class PlanViewModel(
             searches.receiveAsFlow().collectLatest { command ->
                 if (command is SearchCommand.Query) search(command.text)
             }
+        }
+        viewModelScope.launch {
+            // The first value is what any plan is made with; a later one changes the walk.
+            hiddenCategories.distinctUntilChanged().drop(1).collect { wander(debounce = false, replanning = true) }
         }
     }
 
@@ -291,12 +302,13 @@ class PlanViewModel(
 
     /**
      * The walk through the stops for the current detour. After a detour change, waits for the
-     * slider to rest; the last plan stays on the map until the new one is there.
+     * slider to rest. While [replanning], the last plan stays on the map until the new one is
+     * there, and cannot be started.
      */
-    private fun wander(debounce: Boolean) {
+    private fun wander(debounce: Boolean, replanning: Boolean = debounce) {
         wanderJob?.cancel()
         val planned = planned ?: return
-        if (debounce) local.update { it.copy(replanning = it.route is RouteState.Ready) }
+        if (replanning) local.update { it.copy(replanning = it.route is RouteState.Ready) }
         wanderJob = viewModelScope.launch {
             if (debounce) delay(REPLAN_DEBOUNCE_MS)
             val detour = DetourPercents[local.value.detourStop] / 100.0
@@ -323,10 +335,12 @@ class PlanViewModel(
 
     /**
      * The places the [detour] can reach, merged across sources, with the tree-lined stretches
-     * among the street trees, and the planner's walk through the best of them, with what
-     * planning again on the way needs. Without places, the direct walk.
+     * among the street trees, less the categories switched off, and the planner's walk through
+     * the best of them, with what planning again on the way needs. Without places, the direct
+     * walk.
      */
     private suspend fun wanderWalk(planned: Planned, detour: Double): Walk {
+        val hidden = hiddenCategories.first()
         val baseline = planned.baseline
         val budget = baseline.lengthMeters * (1 + detour)
         // The places on the direct walk count even where it leaves the corridor.
@@ -356,7 +370,10 @@ class PlanViewModel(
         val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
         val candidates = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
-            dedupe(reachable, scoring::score).map { Candidate(it) } + TreeStretches.find(found.batch.trees, found::credit)
+            // Merged first: the category of a place two sources know is the merged one's.
+            val places = dedupe(reachable, scoring::score).filter { it.category !in hidden }.map { Candidate(it) }
+            val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
+            places + stretches
         }
         val plan = planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity)
         return Walk(

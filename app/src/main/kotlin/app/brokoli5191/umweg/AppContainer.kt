@@ -21,6 +21,8 @@ import app.brokoli5191.umweg.core.data.poi.OverpassTreeSource
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
 import app.brokoli5191.umweg.core.data.poi.WikipediaPoiSource
 import app.brokoli5191.umweg.core.data.route.ValhallaRouter
+import app.brokoli5191.umweg.core.data.settings.DeviceSettings
+import app.brokoli5191.umweg.core.data.settings.SettingsStore
 import app.brokoli5191.umweg.core.data.visit.VisitDatabase
 import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.visit.Visits
@@ -58,6 +60,13 @@ class AppContainer(context: Context) {
         .build()
 
     val appLanguage = AppLanguage(context)
+
+    /** Appearance and categories; the per-app language and the launcher icon Android keeps. */
+    val settings: SettingsStore = DeviceSettings.open(context)
+
+    val appLocales = AppCompatLocales()
+
+    val launcherIcons = AppIconSwitcher(context)
 
     val geocoder: Geocoder = PhotonGeocoder(apiClient, BuildConfig.PHOTON_BASE_URL)
 

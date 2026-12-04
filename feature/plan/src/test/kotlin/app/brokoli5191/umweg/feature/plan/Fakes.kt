@@ -94,7 +94,7 @@ internal class FakePlaces : PlaceCatalog {
         return poi.copy(text = Text("More about ${poi.name}.", languages.first()))
     }
 
-    override suspend fun packs(): List<CityPack> = emptyList()
+    override suspend fun packs(): List<CityPack> = packs
 }
 
 internal class FakeVisits : VisitLog {
