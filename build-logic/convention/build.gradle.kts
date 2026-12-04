@@ -35,6 +35,10 @@ gradlePlugin {
             id = "umweg.android.compose"
             implementationClass = "AndroidComposeConventionPlugin"
         }
+        register("designAssets") {
+            id = "umweg.design.assets"
+            implementationClass = "DesignAssetsConventionPlugin"
+        }
         register("jvmLibrary") {
             id = "umweg.jvm.library"
             implementationClass = "JvmLibraryConventionPlugin"

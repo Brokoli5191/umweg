@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand. Renaming the app means changing these two. -->
+    <string name="app_name" translatable="false">Umweg</string>
+    <string name="wordmark" translatable="false">umweg.</string>
+
+    <!-- ISO 15924 code of the script this language is written in (Latn, Cyrl, Grek, …).
+         Picks the title font: the hand font covers Latn only. See docs/TRANSLATING.md. -->
+    <string name="ui_script">Latn</string>
+</resources>

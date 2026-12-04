@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirrors DarkUmwegColors (theme/UmwegColors.kt). ColorTokensTest keeps them in sync. -->
+<resources>
+    <color name="umweg_paper">#14151A</color>
+    <color name="umweg_paper_raised">#1C1D24</color>
+    <color name="umweg_ink">#ECE8DA</color>
+    <color name="umweg_ink_muted">#9C998F</color>
+    <color name="umweg_pen">#8FA3FF</color>
+</resources>

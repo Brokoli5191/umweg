@@ -100,3 +100,4 @@ umweg-android-application = { id = "umweg.android.application" }
 umweg-android-library = { id = "umweg.android.library" }
 umweg-android-compose = { id = "umweg.android.compose" }
 umweg-jvm-library = { id = "umweg.jvm.library" }
+umweg-design-assets = { id = "umweg.design.assets" }
