@@ -139,6 +139,24 @@ class WanderPlannerTest {
     }
 
     @Test
+    fun noRequestHasMoreLocationsThanTheRouterTakes() = runTest {
+        // Like Valhalla on the FOSSGIS servers, which answers error 150 past 10 locations.
+        val most = 10
+        router.failure = { if (it.size > most) RoutingException(RoutingException.Reason.Unavailable, "Exceeded max locations") else null }
+        val points = (1..6).map { place("p$it", it * 120.0, 5.0) }
+        val stretches = (1..4).map { i ->
+            Candidate(
+                Poi("s$i", Category.Tree, at(i * 200.0, 10.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+                ends = at(i * 200.0 - 25, 10.0) to at(i * 200.0 + 25, 10.0),
+            )
+        }
+        // Six places and one stretch fill the eight waypoints; a second stretch would not fit.
+        val plan = plan(0.8, *(points + stretches).toTypedArray())
+        assertEquals(7, plan.stops.size)
+        assertTrue(router.requests.all { it.size <= most })
+    }
+
+    @Test
     fun placesAtTheEndsAreNoStopsAndNothingToVisitIsTheDirectWalk() = runTest {
         val plan = plan(0.3, place("start", 10.0, 5.0), place("end", 995.0, 0.0))
         assertEquals(0, router.requests.size)

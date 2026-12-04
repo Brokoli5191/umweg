@@ -66,7 +66,7 @@ class WanderPlanner(private val router: Router) {
                 candidate.poi.position.distanceTo(start) > END_CLEARANCE_METERS &&
                 candidate.poi.position.distanceTo(end) > END_CLEARANCE_METERS
         }
-        val chosen = order(select(inside, estimator, budgetMeters, score, MAX_STOPS), start, end, estimator)
+        val chosen = order(select(inside, estimator, budgetMeters, score, MAX_STOPS, MAX_WAYPOINTS), start, end, estimator)
         val dropped = mutableSetOf<Candidate>()
         var (route, visits) = fit(start, end, chosen, budgetSeconds, estimator, score, dropped)
             ?: return onTheWay(baseline, candidates, score)
@@ -77,7 +77,8 @@ class WanderPlanner(private val router: Router) {
             val metersPerSecond = baseline.lengthMeters / baseline.durationSeconds
             val left = (budgetSeconds - route.durationSeconds) * metersPerSecond
             val taken = visits.map { it.candidate }.toSet() + dropped
-            val more = inside.filter { it !in taken }
+            val free = MAX_WAYPOINTS - visits.sumOf { it.candidate.waypoints }
+            val more = inside.filter { it !in taken && it.waypoints <= free }
                 .map { estimator.cheapestInsertion(visits, it) }
                 .filter { it.added <= left }
                 .maxWithOrNull(compareBy<Estimator.Insertion> { score(it.visit.candidate.poi) / max(it.added, MIN_COST_METERS) }.thenByDescending { it.visit.candidate.poi.id })
@@ -166,6 +167,12 @@ class WanderPlanner(private val router: Router) {
     companion object {
         /** docs/SPEC.md, section 5, step 5. */
         const val MAX_STOPS = 8
+
+        /**
+         * Waypoints between start and destination. Valhalla on the FOSSGIS servers takes at
+         * most 10 locations a request (docs/DATA_SOURCES.md); a stretch needs two.
+         */
+        const val MAX_WAYPOINTS = 8
 
         /** Stops dropped, one at a time, before the plan falls back to the direct walk. */
         const val MAX_DROPS = 3

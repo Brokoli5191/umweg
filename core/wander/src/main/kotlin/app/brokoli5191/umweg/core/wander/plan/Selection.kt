@@ -13,6 +13,9 @@ import kotlin.math.max
 data class Candidate(val poi: Poi, val ends: Pair<LatLon, LatLon>? = null) {
     /** The length of the stretch, walked along the street; zero for a point. */
     val lengthMeters: Double = ends?.let { it.first.distanceTo(it.second) } ?: 0.0
+
+    /** The waypoints the walk needs for it: a stretch has two, its ends. */
+    val waypoints: Int get() = if (ends == null) 1 else 2
 }
 
 /** A candidate in the walk: a stretch is entered at [entry] and left at [exit]. */
@@ -79,7 +82,7 @@ internal class Estimator(
 /**
  * Greedy insertion (docs/SPEC.md, section 5, step 5): again and again, the candidate with the
  * best score per added meter at its cheapest place, as long as the estimated walk stays within
- * [budgetMeters], up to [maxStops].
+ * [budgetMeters], up to [maxStops] with [maxWaypoints] between them.
  */
 internal fun select(
     candidates: List<Candidate>,
@@ -87,14 +90,17 @@ internal fun select(
     budgetMeters: Double,
     score: (Poi) -> Double,
     maxStops: Int,
+    maxWaypoints: Int,
 ): List<Visit> {
     var visits = emptyList<Visit>()
     var total = estimator.total(visits)
+    var waypoints = 0
     val remaining = candidates.sortedBy { it.poi.id }.toMutableList()
     while (visits.size < maxStops) {
         var best: Estimator.Insertion? = null
         var bestRatio = 0.0
         for (candidate in remaining) {
+            if (waypoints + candidate.waypoints > maxWaypoints) continue
             val insertion = estimator.cheapestInsertion(visits, candidate)
             if (total + insertion.added > budgetMeters) continue
             val ratio = score(candidate.poi) / max(insertion.added, MIN_COST_METERS)
@@ -106,6 +112,7 @@ internal fun select(
         if (best == null) break
         visits = best.into(visits)
         total += best.added
+        waypoints += best.visit.candidate.waypoints
         remaining.remove(best.visit.candidate)
     }
     return visits

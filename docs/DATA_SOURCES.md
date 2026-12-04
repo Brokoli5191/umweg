@@ -67,6 +67,11 @@ gets no request from the app until that time has passed (at most an hour;
   Both add no leg and no arrival maneuver, but `through` also forbids a U-turn at the stop,
   so a place at the end of a dead end could only be reached by a loop or not at all. Checked
   against <https://valhalla.github.io/valhalla/api/route/api-reference/> on 2026-12-04.
+- The FOSSGIS instance takes at most 10 locations a request and answers more with HTTP 400,
+  error 150 ("Exceeded max locations: 10", seen on 2026-12-04). So a walk has at most 8
+  waypoints between start and destination (`WanderPlanner.MAX_WAYPOINTS`). A tree-lined
+  stretch takes two, its ends, so a walk with stretches has fewer than the 8 stops
+  docs/SPEC.md allows.
 - A wander plan asks the router again after the direct walk: once for the walk through the
   stops, up to three more times when a stop has to go, and once more when the walk is much
   shorter than the detour allows. At one request a second, a plan that drops stops takes a

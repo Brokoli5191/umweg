@@ -42,13 +42,27 @@ class SelectionTest {
     @Test
     fun theGreedyStopsAtTheBudgetAndAtEightStops() {
         val onTheWay = (1..12).map { point("p$it", it * 75.0, 5.0) }
-        assertEquals(WanderPlanner.MAX_STOPS, select(onTheWay, estimator, 2_000.0, { 1.0 }, WanderPlanner.MAX_STOPS).size)
+        assertEquals(WanderPlanner.MAX_STOPS, select(onTheWay, estimator, 2_000.0, { 1.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS).size)
 
         // The off-way place is worth more, but only the cheap one fits a tight budget.
         val cheap = point("cheap", 500.0, 50.0)
         val dear = point("dear", 300.0, 200.0)
-        val picked = select(listOf(dear, cheap), estimator, 1_300.0, { if (it.id == "dear") 5.0 else 1.0 }, 8)
+        val picked = select(listOf(dear, cheap), estimator, 1_300.0, { if (it.id == "dear") 5.0 else 1.0 }, 8, 8)
         assertEquals(listOf(cheap), picked.map { it.candidate })
+    }
+
+    @Test
+    fun aStretchTakesTwoOfTheWaypoints() {
+        val points = (1..6).map { point("p$it", it * 120.0, 5.0) }
+        val stretches = (1..4).map { i ->
+            Candidate(
+                Poi("s$i", Category.Tree, at(i * 200.0, 10.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+                ends = at(i * 200.0 - 25, 10.0) to at(i * 200.0 + 25, 10.0),
+            )
+        }
+        val picked = select(points + stretches, estimator, 5_000.0, { 1.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS)
+        assertEquals(WanderPlanner.MAX_WAYPOINTS, picked.sumOf { it.candidate.waypoints })
+        assertEquals(7, picked.size)
     }
 
     @Test
