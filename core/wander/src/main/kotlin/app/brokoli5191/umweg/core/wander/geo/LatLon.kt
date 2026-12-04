@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.wander.geo
 
+import kotlinx.serialization.Serializable
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.min
@@ -7,6 +8,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** A WGS 84 position in degrees. */
+@Serializable
 data class LatLon(val lat: Double, val lon: Double) {
     init {
         require(lat in -90.0..90.0 && lon in -180.0..180.0) { "not a position: $lat, $lon" }

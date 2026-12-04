@@ -1,0 +1,87 @@
+package app.brokoli5191.umweg.core.wander.poi
+
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DedupTest {
+    private val here = LatLon(48.2085, 16.3731)
+
+    /** [meters] north of [here]. */
+    private fun north(meters: Double) = LatLon(here.lat + meters / 111_195.0, here.lon)
+
+    private fun place(
+        id: String,
+        name: String?,
+        at: LatLon = here,
+        wikidata: String? = null,
+        source: SourceKind = SourceKind.OpenStreetMap,
+        text: Text? = null,
+        article: Article? = null,
+    ) = Poi(id, Category.Historic, at, Attribution(source, "x"), name = name, wikidata = wikidata, text = text, article = article)
+
+    /** Scores by id, so the tests say who wins. */
+    private fun scores(vararg ranking: String): (Poi) -> Double = { ranking.size - ranking.indexOf(it.id).toDouble() }
+
+    @Test
+    fun aSharedItemMergesEvenSomeWayApart() {
+        val osm = place("osm:way/1", "Stephansdom", wikidata = "Q5943")
+        val wiki = place("wikipedia:de:1", "Stephansdom", at = north(120.0), wikidata = "Q5943", source = SourceKind.Wikipedia, article = Article("de", "Stephansdom"))
+        val kept = dedupe(listOf(osm, wiki), scores("wikipedia:de:1", "osm:way/1"))
+        assertEquals(listOf("wikipedia:de:1"), kept.map { it.id })
+        // Too far for the same item.
+        assertEquals(2, dedupe(listOf(osm, wiki.copy(position = north(400.0))), scores("wikipedia:de:1", "osm:way/1")).size)
+    }
+
+    @Test
+    fun similarNamesMergeOnlyClose() {
+        val city = place("wien/kunstwerke:1", "Leopoldsbrunnen", source = SourceKind.CityData)
+        val osm = place("osm:way/2", "Der Leopoldsbrunnen", at = north(20.0))
+        assertEquals(1, dedupe(listOf(city, osm), scores("osm:way/2", "wien/kunstwerke:1")).size)
+        assertEquals(2, dedupe(listOf(city, osm.copy(position = north(40.0))), scores("osm:way/2", "wien/kunstwerke:1")).size)
+        // Accents and case do not matter; different names do.
+        assertEquals(1, dedupe(listOf(place("a", "Café Hawelka"), place("b", "CAFE HAWELKA")), scores("a", "b")).size)
+        assertEquals(2, dedupe(listOf(place("a", "Peterskirche"), place("b", "Pestsäule")), scores("a", "b")).size)
+    }
+
+    @Test
+    fun namelessPlacesAreNeverTheSame() {
+        assertEquals(2, dedupe(listOf(place("a", null), place("b", null)), scores("a", "b")).size)
+    }
+
+    @Test
+    fun theWinnerTakesOverWhatItLacksWithCredit() {
+        val osm = place("osm:node/3", "Stock im Eisen", wikidata = "Q25629422", article = Article("de", "Stock-im-Eisen (Wien)"))
+        val city = place("wien/kunstwerke:3", "Stock im Eisen", source = SourceKind.CityData, text = Text("Ein Baumstamm voller Nägel.", "de"))
+        val kept = dedupe(listOf(city, osm), scores("osm:node/3", "wien/kunstwerke:3")).single()
+        assertEquals("osm:node/3", kept.id)
+        assertEquals("Ein Baumstamm voller Nägel.", kept.text?.value)
+        assertEquals(SourceKind.CityData, kept.text?.credit?.source)
+
+        val other = dedupe(listOf(city, osm), scores("wien/kunstwerke:3", "osm:node/3")).single()
+        assertEquals(Article("de", "Stock-im-Eisen (Wien)"), other.article)
+        assertNull(other.text?.credit)
+    }
+
+    @Test
+    fun anArticleThatMayNotBeAPlaceOnlyEnriches() {
+        val vague = place("wikipedia:en:1", "Haas House", wikidata = "Q697572", source = SourceKind.Wikipedia, article = Article("en", "Haas House"))
+            .copy(enrichOnly = true)
+        assertEquals(emptyList<Poi>(), dedupe(listOf(vague), scores("wikipedia:en:1")))
+        val osm = place("osm:way/4", "Haas-Haus", at = north(30.0), wikidata = "Q697572")
+        // The confirmed place is the base even when the article scores higher; it takes the article.
+        for (ranking in listOf(scores("wikipedia:en:1", "osm:way/4"), scores("osm:way/4", "wikipedia:en:1"))) {
+            val kept = dedupe(listOf(vague, osm), ranking).single()
+            assertEquals("osm:way/4", kept.id)
+            assertEquals(Article("en", "Haas House"), kept.article)
+        }
+    }
+
+    @Test
+    fun nameKeys() {
+        assertEquals("strasse", nameKey("Straße"))
+        assertEquals("st stephen s cathedral", nameKey("St. Stephen's Cathedral"))
+        assertNull(nameKey("Ab"))
+    }
+}
