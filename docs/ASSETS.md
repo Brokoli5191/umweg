@@ -36,6 +36,11 @@ one source serves both themes. The drawable name is `glyph_<file name>`, except 
 **Mirroring in right-to-left layouts:** `ui_back` is `autoMirrored="true"`. All other glyphs,
 in particular every maneuver arrow, are not mirrored: left stays left.
 
+**On the map** the markers are drawn at 28 dp in pen with a thin paper rim, so they stay
+legible over streets. `marker_destination` stands on the ring at the foot of its pole, at
+(11, 26.8) in its 32-unit grid (`OverlayLayers.kt`); a redrawn flag needs that anchor
+updated. The other markers are centered.
+
 **Glyph sheet:** debug builds have a second launcher entry, "Umweg glyphs", that shows every
 glyph on paper and at night, at its own size (1×), at 2×, at map-marker size (28 dp), in pen and
 once in ink.

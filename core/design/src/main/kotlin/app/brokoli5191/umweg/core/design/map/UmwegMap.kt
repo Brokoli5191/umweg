@@ -1,19 +1,25 @@
 package app.brokoli5191.umweg.core.design.map
 
 import android.view.Gravity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,16 +27,23 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -38,7 +51,10 @@ import app.brokoli5191.umweg.core.design.BuildConfig
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.coroutines.resume
+import kotlin.math.cos
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -46,23 +62,35 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
 /**
- * The full-screen basemap: MapLibre with the paper or night style, following the theme
- * live while keeping the camera, labels in the app language, and the attribution visible.
+ * The full-screen basemap: MapLibre with the paper or night style, following the theme live
+ * while keeping the camera, labels in the app language, and the attribution visible above
+ * [contentPadding]. Draws [overlay] as map layers; [state] moves the camera.
+ *
+ * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
+ *   target out from under them, and the attribution sits above the bottom edge.
  */
 @Composable
 fun UmwegMap(
     modifier: Modifier = Modifier,
-    onMapReady: (MapLibreMap) -> Unit = {},
+    state: UmwegMapState = rememberUmwegMapState(),
+    overlay: MapOverlay = MapOverlay(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val colors = UmwegTheme.colors
     val description = stringResource(R.string.map_content_description)
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
     if (LocalInspectionMode.current) {
-        MapPlaceholder(colors, modifier.semantics { contentDescription = description })
+        MapPlaceholder(colors, overlay, contentPadding, modifier.semantics { contentDescription = description })
         return
     }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val language = LocalConfiguration.current.locales[0].language
+    // The language the UI is actually shown in, not the system's: a system language without
+    // a translation falls back to English, and so do the labels.
+    val language = stringResource(R.string.ui_language)
+    val currentLanguage by rememberUpdatedState(language)
+    val currentColors by rememberUpdatedState(colors)
     val style = remember(colors.isDark) {
         MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL)
     }
@@ -80,27 +108,67 @@ fun UmwegMap(
             bridge.moveTo(Lifecycle.State.DESTROYED)
         }
     }
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    val currentOnMapReady by rememberUpdatedState(onMapReady)
-    LaunchedEffect(mapView) {
-        map = mapView.awaitMap().also { currentOnMapReady(it) }
+    LaunchedEffect(mapView, state) {
+        val ready = mapView.awaitMap()
+        state.attach(ready, mapView, marginPx = with(density) { CameraMargin.roundToPx() })
+        map = ready
     }
+    DisposableEffect(state) {
+        onDispose { state.detach() }
+    }
+    SideEffect {
+        with(density) {
+            state.setPadding(
+                contentPadding.calculateLeftPadding(layoutDirection).roundToPx(),
+                contentPadding.calculateTopPadding().roundToPx(),
+                contentPadding.calculateRightPadding(layoutDirection).roundToPx(),
+                contentPadding.calculateBottomPadding().roundToPx(),
+            )
+        }
+    }
+
     // A new style keeps the camera: the camera belongs to the map, and our styles carry none.
+    // The overlay's sources and layers go with the old style and are added to the new one.
+    var layers by remember { mutableStateOf<OverlayLayers?>(null) }
     LaunchedEffect(map, style) {
-        map?.setStyle(Style.Builder().fromJson(style.json)) { it.applyLabelLanguage(language) }
+        val m = map ?: return@LaunchedEffect
+        layers = null
+        m.setStyle(Style.Builder().fromJson(style.json)) { loaded ->
+            loaded.applyLabelLanguage(currentLanguage)
+            layers = OverlayLayers.install(context, loaded, currentColors)
+        }
     }
     LaunchedEffect(map, language) {
         map?.style?.takeIf { it.isFullyLoaded }?.applyLabelLanguage(language)
     }
+
+    // A new route is drawn in once; after a theme switch it is simply there.
+    var revealed by remember { mutableStateOf<List<LatLon>>(emptyList()) }
+    LaunchedEffect(layers, overlay.route) {
+        val current = layers ?: return@LaunchedEffect
+        current.setRoute(overlay.route)
+        if (overlay.route.isEmpty() || overlay.route == revealed) {
+            current.setReveal(1f)
+            return@LaunchedEffect
+        }
+        current.setReveal(0f)
+        Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
+        revealed = overlay.route
+    }
+    LaunchedEffect(layers, overlay.start, overlay.destination, overlay.position) {
+        layers?.setMarkers(overlay)
+    }
+
     // MapLibre's attribution control ("i", opens the source list) sits at the bottom end.
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
-    val margin = with(LocalDensity.current) {
-        val gap = 8.dp
+    val margin = with(density) {
         intArrayOf(
-            (insets.calculateLeftPadding(LayoutDirection.Ltr) + gap).roundToPx(),
+            (insets.calculateLeftPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
             0,
-            (insets.calculateRightPadding(LayoutDirection.Ltr) + gap).roundToPx(),
-            (insets.calculateBottomPadding() + gap).roundToPx(),
+            (insets.calculateRightPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
+            (attributionBottom + AttributionGap).roundToPx(),
         )
     }
     val attributionTint = colors.inkMuted.toArgb()
@@ -119,11 +187,20 @@ fun UmwegMap(
             text = style.attribution,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(
+                    start = insets.calculateStartPadding(layoutDirection) + 12.dp,
+                    bottom = attributionBottom + 10.dp,
+                ),
         )
     }
 }
+
+/** How long the route line takes to draw in (docs/SPEC.md, section 2, "Motion"). */
+private const val RevealMillis = 900
+
+/** Room around a route when the camera fits it. */
+private val CameraMargin: Dp = 40.dp
+private val AttributionGap: Dp = 8.dp
 
 /** The basemap attribution, always visible (docs/SPEC.md, section 3). */
 @Composable
@@ -136,10 +213,28 @@ private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Previews cannot run MapLibre; they get the bare paper. */
+/**
+ * Previews cannot run MapLibre. They get the bare paper with the route sketched on it, fitted
+ * into the area [contentPadding] leaves free, so screen previews show where it would be.
+ */
 @Composable
-private fun MapPlaceholder(colors: UmwegColors, modifier: Modifier) {
-    Box(modifier.background(colors.paper))
+private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadding: PaddingValues, modifier: Modifier) {
+    Box(modifier.background(colors.paper)) {
+        val box = BoundingBox.around(overlay.route) ?: return@Box
+        Canvas(Modifier.fillMaxSize().padding(contentPadding).padding(CameraMargin)) {
+            // Equirectangular around the middle latitude: good enough for a sketch of a walk.
+            val squeeze = cos(Math.toRadians((box.north + box.south) / 2))
+            val spanX = ((box.east - box.west) * squeeze).coerceAtLeast(1e-9)
+            val spanY = (box.north - box.south).coerceAtLeast(1e-9)
+            val scale = minOf(size.width / spanX, size.height / spanY)
+            val left = (size.width - spanX * scale) / 2
+            val top = (size.height - spanY * scale) / 2
+            fun place(p: LatLon) = Offset((left + (p.lon - box.west) * squeeze * scale).toFloat(), (top + (box.north - p.lat) * scale).toFloat())
+            val path = Path()
+            overlay.route.forEachIndexed { i, p -> place(p).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
+            drawPath(path, colors.pen, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
 }
 
 private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutine { continuation ->
