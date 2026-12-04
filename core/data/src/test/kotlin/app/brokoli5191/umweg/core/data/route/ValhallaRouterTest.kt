@@ -53,7 +53,7 @@ class ValhallaRouterTest {
         assertEquals("de", body.string("language"))
         assertEquals("kilometers", body.string("units"))
         // Only inner points can be passed through; the ends are always stops.
-        assertEquals(listOf("break", "through", "break"), body["locations"]!!.jsonArray.map { it.jsonObject.string("type") })
+        assertEquals(listOf("break", "via", "break"), body["locations"]!!.jsonArray.map { it.jsonObject.string("type") })
     }
 
     @Test

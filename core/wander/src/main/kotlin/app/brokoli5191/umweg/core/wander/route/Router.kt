@@ -14,7 +14,7 @@ interface Router {
 
 /**
  * A point the route has to reach. A [passThrough] point is walked past without stopping,
- * so it adds no arrival and no departure.
+ * so it adds no arrival and no departure; the walk may turn around there if it has to.
  */
 data class Waypoint(val position: LatLon, val passThrough: Boolean = false)
 

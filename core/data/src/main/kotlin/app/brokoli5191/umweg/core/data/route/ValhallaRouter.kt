@@ -48,7 +48,9 @@ class ValhallaRouter(
         val body = ValhallaRequest(
             locations = waypoints.mapIndexed { i, w ->
                 val inner = i != 0 && i != waypoints.lastIndex
-                ValhallaLocation(w.position.lat, w.position.lon, if (w.passThrough && inner) "through" else "break")
+                // "via": no leg, no arrival, but a U-turn is allowed, so a stop at the end of a
+                // dead end stays reachable ("through" forbids the U-turn).
+                ValhallaLocation(w.position.lat, w.position.lon, if (w.passThrough && inner) "via" else "break")
             },
             language = language(),
         )
