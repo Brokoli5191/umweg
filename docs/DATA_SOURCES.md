@@ -88,7 +88,7 @@ gets no request from the app until that time has passed (at most an hour;
   cannot be reached, the old route stays.
 - Service URLs should not be hard-coded in the app (they are configurable, see above).
 - Apps must publish an operator contact e-mail address that is easy to find on the app's
-  website and store listings. Umweg's is brokoli5191@gmx.de, in the README's Contact section;
+  website and store listings. Umweg's is brokoli5191@gmx.de, in the README's "Contributing and contact" section;
   a store listing needs it too.
 - Commercial use only if the services are not a substantial part of an online offering; no
   bulk downloads; no availability guarantee, permission revocable.

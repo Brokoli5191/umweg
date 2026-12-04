@@ -58,3 +58,11 @@ the owner decides.
   not shrink yet, and MapLibre's native library for four ABIs, about 42 MB together. R8 and
   one APK per ABI (or an App Bundle, should Umweg go to a store) would cut that sharply. R8
   needs a test on a real device first, so that nothing reached by reflection goes missing.
+- **A link to the privacy policy in the app.** The data and attribution page in the settings
+  could link to docs/PRIVACY.md.
+- **A block that always fails.** When Overpass cannot answer a block (it runs out of memory at
+  the query's `maxsize`), nothing is stored for it, so every plan asks for it again, and the
+  load stops at the first failing block, so the later blocks are never asked. Splitting a
+  failing block into quarters, as is done for a truncated answer, would help.
+- **Very long walks.** The cache asks for many cells at once, which is a load spike on the
+  servers. Capping the number of blocks per plan, or spacing them out, would smooth it.

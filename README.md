@@ -106,8 +106,10 @@ own source and license. The services' terms, and how Umweg keeps to them, are in
 
 Umweg has no accounts, ads or analytics, and each service gets only what it needs to answer.
 The router sees the start, the stops and the destination. The search sees what you type and
-where you are, or where the map is. The map and the place sources see the area on screen or
-along the walk, and Wikipedia sees which places you open. Nothing else leaves the phone.
+where you are, or where the map is. The map sees the area on screen, and the place sources see
+the area around your start and destination. Wikipedia sees which places you open and the
+stops you pass on a walk. Apart from that, and from what Google Play services does to find
+your position, nothing leaves the phone.
 [docs/PRIVACY.md](docs/PRIVACY.md) has the details, including what stays on the phone and
 what happens to it in a backup.
 
@@ -124,13 +126,15 @@ You need JDK 21 and the Android SDK with platform 37.2 and build tools 36.0.0:
 Besides the app's logic, the unit tests check that every character of every string is in the
 hand font, that the colors keep their contrast, that city packs match their schema and that
 no text the user sees is written into the code. The service endpoints are in
-[gradle.properties](gradle.properties) (`umweg.*`); to use your own instances, change them
+[gradle.properties](gradle.properties) (`umweg.*`), except the city data endpoints, which are
+in the city packs (`app/src/main/assets/cities/`); to use your own instances, change them
 there.
 
 CI builds a debug APK from every push. Open the run in the Actions tab; the APK is under
 Artifacts for 14 days. Downloading it needs a GitHub login. Debug and release builds are
 signed with different keys, so Android won't install one over the other: uninstall one before
-installing the other.
+installing the other. Every CI run signs with a debug key of its own, too, so one CI APK
+won't install over another either: uninstall first.
 
 ## Documentation
 
