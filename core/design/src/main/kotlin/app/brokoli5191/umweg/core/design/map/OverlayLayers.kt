@@ -10,6 +10,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
+import app.brokoli5191.umweg.core.design.glyph.GlyphGroup
 import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.math.PI
@@ -57,6 +58,27 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         setPoint(POSITION, overlay.position?.point, overlay.position?.bearing)
     }
 
+    /**
+     * Draws [stops]; [progress] is how far each one has popped in (missing: fully). A stop
+     * overshoots its size and wobbles a little on the way in.
+     */
+    fun setStops(stops: List<MapStop>, progress: (String) -> Float = { 1f }) {
+        val source = source(STOPS) ?: return
+        source.setGeoJson(
+            FeatureCollection.fromFeatures(
+                stops.map { stop ->
+                    val p = progress(stop.id).coerceIn(0f, 1f)
+                    Feature.fromGeometry(Point.fromLngLat(stop.position.lon, stop.position.lat)).apply {
+                        addStringProperty(ID, stop.id)
+                        addStringProperty(GLYPH, stop.glyph.name)
+                        addNumberProperty(SCALE, popScale(p))
+                        addNumberProperty(ROTATE, popWobble(p))
+                    }
+                },
+            ),
+        )
+    }
+
     private fun setPoint(id: String, point: LatLon?, bearing: Float?) {
         val source = source(id) ?: return
         if (point == null) {
@@ -78,6 +100,15 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         private const val POSITION = "umweg-position"
         private const val BEARING = "bearing"
 
+        /** The layer of the stops, for hit tests on taps. */
+        const val STOPS = "umweg-stops"
+
+        /** Feature properties of a stop. */
+        const val ID = "id"
+        private const val GLYPH = "glyph"
+        private const val SCALE = "scale"
+        private const val ROTATE = "rotate"
+
         /** dp; "a thick pen-blue line" (docs/SPEC.md, flow A). */
         private const val ROUTE_WIDTH = 6f
 
@@ -94,11 +125,11 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         fun install(context: Context, style: Style, colors: UmwegColors): OverlayLayers {
             val pen = colors.pen.toArgb()
             val rim = colors.paper.toArgb()
-            for (glyph in listOf(Glyph.MarkerStart, Glyph.MarkerDestination, Glyph.MarkerPosition)) {
-                style.addImage(glyph.name, markerBitmap(context, glyph, pen, rim))
-            }
+            val glyphs = listOf(Glyph.MarkerStart, Glyph.MarkerDestination, Glyph.MarkerPosition) +
+                Glyph.entries.filter { it.group == GlyphGroup.Category }
+            for (glyph in glyphs) style.addImage(glyph.name, markerBitmap(context, glyph, pen, rim))
             style.addSource(GeoJsonSource(ROUTE, GeoJsonOptions().withLineMetrics(true)))
-            for (id in listOf(START, DESTINATION, POSITION)) style.addSource(GeoJsonSource(id))
+            for (id in listOf(STOPS, START, DESTINATION, POSITION)) style.addSource(GeoJsonSource(id))
 
             val route = LineLayer(ROUTE, ROUTE).withProperties(
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -110,6 +141,16 @@ internal class OverlayLayers private constructor(private val style: Style, priva
             val firstLabels = style.layers.firstOrNull { it is SymbolLayer }?.id
             if (firstLabels != null) style.addLayerBelow(route, firstLabels) else style.addLayer(route)
 
+            // Above the route, under the start, destination and position markers.
+            style.addLayer(
+                SymbolLayer(STOPS, STOPS).withProperties(
+                    PropertyFactory.iconImage(Expression.get(GLYPH)),
+                    PropertyFactory.iconSize(Expression.get(SCALE)),
+                    PropertyFactory.iconRotate(Expression.get(ROTATE)),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                ),
+            )
             val scale = GlyphDefaults.MapMarkerSize.value / Glyph.MarkerDestination.size.value
             val half = Glyph.MarkerDestination.size.value / 2
             style.addLayer(marker(START, Glyph.MarkerStart))
@@ -159,6 +200,23 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         }
     }
 }
+
+/** Size of a popping stop at [progress] (0 to 1): grows past full size, then settles. */
+internal fun popScale(progress: Float): Float {
+    if (progress >= 1f) return 1f
+    // Ease-out with a slight overshoot ("back" easing).
+    val t = progress - 1f
+    return 1f + (POP_OVERSHOOT + 1f) * t * t * t + POP_OVERSHOOT * t * t
+}
+
+/** Rotation in degrees of a popping stop: a small swing that dies out. */
+internal fun popWobble(progress: Float): Float {
+    if (progress >= 1f || progress <= 0f) return 0f
+    return (POP_WOBBLE_DEGREES * sin(progress * 3 * PI) * (1 - progress)).toFloat()
+}
+
+private const val POP_OVERSHOOT = 1.70158f
+private const val POP_WOBBLE_DEGREES = 12.0
 
 /**
  * Pen color along the line up to [fraction], transparent after it. A hard step, like the wet

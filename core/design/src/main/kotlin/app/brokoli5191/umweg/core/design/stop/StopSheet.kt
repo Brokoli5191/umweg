@@ -1,0 +1,159 @@
+package app.brokoli5191.umweg.core.design.stop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.R
+import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
+import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import coil3.compose.AsyncImage
+
+/**
+ * The detail sheet of a stop (flow B in docs/SPEC.md): a paper sheet with a 28 dp top radius
+ * and an ink hairline instead of a shadow.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
+    val colors = UmwegTheme.colors
+    val shape = RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.border(1.dp, colors.hairline, shape),
+        shape = shape,
+        containerColor = colors.paperRaised,
+        contentColor = colors.ink,
+        tonalElevation = 0.dp,
+    ) {
+        StopDetails(stop, Modifier.navigationBarsPadding())
+    }
+}
+
+/**
+ * What the sheet shows: category glyph and label, a handwritten title, the picture (once its
+ * license is known), the extract, and a line per source with its license, each linked.
+ */
+@Composable
+fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
+    val colors = UmwegTheme.colors
+    val category = stringResource(stop.category.label)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlyphIcon(stop.category.glyph, contentDescription = null)
+            Spacer(Modifier.width(10.dp))
+            Text(category, style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
+        }
+        HandTitle(stop.name ?: category, style = MaterialTheme.typography.headlineSmall)
+        val image = stop.image?.takeIf { it.license != null }
+        if (image != null) {
+            val description = stringResource(R.string.stop_picture_of, stop.name ?: category)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(PictureRatio)
+                    .clip(PictureShape)
+                    .background(colors.paper),
+            ) {
+                if (!LocalInspectionMode.current) {
+                    AsyncImage(
+                        model = image.url,
+                        contentDescription = description,
+                        modifier = Modifier.matchParentSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+        }
+        stop.text?.let { Text(it.value, style = MaterialTheme.typography.bodyLarge) }
+        Spacer(Modifier.height(4.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SourceLine(sourceLine(stop.attribution, from = true), stop.attribution.link)
+            stop.attribution.notice?.let { SourceLine(it, link = null) }
+            stop.text?.credit?.let { credit ->
+                SourceLine(stringResource(R.string.stop_text_from, sourceLine(credit, from = false)), credit.link)
+            }
+            if (image != null) {
+                val author = image.credit?.let { stringResource(R.string.stop_picture_by, it) } ?: stringResource(R.string.stop_picture)
+                SourceLine(stringResource(R.string.stop_source_license, author, image.license.orEmpty()), image.page)
+            }
+        }
+    }
+}
+
+/** "from Wikipedia · CC BY-SA 4.0", or with [from] false just "Wikipedia · CC BY-SA 4.0". */
+@Composable
+private fun sourceLine(attribution: Attribution, from: Boolean): String {
+    val name = when (attribution.source) {
+        SourceKind.Wikipedia -> stringResource(R.string.source_wikipedia)
+        SourceKind.OpenStreetMap -> stringResource(R.string.source_openstreetmap)
+        SourceKind.CityData -> attribution.name.orEmpty()
+        SourceKind.Curated -> return stringResource(R.string.stop_picked, stringResource(R.string.app_name))
+    }
+    val source = when {
+        !from -> name
+        attribution.source == SourceKind.Wikipedia -> stringResource(R.string.stop_from_wikipedia)
+        attribution.source == SourceKind.OpenStreetMap -> stringResource(R.string.stop_from_openstreetmap)
+        else -> stringResource(R.string.stop_from_dataset, name)
+    }
+    return attribution.license?.let { stringResource(R.string.stop_source_license, source, it) } ?: source
+}
+
+@Composable
+private fun SourceLine(text: String, link: String?) {
+    val colors = UmwegTheme.colors
+    val content: AnnotatedString = if (link == null) {
+        AnnotatedString(text)
+    } else {
+        buildAnnotatedString {
+            withLink(LinkAnnotation.Url(link, TextLinkStyles(SpanStyle(color = colors.pen)))) { append(text) }
+        }
+    }
+    Text(content, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
+}
+
+private val SheetRadius = 28.dp
+private val PictureShape = RoundedCornerShape(16.dp)
+private const val PictureRatio = 3f / 2f

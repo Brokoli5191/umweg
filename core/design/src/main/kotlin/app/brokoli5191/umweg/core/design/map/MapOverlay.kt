@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.design.map
 
 import androidx.compose.runtime.Immutable
+import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 
 /**
@@ -9,6 +10,7 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
  *
  * @property route the walking route. A new route is drawn in like a pen line.
  * @property start the start marker, for a walk that does not start at [position].
+ * @property stops places drawn with their category glyph; new ones pop in one after another.
  */
 @Immutable
 data class MapOverlay(
@@ -16,7 +18,12 @@ data class MapOverlay(
     val start: LatLon? = null,
     val destination: LatLon? = null,
     val position: MapPosition? = null,
+    val stops: List<MapStop> = emptyList(),
 )
+
+/** A place on the map. [id] comes back when it is tapped. */
+@Immutable
+data class MapStop(val id: String, val position: LatLon, val glyph: Glyph)
 
 /** The current position and the direction of travel, in degrees clockwise from north. */
 @Immutable

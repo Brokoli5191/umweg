@@ -1,8 +1,10 @@
 package app.brokoli5191.umweg.core.design.map
 
+import android.graphics.RectF
 import android.view.Gravity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,15 +30,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +55,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.brokoli5191.umweg.core.design.BuildConfig
 import app.brokoli5191.umweg.core.design.R
+import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
 import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
@@ -68,6 +75,7 @@ import org.maplibre.android.maps.Style
  *
  * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
  *   target out from under them, and the attribution sits above the bottom edge.
+ * @param onStopClick a stop of [overlay] was tapped; gets its id.
  */
 @Composable
 fun UmwegMap(
@@ -75,6 +83,7 @@ fun UmwegMap(
     state: UmwegMapState = rememberUmwegMapState(),
     overlay: MapOverlay = MapOverlay(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    onStopClick: (String) -> Unit = {},
 ) {
     val colors = UmwegTheme.colors
     val description = stringResource(R.string.map_content_description)
@@ -162,6 +171,44 @@ fun UmwegMap(
         layers?.setMarkers(overlay)
     }
 
+    // New stops pop in one after another; the ones already shown stay as they are.
+    var shownStops by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(layers, overlay.stops) {
+        val current = layers ?: return@LaunchedEffect
+        val stops = overlay.stops
+        val fresh = stops.map { it.id }.filterNot { it in shownStops }
+        // Counted as shown at once: interrupted by newer stops, they are simply there.
+        shownStops = stops.map { it.id }.toSet()
+        if (fresh.isEmpty()) {
+            current.setStops(stops)
+        } else {
+            val order = fresh.withIndex().associate { (i, id) -> id to i }
+            val total = PopMillis + PopStaggerMillis * (fresh.size - 1).coerceAtMost(PopStaggerLimit)
+            Animatable(0f).animateTo(1f, tween(total, easing = LinearEasing)) {
+                val elapsed = value * total
+                current.setStops(stops) { id ->
+                    val i = order[id] ?: return@setStops 1f
+                    (elapsed - PopStaggerMillis * i.coerceAtMost(PopStaggerLimit)) / PopMillis
+                }
+            }
+            current.setStops(stops)
+        }
+    }
+    val currentOnStopClick by rememberUpdatedState(onStopClick)
+    val hitRadius = with(density) { StopHitRadius.toPx() }
+    DisposableEffect(map) {
+        val m = map ?: return@DisposableEffect onDispose {}
+        val listener = MapLibreMap.OnMapClickListener { latLng ->
+            val point = m.projection.toScreenLocation(latLng)
+            val area = RectF(point.x - hitRadius, point.y - hitRadius, point.x + hitRadius, point.y + hitRadius)
+            val id = m.queryRenderedFeatures(area, OverlayLayers.STOPS).firstNotNullOfOrNull { it.getStringProperty(OverlayLayers.ID) }
+            if (id != null) currentOnStopClick(id)
+            id != null
+        }
+        m.addOnMapClickListener(listener)
+        onDispose { m.removeOnMapClickListener(listener) }
+    }
+
     // MapLibre's attribution control ("i", opens the source list) sits at the bottom end.
     val margin = with(density) {
         intArrayOf(
@@ -198,6 +245,16 @@ fun UmwegMap(
 /** How long the route line takes to draw in (docs/SPEC.md, section 2, "Motion"). */
 private const val RevealMillis = 900
 
+/** How long one stop takes to pop in, and how much later the next one starts. */
+private const val PopMillis = 420
+private const val PopStaggerMillis = 70
+
+/** Past this many stops, the rest pop in together, so a long list does not drag on. */
+private const val PopStaggerLimit = 12
+
+/** Half the side of the square a tap searches for a stop in: a 48 dp target. */
+private val StopHitRadius: Dp = 24.dp
+
 /** Room around a route when the camera fits it. */
 private val CameraMargin: Dp = 40.dp
 private val AttributionGap: Dp = 8.dp
@@ -220,7 +277,9 @@ private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadding: PaddingValues, modifier: Modifier) {
     Box(modifier.background(colors.paper)) {
-        val box = BoundingBox.around(overlay.route) ?: return@Box
+        val box = BoundingBox.around(overlay.route + overlay.stops.map { it.position }) ?: return@Box
+        val glyphs = overlay.stops.map { it.glyph }.distinct().associateWith { painterResource(it.drawable) }
+        val glyphSize = GlyphDefaults.MapMarkerSize
         Canvas(Modifier.fillMaxSize().padding(contentPadding).padding(CameraMargin)) {
             // Equirectangular around the middle latitude: good enough for a sketch of a walk.
             val squeeze = cos(Math.toRadians((box.north + box.south) / 2))
@@ -233,6 +292,13 @@ private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadd
             val path = Path()
             overlay.route.forEachIndexed { i, p -> place(p).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
             drawPath(path, colors.pen, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val side = glyphSize.toPx()
+            for (stop in overlay.stops) {
+                val at = place(stop.position)
+                translate(at.x - side / 2, at.y - side / 2) {
+                    with(glyphs.getValue(stop.glyph)) { draw(Size(side, side), colorFilter = ColorFilter.tint(colors.pen)) }
+                }
+            }
         }
     }
 }

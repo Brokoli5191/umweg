@@ -44,6 +44,8 @@ dependencies {
     // MapLibre declares OkHttp only at runtime scope; MapSetup hands it our client.
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
+    // Pictures in the stop sheet; the app configures the loader (UmwegApplication).
+    implementation(libs.coil.compose)
 
     // android.icu formatting runs on Robolectric's Android.
     testImplementation(libs.robolectric)

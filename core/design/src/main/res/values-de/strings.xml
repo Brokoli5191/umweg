@@ -4,4 +4,22 @@
     <string name="ui_language">de</string>
 
     <string name="map_content_description">Karte</string>
+
+    <string name="category_art">Kunst</string>
+    <string name="category_tree">Allee</string>
+    <string name="category_historic">Geschichte</string>
+    <string name="category_curiosity">Kuriosität</string>
+    <string name="category_fountain">Brunnen</string>
+    <string name="category_park">Park</string>
+    <string name="category_notable">einen Blick wert</string>
+
+    <string name="stop_from_wikipedia">aus der Wikipedia</string>
+    <string name="stop_from_openstreetmap">aus OpenStreetMap</string>
+    <string name="stop_from_dataset">aus dem Datensatz „%1$s“</string>
+    <string name="stop_picked">für %1$s ausgesucht</string>
+    <string name="stop_source_license">%1$s · %2$s</string>
+    <string name="stop_text_from">Text: %1$s</string>
+    <string name="stop_picture_by">Bild: %1$s</string>
+    <string name="stop_picture">Bild</string>
+    <string name="stop_picture_of">Bild von %1$s</string>
 </resources>
