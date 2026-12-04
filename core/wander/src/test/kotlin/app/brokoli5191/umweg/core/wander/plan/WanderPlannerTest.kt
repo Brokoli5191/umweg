@@ -153,6 +153,40 @@ class WanderPlannerTest {
         assertTrue(error is RoutingException && error.reason == RoutingException.Reason.Unavailable)
     }
 
+    /** Where the walker left the route, south of it. */
+    private val strayed = at(400.0, -150.0)
+
+    @Test
+    fun aRerouteFromOffTheRouteKeepsTheStopsAheadThatFit() = runTest {
+        val ahead = place("ahead", 700.0, 60.0)
+        val plan = planner.reroute(strayed, end, listOf(ahead), detour = 0.3, score = score)
+
+        assertEquals(listOf(listOf(strayed, end), listOf(strayed, ahead.poi.position, end)), router.requests.map { r -> r.map { it.position } })
+        assertEquals(listOf(strayed, end), plan.baseline.path)
+        assertEquals(listOf("ahead"), plan.stops.map { it.poi.id })
+        assertSame(ahead, plan.stops.single().candidate)
+        assertTrue(plan.route.durationSeconds <= plan.baseline.durationSeconds * 1.3)
+    }
+
+    @Test
+    fun aRerouteDropsTheWorstStopThatNoLongerFits() = runTest {
+        val ahead = place("ahead", 700.0, 60.0)
+        val behind = place("behind", 700.0, -400.0, score = 0.5)
+        val plan = planner.reroute(strayed, end, listOf(ahead, behind), detour = 0.3, score = score)
+
+        assertEquals(3, router.requests.size)
+        assertEquals(listOf(strayed, behind.poi.position, ahead.poi.position, end), router.requests[1].map { it.position })
+        assertEquals(listOf("ahead"), plan.stops.map { it.poi.id })
+    }
+
+    @Test
+    fun aRerouteWithNoStopsLeftIsTheDirectWalk() = runTest {
+        val plan = planner.reroute(strayed, end, emptyList(), detour = 0.3, score = score)
+        assertEquals(1, router.requests.size)
+        assertSame(plan.baseline, plan.route)
+        assertTrue(plan.stops.isEmpty())
+    }
+
     private class FakeRouter : Router {
         var factor = 1.25
         var extraMeters: (List<Waypoint>) -> Double = { 0.0 }

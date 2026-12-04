@@ -26,8 +26,10 @@ data class WanderPlan(val route: Route, val stops: List<PlannedStop>, val baseli
     val isDetour: Boolean get() = route !== baseline
 }
 
-/** A stop on a planned walk, [alongMeters] from the start. */
-data class PlannedStop(val poi: Poi, val alongMeters: Double)
+/** A stop on a planned walk, [alongMeters] from the start. A stretch keeps its ends. */
+data class PlannedStop(val candidate: Candidate, val alongMeters: Double) {
+    val poi: Poi get() = candidate.poi
+}
 
 /**
  * The wander routing of docs/SPEC.md, section 5: picks stops inside the detour corridor, orders
@@ -64,22 +66,10 @@ class WanderPlanner(private val router: Router) {
                 candidate.poi.position.distanceTo(start) > END_CLEARANCE_METERS &&
                 candidate.poi.position.distanceTo(end) > END_CLEARANCE_METERS
         }
-        var visits = order(select(inside, estimator, budgetMeters, score, MAX_STOPS), start, end, estimator)
-
-        var route: Route
+        val chosen = order(select(inside, estimator, budgetMeters, score, MAX_STOPS), start, end, estimator)
         val dropped = mutableSetOf<Candidate>()
-        while (true) {
-            if (visits.isEmpty()) return onTheWay(baseline, candidates, score)
-            val walked = walk(start, visits, end)
-            if (walked != null && walked.durationSeconds <= budgetSeconds) {
-                route = walked
-                break
-            }
-            if (dropped.size == MAX_DROPS) return onTheWay(baseline, candidates, score)
-            val worst = visits.indices.minBy { i -> score(visits[i].candidate.poi) / max(estimator.saved(visits, i), MIN_COST_METERS) }
-            dropped += visits[worst].candidate
-            visits = visits.filterIndexed { i, _ -> i != worst }
-        }
+        var (route, visits) = fit(start, end, chosen, budgetSeconds, estimator, score, dropped)
+            ?: return onTheWay(baseline, candidates, score)
 
         // Much shorter than allowed: one more stop, if one fits what is left.
         val allowance = budgetSeconds - baseline.durationSeconds
@@ -100,7 +90,59 @@ class WanderPlanner(private val router: Router) {
                 }
             }
         }
-        return WanderPlan(route, located(route, visits.map { it.candidate.poi }), baseline)
+        return WanderPlan(route, located(route, visits.map { it.candidate }), baseline)
+    }
+
+    /**
+     * The walk on from [from], off the planned route, to [end] through the [stops] still ahead
+     * (docs/SPEC.md, flow C): they stay as long as the walk fits the [detour] measured from
+     * here, otherwise the worst goes, as in [plan].
+     *
+     * @throws RoutingException if the router finds no direct walk from here or cannot be reached.
+     */
+    suspend fun reroute(
+        from: LatLon,
+        end: LatLon,
+        stops: List<Candidate>,
+        detour: Double,
+        score: (Poi) -> Double,
+        circuity: Double = Corridor.CIRCUITY,
+    ): WanderPlan {
+        val baseline = router.route(listOf(Waypoint(from), Waypoint(end)))
+        if (detour <= 0.0 || stops.isEmpty()) return onTheWay(baseline, stops, score)
+        val estimator = Estimator(from, end, baseline.lengthMeters, circuity)
+        val ahead = order(stops.map { Visit(it) }, from, end, estimator)
+        val (route, visits) = fit(from, end, ahead, baseline.durationSeconds * (1 + detour), estimator, score, mutableSetOf())
+            ?: return onTheWay(baseline, stops, score)
+        return WanderPlan(route, located(route, visits.map { it.candidate }), baseline)
+    }
+
+    /**
+     * The walk through [visits], or with the worst of them dropped, one at a time, until it fits
+     * [budgetSeconds]; null once [MAX_DROPS] are gone or none is left. A walk the router cannot
+     * find counts as too long. The dropped candidates are added to [dropped].
+     */
+    private suspend fun fit(
+        start: LatLon,
+        end: LatLon,
+        visits: List<Visit>,
+        budgetSeconds: Double,
+        estimator: Estimator,
+        score: (Poi) -> Double,
+        dropped: MutableSet<Candidate>,
+    ): Pair<Route, List<Visit>>? {
+        var current = visits
+        var drops = 0
+        while (current.isNotEmpty()) {
+            val walked = walk(start, current, end)
+            if (walked != null && walked.durationSeconds <= budgetSeconds) return walked to current
+            if (drops == MAX_DROPS) return null
+            val worst = current.indices.minBy { i -> score(current[i].candidate.poi) / max(estimator.saved(current, i), MIN_COST_METERS) }
+            dropped += current[worst].candidate
+            drops++
+            current = current.filterIndexed { i, _ -> i != worst }
+        }
+        return null
     }
 
     /** The walk through [visits], or null if the router finds none. */
@@ -144,22 +186,21 @@ class WanderPlanner(private val router: Router) {
         fun onTheWay(baseline: Route, candidates: List<Candidate>, score: (Poi) -> Double): WanderPlan {
             val near = baseline.path.boundsWidenedBy(ON_THE_WAY_METERS) ?: return WanderPlan(baseline, emptyList(), baseline)
             val passed = candidates
-                .map { it.poi }
-                .filter { it.position in near && baseline.path.distanceTo(it.position) <= ON_THE_WAY_METERS }
-                .sortedWith(compareByDescending(score).thenBy { it.id })
+                .filter { it.poi.position in near && baseline.path.distanceTo(it.poi.position) <= ON_THE_WAY_METERS }
+                .sortedWith(compareByDescending<Candidate> { score(it.poi) }.thenBy { it.poi.id })
                 .take(MAX_STOPS)
-                .map { poi -> PlannedStop(poi, checkNotNull(baseline.path.locate(poi.position)).alongMeters) }
+                .map { candidate -> PlannedStop(candidate, checkNotNull(baseline.path.locate(candidate.poi.position)).alongMeters) }
                 .sortedBy { it.alongMeters }
             return WanderPlan(baseline, passed, baseline)
         }
 
         /** [stops], passed in this order, with their distances along [route]. */
-        internal fun located(route: Route, stops: List<Poi>): List<PlannedStop> {
+        internal fun located(route: Route, stops: List<Candidate>): List<PlannedStop> {
             var segment = 0
-            return stops.map { poi ->
-                val position = route.path.locate(poi.position, segment)
+            return stops.map { candidate ->
+                val position = route.path.locate(candidate.poi.position, segment)
                 segment = position?.segment ?: segment
-                PlannedStop(poi, position?.alongMeters ?: 0.0)
+                PlannedStop(candidate, position?.alongMeters ?: 0.0)
             }
         }
     }
