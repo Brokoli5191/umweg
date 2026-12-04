@@ -171,7 +171,5 @@ the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
 
 ## Contact
 
-<!-- Owner: the FOSSGIS terms ask every app that uses their servers to publish an operator
-     contact e-mail address that is easy to find. Add it here before the first release. -->
-
-Bugs and ideas: [GitHub issues](https://github.com/Brokoli5191/umweg/issues).
+E-mail: [brokoli5191@gmx.de](mailto:brokoli5191@gmx.de). Bugs and ideas are best filed as
+[GitHub issues](https://github.com/Brokoli5191/umweg/issues).
