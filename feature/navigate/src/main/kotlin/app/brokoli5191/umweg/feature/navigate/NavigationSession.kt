@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.feature.navigate
 
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.walk.Walk
@@ -113,6 +114,9 @@ class NavigationSession(
      */
     var pendingStart: Walk? = null
 
+    /** Whether positions can come at all; a walk that cannot get any is not started. */
+    fun readiness(): LocationReadiness = locationSource.readiness()
+
     private var walking: Job? = null
     private var rerouting: Job? = null
     private var course: Course? = null
@@ -151,6 +155,12 @@ class NavigationSession(
         val course = course ?: return
         val accuracy = fix.accuracyMeters?.toDouble()
         val progress = course.tracker.update(fix.position, allowJump = !OffRouteDetector.isPoor(accuracy))
+        // A poor fix that the tracker puts at the end is no arrival: it changes nothing but the
+        // position, so no "arrived" is announced early and the countdown does not drop to zero.
+        if (progress.arrived && !PassingDetector.canReach(accuracy)) {
+            mutableState.value = current.copy(fix = fix)
+            return
+        }
         course.announcer.update(progress.next)?.let { mutableEvents.tryEmit(NavigationEvent.Announce(it)) }
         val passed = passing.update(fix.position, accuracy)
         if (passed.reached.isNotEmpty()) {
@@ -167,8 +177,7 @@ class NavigationSession(
             places.forEach { mutableEvents.tryEmit(NavigationEvent.Passing(it)) }
         }
         val reached = current.reached + passed.reached.map { it.poi.id }
-        // The walker may be at the end by the tracker's window, but a poor fix does not end the walk.
-        if (progress.arrived && PassingDetector.canReach(accuracy)) {
+        if (progress.arrived) {
             mutableState.value = NavigationState.Arrived(current.walk, reached)
             rerouting?.cancel()
             walking?.cancel()

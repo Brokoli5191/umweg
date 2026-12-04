@@ -4,9 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
@@ -34,10 +38,17 @@ class FusedLocationSource internal constructor(
     context: Context,
     private val client: FusedLocationProviderClient,
     private val freshTimeoutMs: Long = FRESH_TIMEOUT_MS,
+    private val playServicesAvailable: (Context) -> Boolean = ::playServicesWork,
 ) : LocationSource {
     constructor(context: Context) : this(context, LocationServices.getFusedLocationProviderClient(context.applicationContext))
 
     private val context = context.applicationContext
+
+    override fun readiness(): LocationReadiness {
+        if (!playServicesAvailable(context)) return LocationReadiness.NoPlayServices
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        return if (manager != null && LocationManagerCompat.isLocationEnabled(manager)) LocationReadiness.Ready else LocationReadiness.LocationOff
+    }
 
     private fun permitted(): Boolean = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
@@ -103,6 +114,9 @@ class FusedLocationSource internal constructor(
         const val BALANCED_INTERVAL_MS = 10_000L
     }
 }
+
+private fun playServicesWork(context: Context): Boolean =
+    GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
 
 private fun Location.toFix() = Fix(
     position = LatLon(latitude, longitude),

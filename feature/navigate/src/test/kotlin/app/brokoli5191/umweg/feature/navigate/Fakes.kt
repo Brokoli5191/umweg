@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.feature.navigate
 
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.visit.RecentVisits
@@ -35,6 +36,10 @@ internal class FakeLocationSource : LocationSource {
     override suspend fun current(): Fix? = null
 
     override fun updates(precise: Boolean): Flow<Fix> = fixes
+
+    var readiness = LocationReadiness.Ready
+
+    override fun readiness(): LocationReadiness = readiness
 
     /** A fix at [position] with a good accuracy. */
     fun send(position: LatLon, accuracyMeters: Float = 5f) {

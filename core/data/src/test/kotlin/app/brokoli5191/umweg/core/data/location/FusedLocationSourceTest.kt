@@ -2,7 +2,9 @@ package app.brokoli5191.umweg.core.data.location
 
 import android.Manifest
 import android.app.Application
+import android.content.Context
 import android.location.Location
+import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
@@ -53,6 +55,23 @@ class FusedLocationSourceTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun readinessNamesWhatIsMissing() {
+        val manager = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val withPlayServices = FusedLocationSource(app, client(ageMs = 0), playServicesAvailable = { true })
+        shadowOf(manager).setLocationEnabled(true)
+        assertEquals(LocationReadiness.Ready, withPlayServices.readiness())
+        shadowOf(manager).setLocationEnabled(false)
+        assertEquals(LocationReadiness.LocationOff, withPlayServices.readiness())
+
+        // Play services come first: with the switch on they still decide.
+        shadowOf(manager).setLocationEnabled(true)
+        val without = FusedLocationSource(app, client(ageMs = 0), playServicesAvailable = { false })
+        assertEquals(LocationReadiness.NoPlayServices, without.readiness())
+        // Robolectric's device has none.
+        assertEquals(LocationReadiness.NoPlayServices, FusedLocationSource(app).readiness())
     }
 
     private val app get() = ApplicationProvider.getApplicationContext<Application>().also {

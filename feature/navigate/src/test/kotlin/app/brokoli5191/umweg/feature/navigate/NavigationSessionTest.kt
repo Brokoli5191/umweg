@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.feature.navigate
 
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.wander.nav.OffRouteDetector
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import app.brokoli5191.umweg.core.wander.route.RoutingException
@@ -42,6 +43,17 @@ class NavigationSessionTest {
         advanceTimeBy(1_000)
         location.send(at(x, y))
         runCurrent()
+    }
+
+    @Test
+    fun theSessionAsksTheSourceWhetherPositionsCanComeAndTheStarterRefusesIfNot() = runTest(dispatcher) {
+        val session = session()
+        assertEquals(LocationReadiness.Ready, session.readiness())
+        assertNull(session.readiness().refusal())
+        location.readiness = LocationReadiness.LocationOff
+        assertEquals(StartDialog.LocationOff, session.readiness().refusal())
+        location.readiness = LocationReadiness.NoPlayServices
+        assertEquals(StartDialog.NoPlayServices, session.readiness().refusal())
     }
 
     @Test
@@ -230,18 +242,30 @@ class NavigationSessionTest {
     @Test
     fun aPoorFixAtTheDestinationDoesNotEndTheWalkAndAGoodOneDoes() = runTest(dispatcher) {
         val session = session()
+        val events = events(session)
         session.start(TestWalk.walk())
         runCurrent()
         for (x in listOf(100.0, 290.0, 500.0, 600.0)) walkTo(x, 0.0)
+        val before = session.walking
+        val announced = events.filterIsInstance<NavigationEvent.Announce>().size
 
         advanceTimeBy(1_000)
-        location.send(at(795.0, 0.0), accuracyMeters = 120f)
+        val poor = at(795.0, 0.0)
+        location.send(poor, accuracyMeters = 120f)
         runCurrent()
-        assertTrue(session.state.value is NavigationState.Walking)
+        val after = session.walking
         assertEquals(1, location.fixes.subscriptionCount.value)
+        // Only the position moved: no early "arrived", no countdown to zero, no progress at the end.
+        assertEquals(poor, after.fix?.position)
+        assertEquals(before.progress, after.progress)
+        assertEquals(before.extraSeconds, after.extraSeconds, 0.0)
+        assertEquals(announced, events.filterIsInstance<NavigationEvent.Announce>().size)
 
         walkTo(795.0, 0.0)
         assertTrue(session.state.value is NavigationState.Arrived)
+        val last = events.filterIsInstance<NavigationEvent.Announce>().last()
+        assertEquals(ManeuverKind.Arrive, last.announcement.maneuver.maneuver.kind)
+        assertEquals(announced + 1, events.filterIsInstance<NavigationEvent.Announce>().size)
     }
 
     @Test

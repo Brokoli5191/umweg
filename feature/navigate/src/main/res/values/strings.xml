@@ -60,6 +60,12 @@
     <string name="nav_not_now">not now</string>
     <!-- The precise location was not allowed: the walk cannot start. -->
     <string name="nav_needs_precise_location">To guide you on foot, I need your precise location. You can allow it in the app\'s settings.</string>
-    <!-- Button that opens the app's page in the system settings. Shown in the hand font, lowercase. -->
+    <!-- Button that opens the app's page, or the location switch, in the system settings. Shown in the hand font, lowercase. -->
     <string name="nav_open_settings">settings</string>
+    <!-- The phone's Location switch is off: the walk cannot start. -->
+    <string name="nav_needs_location_on">Location is switched off. To guide you on foot, I need it on.</string>
+    <!-- Google Play services is missing, disabled or too old: the walk cannot start. -->
+    <string name="nav_needs_play_services">To guide you on foot, I need Google Play services, and they don\'t work on this phone. You can still plan a walk from an address.</string>
+    <!-- Button that closes the line above. Shown in the hand font, lowercase. -->
+    <string name="nav_ok">ok</string>
 </resources>

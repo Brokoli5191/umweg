@@ -13,6 +13,20 @@ interface LocationSource {
      * the balanced, battery-friendly mode used while planning.
      */
     fun updates(precise: Boolean): Flow<Fix>
+
+    /** Whether positions can come at all, so that a walk is not started to wait for them forever. */
+    fun readiness(): LocationReadiness = LocationReadiness.Ready
+}
+
+/** Why [LocationSource.updates] would stay silent, as far as the phone can tell beforehand. */
+enum class LocationReadiness {
+    Ready,
+
+    /** The phone's Location switch is off. */
+    LocationOff,
+
+    /** Google Play services is missing, disabled or too old. */
+    NoPlayServices,
 }
 
 data class Fix(

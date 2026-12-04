@@ -30,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.design.component.InkButton
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
@@ -37,8 +38,9 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 /**
  * Sets off on a walk once it may (docs/SPEC.md, section 6): the foreground service follows the
  * walker by the precise location, so that is asked for first; on the very first walk,
- * notifications are asked for too, after a line on what for. Without the precise location the
- * walk does not start, and a line says why.
+ * notifications are asked for too, after a line on what for. Without the precise location, with
+ * the phone's Location switched off or without working Google Play services, the walk does not
+ * start, and a line says why.
  *
  * @return what the start button calls with the planned walk.
  */
@@ -50,9 +52,11 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
     // outlives a recreation of the activity (rotation), and its answer then comes to a new screen.
     var dialog by rememberSaveable { mutableStateOf<StartDialog?>(null) }
 
-    // After process death the saved dialog comes back but the walk it was for does not: drop it.
+    // After process death the saved dialog comes back but the walk it was for does not: don't
+    // draw it, not even for a frame, and drop the saved value.
+    val shown = dialog.takeUnless { it == StartDialog.Notifications && currentNavigation.pendingStart == null }
     LaunchedEffect(Unit) {
-        if (dialog == StartDialog.Notifications && currentNavigation.pendingStart == null) dialog = null
+        if (dialog != shown) dialog = shown
     }
 
     fun go(walk: Walk) {
@@ -62,7 +66,11 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
     }
 
     fun afterLocation(walk: Walk) {
-        if (context.shouldAskForNotifications()) {
+        val refusal = currentNavigation.readiness().refusal()
+        if (refusal != null) {
+            currentNavigation.pendingStart = null
+            dialog = refusal
+        } else if (context.shouldAskForNotifications()) {
             currentNavigation.pendingStart = walk
             dialog = StartDialog.Notifications
         } else {
@@ -82,7 +90,7 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
         }
     }
 
-    when (dialog) {
+    when (shown) {
         StartDialog.Notifications -> StartDialogBox(
             text = R.string.nav_ask_notifications,
             confirm = R.string.nav_continue,
@@ -117,6 +125,23 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
             onDismiss = { dialog = null },
             onCancel = { dialog = null },
         )
+        StartDialog.LocationOff -> StartDialogBox(
+            text = R.string.nav_needs_location_on,
+            confirm = R.string.nav_open_settings,
+            onConfirm = {
+                dialog = null
+                context.openLocationSettings()
+            },
+            dismiss = R.string.nav_not_now,
+            onDismiss = { dialog = null },
+            onCancel = { dialog = null },
+        )
+        StartDialog.NoPlayServices -> StartDialogBox(
+            text = R.string.nav_needs_play_services,
+            confirm = R.string.nav_ok,
+            onConfirm = { dialog = null },
+            onCancel = { dialog = null },
+        )
         null -> Unit
     }
 
@@ -132,16 +157,23 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
     }
 }
 
-private enum class StartDialog { Notifications, NoPreciseLocation }
+internal enum class StartDialog { Notifications, NoPreciseLocation, LocationOff, NoPlayServices }
 
-/** A line and two ink buttons on raised paper. Tapping outside cancels. */
+/** The dialog that says why a walk cannot start; null when positions can come. */
+internal fun LocationReadiness.refusal(): StartDialog? = when (this) {
+    LocationReadiness.Ready -> null
+    LocationReadiness.LocationOff -> StartDialog.LocationOff
+    LocationReadiness.NoPlayServices -> StartDialog.NoPlayServices
+}
+
+/** A line and one or two ink buttons on raised paper. Tapping outside cancels. */
 @Composable
 private fun StartDialogBox(
     @StringRes text: Int,
     @StringRes confirm: Int,
     onConfirm: () -> Unit,
-    @StringRes dismiss: Int,
-    onDismiss: () -> Unit,
+    @StringRes dismiss: Int? = null,
+    onDismiss: () -> Unit = {},
     onCancel: () -> Unit,
 ) {
     val colors = UmwegTheme.colors
@@ -149,7 +181,11 @@ private fun StartDialogBox(
     AlertDialog(
         onDismissRequest = onCancel,
         confirmButton = { InkButton(stringResource(confirm), onClick = onConfirm, seed = CONFIRM_SEED) },
-        dismissButton = { InkButton(stringResource(dismiss), onClick = onDismiss, seed = DISMISS_SEED) },
+        dismissButton = if (dismiss != null) {
+            { InkButton(stringResource(dismiss), onClick = onDismiss, seed = DISMISS_SEED) }
+        } else {
+            null
+        },
         text = { Text(stringResource(text), style = MaterialTheme.typography.bodyLarge) },
         modifier = Modifier.border(1.dp, colors.hairline, shape),
         shape = shape,
@@ -177,6 +213,11 @@ private fun Context.preferences() = getSharedPreferences(PREFERENCES, Context.MO
 /** The app's page in the system settings, where a permission denied for good can be allowed. */
 private fun Context.openAppSettings() {
     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+}
+
+/** The system's Location switch. */
+private fun Context.openLocationSettings() {
+    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
 }
 
 private const val PREFERENCES = "navigation"
@@ -218,4 +259,28 @@ private fun AskNotificationsPseudoPreview() = UmwegTheme(darkTheme = false) {
 @Composable
 private fun NoPreciseLocationPseudoRtlPreview() = UmwegTheme(darkTheme = false) {
     StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+}
+
+@Preview(name = "location off, paper", showBackground = true)
+@Composable
+private fun LocationOffPaperPreview() = UmwegTheme(darkTheme = false) {
+    StartDialogBox(R.string.nav_needs_location_on, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+}
+
+@Preview(name = "location off, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LocationOffNightPreview() = UmwegTheme(darkTheme = true) {
+    StartDialogBox(R.string.nav_needs_location_on, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+}
+
+@Preview(name = "no Play services, paper", showBackground = true)
+@Composable
+private fun NoPlayServicesPaperPreview() = UmwegTheme(darkTheme = false) {
+    StartDialogBox(R.string.nav_needs_play_services, R.string.nav_ok, {}, onCancel = {})
+}
+
+@Preview(name = "no Play services, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoPlayServicesNightPreview() = UmwegTheme(darkTheme = true) {
+    StartDialogBox(R.string.nav_needs_play_services, R.string.nav_ok, {}, onCancel = {})
 }
