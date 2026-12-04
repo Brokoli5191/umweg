@@ -12,10 +12,9 @@ curiosity. It works anywhere OpenStreetMap and Wikipedia do, and better in citie
 city pack. The app looks like ink on paper; the glyphs, the launcher icon and the handwriting
 in the titles are drawn by hand.
 
-<!-- Hero screenshot: the plan screen with a walk through Vienna, the route in pen blue over
-     the dashed direct walk, a few stops on the map. Add the image as docs/images/hero.png
-     and replace this comment with:
-     ![Umweg planning a walk through Vienna](docs/images/hero.png) -->
+<p align="center">
+  <img src="docs/images/hero.png" width="300" alt="Umweg's plan screen: a walk of 2 km through Vienna to the Votivkirche, drawn in blue ink on a paper-coloured map, with the direct way dashed beside it and eight hand-drawn stops along it. The detour control below is set to +50 %, and the walk takes 27 minutes, 8 more than the direct way.">
+</p>
 
 ## What it does
 
