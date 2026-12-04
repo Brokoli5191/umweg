@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Photon, Valhalla, Overpass, Wikipedia (docs/DATA_SOURCES.md). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The start of a walk is the current position (docs/SPEC.md, section 6). Asked for in
+         context, when a route needs it; Android 12+ lets the user grant approximate only. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+</manifest>

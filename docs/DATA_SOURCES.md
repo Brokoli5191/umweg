@@ -5,8 +5,11 @@ Re-check a policy before relying on a change in behavior, and update this file w
 If a policy forbids how the app uses a service, the integration stops until that is resolved.
 
 All requests carry `User-Agent: Umweg/<version> (github.com/Brokoli5191/umweg)`
-(`core/data/.../net/UserAgent.kt`). All endpoints are configurable in `gradle.properties`
-(`umweg.*`) and reach the code through `BuildConfig`, so a self-hosted instance needs no code change.
+(`core/data/.../net/UserAgent.kt`) and `Referer: https://github.com/Brokoli5191/umweg`
+(`RefererInterceptor.kt`); neither says anything about the user. All endpoints are configurable
+in `gradle.properties` (`umweg.*`) and reach the code through `BuildConfig`, so a self-hosted
+instance needs no code change. The API clients (search, routing) open at most two connections
+per host (`AppContainer`).
 
 | Service | Used for | Since | License of the data | Policy checked |
 |---|---|---|---|---|
@@ -33,8 +36,13 @@ All requests carry `User-Agent: Umweg/<version> (github.com/Brokoli5191/umweg)`
 
 - Terms: <https://photon.komoot.io/>: free to use for projects, "please be fair"; heavy use is
   throttled; no availability guarantee.
-- Umweg debounces typing and sends one request at a time, biased to the current location,
-  with `lang` set to the app language.
+- Umweg waits for a 300 ms pause in typing, needs at least two letters, and cancels a search
+  that a newer one replaces. Results are biased to the current position, or to the map's
+  center when there is no position and the map is zoomed in far enough.
+- `lang` is the app language. The public instance only knows `default`, `de`, `en` and `fr`
+  and answers any other value with HTTP 400 (checked 2026-12-04). `PhotonGeocoder` then
+  repeats the search with `lang=default` (the local names) and remembers that for the
+  language until the app restarts.
 - Nominatim is not used for autocomplete; its policy forbids it.
 
 ## FOSSGIS: Valhalla (valhalla1.openstreetmap.de) and Overpass (overpass-api.de)
@@ -45,6 +53,11 @@ All requests carry `User-Agent: Umweg/<version> (github.com/Brokoli5191/umweg)`
 - A valid User-Agent that identifies the app (a library's agent is not enough); an HTTP
   Referer where technically possible.
 - At most 2 parallel downloading connections; routing at most 1 request per second.
+  `ValhallaRouter` sends one request at a time and at least a second apart (`Throttle`).
+- Valhalla (3.9.3 on 2026-12-04) writes maneuver texts in the `language` of the request.
+  Umweg sends the app language's code (`de`, not `de-AT`, which Valhalla does not know);
+  for a language it does not have, Valhalla answers in English, the fallback the spec asks
+  for. Routes are not cached.
 - Service URLs should not be hard-coded in the app (they are configurable, see above).
 - Apps must publish an operator contact e-mail address that is easy to find on the app's
   website and store listings. **Open: the owner decides which address goes in the README
