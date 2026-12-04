@@ -40,6 +40,10 @@ gradlePlugin {
             id = "umweg.design.assets"
             implementationClass = "DesignAssetsConventionPlugin"
         }
+        register("appIcon") {
+            id = "umweg.app.icon"
+            implementationClass = "AppIconConventionPlugin"
+        }
         register("jvmLibrary") {
             id = "umweg.jvm.library"
             implementationClass = "JvmLibraryConventionPlugin"

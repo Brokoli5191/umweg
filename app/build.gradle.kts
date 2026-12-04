@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.umweg.android.application)
     alias(libs.plugins.umweg.android.compose)
+    // @mipmap/ic_launcher from design/app-icon/ (docs/ASSETS.md).
+    alias(libs.plugins.umweg.app.icon)
 }
 
 android {
