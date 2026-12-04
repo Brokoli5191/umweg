@@ -167,7 +167,8 @@ class NavigationSession(
             places.forEach { mutableEvents.tryEmit(NavigationEvent.Passing(it)) }
         }
         val reached = current.reached + passed.reached.map { it.poi.id }
-        if (progress.arrived) {
+        // The walker may be at the end by the tracker's window, but a poor fix does not end the walk.
+        if (progress.arrived && PassingDetector.canReach(accuracy)) {
             mutableState.value = NavigationState.Arrived(current.walk, reached)
             rerouting?.cancel()
             walking?.cancel()
@@ -181,8 +182,9 @@ class NavigationSession(
             near = passed.near,
         )
         // A re-route starts where the router snapped the walker onto a way, maybe far from them:
-        // the off-route clock waits until they have been on it or have moved away from where it was planned.
-        if (!course.engaged && (progress.onRoute || fix.position.distanceTo(course.origin) >= OffRouteDetector.ON_ROUTE_METERS)) {
+        // the off-route clock waits until they have been on it or have moved away from where it was planned
+        // (a poor fix does not count as moving away).
+        if (!course.engaged && (progress.onRoute || (!OffRouteDetector.isPoor(accuracy) && fix.position.distanceTo(course.origin) >= OffRouteDetector.ON_ROUTE_METERS))) {
             course.engaged = true
         }
         val planning = rerouting?.isActive == true

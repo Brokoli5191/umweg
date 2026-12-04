@@ -63,6 +63,30 @@ class NavigationRulesTest {
     }
 
     @Test
+    fun aPoorFixLeavesAStopOnlyOnceItsCircleIsBeyondTheExitDistance() {
+        val fountain = place("fountain", at(100.0, 0.0))
+        val detector = PassingDetector(listOf(fountain))
+        assertEquals(listOf(fountain), detector.update(at(100.0, 0.0), accuracyMeters = 10.0).near)
+
+        // 150 m away with a 100 m circle: the nearest the walker can be is 50 m, so the stop stays.
+        assertEquals(listOf(fountain), detector.update(at(250.0, 0.0), accuracyMeters = 100.0).near)
+        // 200 m away with a 100 m circle: at least 100 m, beyond 70 m, so it goes.
+        assertEquals(emptyList<Candidate>(), detector.update(at(300.0, 0.0), accuracyMeters = 100.0).near)
+        // A poor fix at the stop does not bring it back.
+        assertEquals(Passing(emptyList(), emptyList()), detector.update(at(100.0, 0.0), accuracyMeters = 100.0))
+    }
+
+    @Test
+    fun aFixOf35MetersReachesAStopButOneOf45DoesNot() {
+        val fountain = place("fountain", at(100.0, 0.0))
+        assertEquals(Passing(emptyList(), emptyList()), PassingDetector(listOf(fountain)).update(at(100.0, 10.0), accuracyMeters = 45.0))
+        assertEquals(listOf(fountain), PassingDetector(listOf(fountain)).update(at(100.0, 10.0), accuracyMeters = 35.0).reached)
+        assertTrue(PassingDetector.canReach(null))
+        assertTrue(PassingDetector.canReach(PassingDetector.ENTER_METERS))
+        assertFalse(PassingDetector.canReach(PassingDetector.ENTER_METERS + 1))
+    }
+
+    @Test
     fun aReRouteFollowsTenSecondsOffTheRoute() {
         val detector = OffRouteDetector()
         assertFalse(detector.update(35.0, 8.0, 0))

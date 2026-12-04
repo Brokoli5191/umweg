@@ -29,19 +29,23 @@ class PassingDetector(stops: List<Candidate>) {
         near.retainAll(stops.map { it.poi.id }.toSet())
     }
 
-    /** A fix with a poor [accuracyMeters] (see [OffRouteDetector.isPoor]) neither reaches a stop nor leaves one. */
+    /**
+     * A fix too coarse to reach a stop (see [canReach]) reaches none. It leaves a stop only when
+     * even its accuracy circle is beyond [EXIT_METERS], so a run of poor fixes in an arcade does
+     * not keep a stop far behind on the card.
+     */
     fun update(position: LatLon, accuracyMeters: Double? = null): Passing {
-        val poor = OffRouteDetector.isPoor(accuracyMeters)
+        val poor = !canReach(accuracyMeters)
+        val slack = if (poor) accuracyMeters ?: 0.0 else 0.0
         val first = mutableListOf<Candidate>()
         val distances = HashMap<String, Double>()
         for (stop in stops) {
             val id = stop.poi.id
             val distance = distance(position, stop)
             distances[id] = distance
-            if (poor) continue
             if (id in near) {
-                if (distance > EXIT_METERS) near -= id
-            } else if (distance <= ENTER_METERS) {
+                if (distance - slack > EXIT_METERS) near -= id
+            } else if (!poor && distance <= ENTER_METERS) {
                 near += id
                 if (reached.add(id)) first += stop
             }
@@ -56,5 +60,12 @@ class PassingDetector(stops: List<Candidate>) {
         /** docs/SPEC.md, section 6. */
         const val ENTER_METERS = 40.0
         const val EXIT_METERS = 70.0
+
+        /**
+         * Whether a fix is good enough to reach a stop or to arrive: its accuracy is no worse than
+         * [ENTER_METERS]. That still rejects the network fixes of 100 m and more, but not the 30 to 40 m
+         * that narrow lanes give. A looser cut than [OffRouteDetector.isPoor], which guards route jumps.
+         */
+        fun canReach(accuracyMeters: Double?): Boolean = accuracyMeters == null || accuracyMeters <= ENTER_METERS
     }
 }

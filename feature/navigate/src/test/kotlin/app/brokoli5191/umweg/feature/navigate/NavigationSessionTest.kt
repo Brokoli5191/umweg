@@ -188,6 +188,63 @@ class NavigationSessionTest {
     }
 
     @Test
+    fun aSinglePoorFixFarAwayDoesNotEngageAReroutedCourse() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(100.0, 0.0)
+        router.snapStart = at(100.0, 130.0)
+        repeat(11) { walkTo(100.0, 80.0) }
+        val requests = router.requests.size
+
+        // One spike 200 m away; the walker stands where they were.
+        advanceTimeBy(1_000)
+        location.send(at(-100.0, 80.0), accuracyMeters = 60f)
+        runCurrent()
+        repeat(25) { walkTo(100.0, 80.0) }
+        assertEquals(requests, router.requests.size)
+
+        // A good fix that far away does engage it.
+        repeat(12) { walkTo(-100.0, 80.0) }
+        assertTrue(router.requests.size > requests)
+    }
+
+    @Test
+    fun aFixOf35MetersReachesAStopButOneOf45DoesNot() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(250.0, 0.0)
+
+        advanceTimeBy(1_000)
+        location.send(at(300.0, 0.0), accuracyMeters = 45f)
+        runCurrent()
+        assertTrue(session.walking.reached.isEmpty())
+
+        advanceTimeBy(1_000)
+        location.send(at(300.0, 0.0), accuracyMeters = 35f)
+        runCurrent()
+        assertEquals(setOf(TestWalk.fountain.id), session.walking.reached)
+    }
+
+    @Test
+    fun aPoorFixAtTheDestinationDoesNotEndTheWalkAndAGoodOneDoes() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        for (x in listOf(100.0, 290.0, 500.0, 600.0)) walkTo(x, 0.0)
+
+        advanceTimeBy(1_000)
+        location.send(at(795.0, 0.0), accuracyMeters = 120f)
+        runCurrent()
+        assertTrue(session.state.value is NavigationState.Walking)
+        assertEquals(1, location.fixes.subscriptionCount.value)
+
+        walkTo(795.0, 0.0)
+        assertTrue(session.state.value is NavigationState.Arrived)
+    }
+
+    @Test
     fun aPoorFixReachesNoStopAndAGoodOneDoes() = runTest(dispatcher) {
         val session = session()
         val events = events(session)
@@ -221,6 +278,7 @@ class NavigationSessionTest {
         location.send(at(700.0, 0.0), accuracyMeters = 120f)
         runCurrent()
         // Held to the stretch around where it was; a good fix there is a skip ahead.
+        // The window reaches to 300 m, and takes in whole path segments: the one ending at 400 m.
         assertTrue(session.walking.progress!!.alongMeters <= 400.0)
         walkTo(700.0, 0.0)
         assertEquals(700.0, session.walking.progress!!.alongMeters, 1.0)
