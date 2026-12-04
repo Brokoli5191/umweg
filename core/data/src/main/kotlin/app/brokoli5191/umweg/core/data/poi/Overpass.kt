@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.data.poi
 
+import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
@@ -134,12 +135,17 @@ internal class Element(
 @Serializable
 internal class Point(val lat: Double, val lon: Double)
 
+/** What a runtime error says when the query was too big for the server. */
+private val TOO_BIG = listOf("timed out", "out of memory")
+
 /**
  * The elements of an answer. A query that ran out of time or memory comes back with HTTP 200
  * and a runtime error in `remark`, with no or only some of the elements; it counts as no
  * answer, so the cache keeps what it has.
  *
- * @throws SourceUnavailableException if the body is not an Overpass answer or reports a runtime error.
+ * @throws SourceUnavailableException if the body is not an Overpass answer.
+ * @throws QueryTooBigException if it reports a runtime error of a query that timed out or ran out
+ *   of memory; any other runtime error (a busy server) is a [SourceUnavailableException].
  */
 internal fun parse(body: String): List<Element> {
     val response = try {
@@ -147,8 +153,10 @@ internal fun parse(body: String): List<Element> {
     } catch (e: IllegalArgumentException) { // SerializationException is one
         throw SourceUnavailableException("$SOURCE answered something unreadable", e)
     }
-    response.remark?.takeIf { it.trimStart().startsWith("runtime error", ignoreCase = true) }
-        ?.let { throw SourceUnavailableException("$SOURCE: $it") }
+    response.remark?.takeIf { it.trimStart().startsWith("runtime error", ignoreCase = true) }?.let {
+        val tooBig = TOO_BIG.any { phrase -> it.contains(phrase, ignoreCase = true) }
+        throw if (tooBig) QueryTooBigException("$SOURCE: $it") else SourceUnavailableException("$SOURCE: $it")
+    }
     return response.elements ?: throw SourceUnavailableException("$SOURCE answered without elements")
 }
 
@@ -200,10 +208,11 @@ internal fun Element.toPoi(language: String?): Poi? {
 
 private val WIKIDATA = Regex("Q[1-9][0-9]*")
 
-/** `de:Title` → the article "Title" in the German Wikipedia. */
-private fun article(tag: String): Article? {
-    val (language, title) = tag.split(':', limit = 2).takeIf { it.size == 2 } ?: return null
-    return if (language.matches(Regex("[a-z]{2,3}(-[a-z]+)?")) && title.isNotBlank()) Article(language, title.trim()) else null
+/** `de:Title` → the article "Title" in the German Wikipedia; a `#Section` is dropped. */
+internal fun article(tag: String): Article? {
+    val (language, rawTitle) = tag.split(':', limit = 2).takeIf { it.size == 2 } ?: return null
+    val title = rawTitle.substringBefore('#').trim()
+    return if (language.matches(Regex("[a-z]{2,3}(-[a-z]+)?")) && title.isNotBlank()) Article(language, title) else null
 }
 
 /** `File:Name.jpg` on Wikimedia Commons; the license is looked up when the place is opened. */

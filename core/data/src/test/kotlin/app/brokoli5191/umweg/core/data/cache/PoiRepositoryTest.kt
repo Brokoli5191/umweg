@@ -8,6 +8,7 @@ import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.fixture
+import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.PoiSource
@@ -71,13 +72,21 @@ class PoiRepositoryTest {
     private class FakeSource(override val whole: Boolean = false, val dense: Boolean = false) : PoiSource {
         override val id = "fake"
         val boxes = mutableListOf<BoundingBox>()
+
+        /** Every request, including those that failed. */
+        val attempts = mutableListOf<BoundingBox>()
         var failing = false
+
+        /** The server finds a query for a box too big when this says so. */
+        var tooBig: (BoundingBox) -> Boolean = { false }
 
         /** Thrown instead of an answer, if set. */
         var error: Exception? = null
 
         override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+            attempts += box
             if (failing) throw IOException("offline")
+            if (tooBig(box)) throw QueryTooBigException("runtime error: Query ran out of memory")
             error?.let { throw it }
             boxes += box
             val center = if (whole) LatLon(48.205, 16.375) else LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
@@ -175,6 +184,50 @@ class PoiRepositoryTest {
         assertEquals(4, loaded.batch.places.size)
         repository.load(source, area, listOf("de"))
         assertEquals(5, source.boxes.size)
+    }
+
+    @Test
+    fun aQueryTheServerFindsTooBigIsAskedForOnceInQuarters() = runTest {
+        val source = FakeSource()
+        source.tooBig = { it.north - it.south > 0.011 || it.east - it.west > 0.011 }
+        val area = BoundingBox(south = 48.2001, west = 16.3601, north = 48.2199, east = 16.3799)
+        val loaded = repository.load(source, area, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(5, source.attempts.size)
+        assertEquals(4, loaded.batch.places.size)
+    }
+
+    @Test
+    fun aQuarterThatIsTooBigAgainStopsTheLoad() = runTest {
+        val source = FakeSource()
+        // Every box with the cell at 48.205, 16.375 is too big, the whole block and its quarter.
+        source.tooBig = { it.south <= 48.2051 && it.north >= 48.2051 && it.west <= 16.3751 && it.east >= 16.3751 }
+        val area = BoundingBox(south = 48.2001, west = 16.3701, north = 48.2199, east = 16.3899)
+        val loaded = repository.load(source, area, listOf("de"))
+        assertTrue(loaded.failed)
+        // The block, then its quarters up to the failing one (which fails again); none after it.
+        val last = source.attempts.last()
+        assertTrue(source.tooBig(last))
+        assertTrue(source.attempts.size <= 5)
+        assertEquals(source.attempts.size - 2, source.boxes.size)
+    }
+
+    @Test
+    fun aBusyServerStopsTheLoadWithoutQuarters() = runTest {
+        val source = FakeSource()
+        source.error = SourceUnavailableException("runtime error: Dispatcher_Client::request_read_and_idx::timeout")
+        val area = BoundingBox(south = 48.2001, west = 16.3601, north = 48.2199, east = 16.3799)
+        assertTrue(repository.load(source, area, listOf("de")).failed)
+        assertEquals(1, source.attempts.size)
+    }
+
+    @Test
+    fun anotherFailureStopsTheLoadAtOnce() = runTest {
+        val source = FakeSource()
+        source.failing = true
+        val large = BoundingBox(south = 48.195, west = 16.365, north = 48.215, east = 16.385)
+        assertTrue(repository.load(source, large, listOf("de")).failed)
+        assertEquals(1, source.attempts.size)
     }
 
     @Test

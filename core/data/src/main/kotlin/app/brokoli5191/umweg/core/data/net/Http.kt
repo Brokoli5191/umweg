@@ -20,7 +20,13 @@ internal class HttpResult(val code: Int, val body: String) {
 }
 
 /** A data source could not be reached or did not answer usefully. */
-class SourceUnavailableException(message: String, cause: Throwable? = null) : IOException(message, cause)
+open class SourceUnavailableException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+/**
+ * The server answered, but the query timed out or ran out of memory. Asking for a smaller area
+ * may work; other errors of the server's (it is too busy) are a plain [SourceUnavailableException].
+ */
+class QueryTooBigException(message: String) : SourceUnavailableException(message)
 
 /** Runs [request] without blocking the caller; cancelling the coroutine cancels the call. */
 internal suspend fun Call.Factory.fetch(request: Request): HttpResult {

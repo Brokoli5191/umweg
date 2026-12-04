@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.data.fixture
+import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -141,13 +142,34 @@ class OverpassTest {
     fun aRuntimeErrorRemarkIsNoAnswer() = runTest {
         // Recorded from an Overpass API 0.7.62.4: HTTP 200, no elements, "runtime error: Query ran out of memory".
         val body = fixture("overpass/overpass_runtime_error.json")
-        assertThrows(SourceUnavailableException::class.java) { parse(body) }
+        assertThrows(QueryTooBigException::class.java) { parse(body) }
 
         server.enqueue(ok(body))
         server.enqueue(ok(body))
         val base = server.url("/").toString()
         assertTrue(runCatching { OverpassPoiSource(client, base).fetch(box, listOf("de")) }.exceptionOrNull() is SourceUnavailableException)
         assertTrue(runCatching { OverpassTreeSource(client, base).fetch(box, listOf("de")) }.exceptionOrNull() is SourceUnavailableException)
+    }
+
+    @Test
+    fun onlyATimeoutOrOutOfMemoryIsTooBig() {
+        fun remark(text: String) = "{\"elements\": [], \"remark\": \"$text\"}"
+        assertThrows(QueryTooBigException::class.java) { parse(remark("runtime error: Query timed out in \\\"query\\\" at line 3 after 26 seconds.")) }
+        assertThrows(QueryTooBigException::class.java) { parse(remark("runtime error: Query ran out of memory in \\\"query\\\" at line 3.")) }
+        val busy = assertThrows(SourceUnavailableException::class.java) {
+            parse(remark("runtime error: Dispatcher_Client::request_read_and_idx::timeout. The server is probably too busy to handle your request."))
+        }
+        assertTrue(busy !is QueryTooBigException)
+    }
+
+    @Test
+    fun anArticleTagLosesItsSection() {
+        assertEquals(Article("de", "Stephansdom"), article("de:Stephansdom#Geschichte"))
+        assertEquals(Article("de", "Stephansdom"), article("de: Stephansdom #Geschichte"))
+        assertEquals(Article("en", "Haas House"), article("en:Haas House"))
+        assertNull(article("de:#Geschichte"))
+        assertNull(article("de: "))
+        assertNull(article("Stephansdom"))
     }
 
     @Test

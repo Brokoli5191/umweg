@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.data.cache
 
+import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
@@ -27,6 +28,8 @@ class PoiRepository internal constructor(
     /**
      * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
      * still holds is returned with [Loaded.failed] set, even if it is older than the source's TTL.
+     * A failure stops the load at once, except a query the server found too big: that block is
+     * asked again once, in quarters.
      */
     suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>): Loaded {
         val key = "${source.id}|${languages.joinToString(",")}"
@@ -60,11 +63,22 @@ class PoiRepository internal constructor(
     private suspend fun freshCells(key: String, cells: List<Long>, freshSince: Long): Set<Long> =
         cells.chunked(MAX_CELLS_PER_QUERY).flatMapTo(HashSet()) { dao.freshCells(key, it, freshSince) }
 
-    /** Asks for [block]; an answer cut off at the source's limit is asked for again in quarters, down to single cells. */
-    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long) {
-        val batch = source.fetch(block.box, languages)
+    /**
+     * Asks for [block]; an answer cut off at the source's limit is asked for again in quarters,
+     * down to single cells. So is a query the server found too big, but only once: a quarter or
+     * a single cell that is too big again ([retry] false) fails the load, so that an overloaded
+     * server is not asked dozens of times.
+     */
+    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long, retry: Boolean = true) {
+        val batch = try {
+            source.fetch(block.box, languages)
+        } catch (e: QueryTooBigException) {
+            if (!retry || block.cells.size == 1) throw e
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, retry = false)
+            return
+        }
         if (batch.truncated && block.cells.size > 1) {
-            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now)
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, retry)
             return
         }
         val b = block.box
