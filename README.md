@@ -156,7 +156,9 @@ the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
 
 ## License
 
-- The code is free software under the [GPL-3.0](LICENSE).
+- The code is free software under the [GPL-3.0](LICENSE), with one
+  [additional permission](licenses/GPL-3.0-play-services-permission.txt): it may be passed on
+  combined with the Google Play services client libraries, which are not free software.
 - The glyphs and the app icon are © Brokoli5191 under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); see
   [design/LICENSE](design/LICENSE).
