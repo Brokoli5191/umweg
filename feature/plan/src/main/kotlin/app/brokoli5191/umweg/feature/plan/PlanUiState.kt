@@ -56,7 +56,10 @@ sealed interface RouteState {
  * @property start null: the walk starts at the current position.
  * @property askForLocation the screen should ask for the location permission now.
  * @property detourStop index into the detour levels of the detour control.
- * @property stops places along the way, best first, drawn with their glyphs.
+ * @property baseline the direct walk, drawn as a thin dashed line while the route takes a
+ *   detour or is being planned.
+ * @property replanning the detour changed; [route] is the last plan until the new one is there.
+ * @property stops the stops on the route in walking order, drawn with their glyphs.
  * @property selected the stop whose sheet is open, as complete as its details are so far.
  */
 data class PlanUiState(
@@ -74,6 +77,8 @@ data class PlanUiState(
     val askForLocation: Boolean = false,
     val route: RouteState = RouteState.Idle,
     val detourStop: Int = DEFAULT_DETOUR_STOP,
+    val baseline: List<LatLon> = emptyList(),
+    val replanning: Boolean = false,
     val stops: List<Poi> = emptyList(),
     val selected: Poi? = null,
 ) {

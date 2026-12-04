@@ -7,14 +7,23 @@ import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
+import app.brokoli5191.umweg.core.wander.plan.Candidate
+import app.brokoli5191.umweg.core.wander.plan.TreeStretches
+import app.brokoli5191.umweg.core.wander.plan.WanderPlan
+import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.dedupe
+import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -34,15 +43,18 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The plan screen: search with autocomplete, the start (the position or a typed place), the
- * direct walking route, the detour level, and the places along the way with their sheets.
- * The places are those inside the corridor the detour allows (docs/SPEC.md, section 5); the
- * wander route through them follows with the routing core.
+ * detour level, and the walk: the direct route first, then the wander route through the places
+ * the detour allows (docs/SPEC.md, section 5), planned again when the detour changes. The stops
+ * open their sheets.
  *
  * @param language the app language, for search results and place texts.
+ * @param compute runs the work that takes a while without the network: merging the places,
+ *   finding the tree-lined stretches.
  */
 class PlanViewModel(
     private val geocoder: Geocoder,
@@ -50,14 +62,16 @@ class PlanViewModel(
     private val locationSource: LocationSource,
     private val places: PlaceCatalog,
     private val language: () -> String,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), PlanActions {
     private val local = MutableStateFlow(PlanUiState())
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
+    private val planner = WanderPlanner(router)
     private var planJob: Job? = null
-    private var placesJob: Job? = null
+    private var wanderJob: Job? = null
     private var detailsJob: Job? = null
 
-    /** The last route's ends and length, for the corridor. */
+    /** The ends and the direct walk of the current plan. */
     private var planned: Planned? = null
 
     /** The language order the shown places were picked in; their details use it too. */
@@ -144,7 +158,7 @@ class PlanViewModel(
 
     override fun onNewPlan() {
         planJob?.cancel()
-        forgetPlaces()
+        forgetPlan()
         searches.trySend(SearchCommand.Stop)
         local.update { PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1) }
     }
@@ -152,8 +166,8 @@ class PlanViewModel(
     override fun onDetourChange(stop: Int) {
         val before = local.value.detourStop
         local.update { it.copy(detourStop = stop.coerceIn(DetourPercents.indices)) }
-        // The direct way does not depend on the detour; the corridor does.
-        if (local.value.detourStop != before) loadPlaces(debounce = true)
+        // The direct walk does not depend on the detour; the walk through the stops does.
+        if (local.value.detourStop != before) wander(debounce = true)
     }
 
     override fun onStopClick(id: String) {
@@ -222,7 +236,7 @@ class PlanViewModel(
 
     private fun plan() {
         planJob?.cancel()
-        forgetPlaces()
+        forgetPlan()
         val snapshot = local.value
         val destination = snapshot.destination
         if (destination == null) {
@@ -232,53 +246,95 @@ class PlanViewModel(
         planJob = viewModelScope.launch {
             val start = snapshot.start?.position ?: locate() ?: return@launch
             local.update { it.copy(route = RouteState.Planning) }
-            val route = try {
+            val baseline = try {
                 router.route(listOf(Waypoint(start), Waypoint(destination.position)))
             } catch (e: RoutingException) {
                 local.update { it.copy(route = RouteState.Failed(e.reason.toFailure())) }
                 return@launch
             }
-            local.update { it.copy(route = RouteState.Ready(route, baselineSeconds = route.durationSeconds)) }
-            planned = Planned(start, destination.position, route.lengthMeters)
-            loadPlaces(debounce = false)
+            // The direct walk shows, dashed, while the detour is planned.
+            planned = Planned(start, destination.position, baseline)
+            local.update { it.copy(baseline = baseline.path) }
+            wander(debounce = false)
         }
     }
 
-    private fun forgetPlaces() {
-        placesJob?.cancel()
+    private fun forgetPlan() {
+        wanderJob?.cancel()
         detailsJob?.cancel()
         planned = null
-        local.update { it.copy(stops = emptyList(), selected = null) }
+        local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null) }
     }
 
     /**
-     * The places inside the corridor of the current detour: near-duplicates across sources
-     * merged, the best [MAX_STOPS_SHOWN] kept. After a detour change, waits for the slider to
-     * rest.
+     * The walk through the stops for the current detour. After a detour change, waits for the
+     * slider to rest; the last plan stays on the map until the new one is there.
      */
-    private fun loadPlaces(debounce: Boolean) {
-        placesJob?.cancel()
+    private fun wander(debounce: Boolean) {
+        wanderJob?.cancel()
         val planned = planned ?: return
-        val percent = DetourPercents[local.value.detourStop]
-        placesJob = viewModelScope.launch {
+        if (debounce) local.update { it.copy(replanning = it.route is RouteState.Ready) }
+        wanderJob = viewModelScope.launch {
             if (debounce) delay(REPLAN_DEBOUNCE_MS)
-            val corridor = Corridor.forBudget(planned.start, planned.end, planned.lengthMeters * (1 + percent / 100.0))
-            val found = try {
-                places.find(corridor.bounds(), language())
-            } catch (_: IOException) {
+            val detour = DetourPercents[local.value.detourStop] / 100.0
+            val plan = try {
+                wanderPlan(planned, detour)
+            } catch (e: RoutingException) {
+                // Only an unreachable router gets here; a walk it cannot find loses stops instead.
+                local.update { it.copy(route = RouteState.Failed(e.reason.toFailure()), replanning = false, stops = emptyList()) }
                 return@launch
             }
-            placeLanguages = found.languages
-            val weights = found.packs.fold(Scoring.DEFAULT_WEIGHTS) { weights, pack -> weights + pack.categoryWeights }
-            val scoring = Scoring(weights, language = found.languages.first())
-            val stops = dedupe(found.batch.places.filter { it.position in corridor }, scoring::score)
-                .sortedByDescending(scoring::score)
-                .take(MAX_STOPS_SHOWN)
-            local.update { it.copy(stops = stops) }
+            local.update {
+                it.copy(
+                    route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds),
+                    baseline = if (plan.isDetour) plan.baseline.path else emptyList(),
+                    replanning = false,
+                    stops = plan.stops.map { stop -> stop.poi },
+                )
+            }
         }
     }
 
-    private class Planned(val start: LatLon, val end: LatLon, val lengthMeters: Double)
+    /**
+     * The places the [detour] can reach, merged across sources, with the tree-lined stretches
+     * among the street trees, and the planner's walk through the best of them. Without places,
+     * the direct walk.
+     */
+    private suspend fun wanderPlan(planned: Planned, detour: Double): WanderPlan {
+        val baseline = planned.baseline
+        val budget = baseline.lengthMeters * (1 + detour)
+        // The places on the direct walk count even where it leaves the corridor.
+        val near = baseline.path.boundsWidenedBy(WanderPlanner.ON_THE_WAY_METERS)
+        fun area(circuity: Double): BoundingBox {
+            val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity).bounds()
+            return near?.let { corridor union it } ?: corridor
+        }
+        var found = try {
+            places.find(area(Corridor.CIRCUITY), language())
+        } catch (_: IOException) {
+            return WanderPlanner.onTheWay(baseline, emptyList()) { 0.0 }
+        }
+        // A pack whose streets run straighter widens the corridor: look again, mostly in the cache.
+        val circuity = found.packs.mapNotNull { it.circuity }.minOrNull() ?: Corridor.CIRCUITY
+        if (circuity < Corridor.CIRCUITY && detour > 0.0) {
+            found = try {
+                places.find(area(circuity), language())
+            } catch (_: IOException) {
+                found
+            }
+        }
+        placeLanguages = found.languages
+        val weights = found.packs.fold(Scoring.DEFAULT_WEIGHTS) { weights, pack -> weights + pack.categoryWeights }
+        val scoring = Scoring(weights, language = found.languages.first())
+        val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
+        val candidates = withContext(compute) {
+            val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
+            dedupe(reachable, scoring::score).map { Candidate(it) } + TreeStretches.find(found.batch.trees, found::credit)
+        }
+        return planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity)
+    }
+
+    private class Planned(val start: LatLon, val end: LatLon, val baseline: Route)
 
     /**
      * The current position as the start. Without the permission, asks for it once and returns
@@ -326,9 +382,6 @@ class PlanViewModel(
 
         /** The slider re-plans once it has rested this long (docs/SPEC.md, flow A). */
         const val REPLAN_DEBOUNCE_MS = 400L
-
-        /** Places shown along the way until the wander route picks its stops. */
-        const val MAX_STOPS_SHOWN = 30
     }
 }
 

@@ -1,19 +1,21 @@
 package app.brokoli5191.umweg.feature.plan
 
+import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.geocode.Geocoder
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
-import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.lengthMeters
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.Waypoint
@@ -65,6 +67,8 @@ internal class FakePlaces : PlaceCatalog {
     val finds = mutableListOf<Find>()
     val details = mutableListOf<Pair<String, List<String>>>()
     var places: List<Poi> = emptyList()
+    var trees: List<TreePoint> = emptyList()
+    var treeCredits: Map<String, Attribution> = emptyMap()
     var packs: List<CityPack> = emptyList()
     var languages: List<String> = listOf("de", "en")
     var failure: IOException? = null
@@ -72,10 +76,14 @@ internal class FakePlaces : PlaceCatalog {
     /** How long looking up details takes. */
     var detailsMillis = 0L
 
+    /** How long finding places takes. */
+    var findMillis = 0L
+
     override suspend fun find(box: BoundingBox, appLanguage: String): PlaceCatalog.Found {
         finds += Find(box, appLanguage)
+        delay(findMillis)
         failure?.let { throw it }
-        return PlaceCatalog.Found(PoiBatch(places), packs, languages, failed = emptyList())
+        return PlaceCatalog.Found(PoiBatch(places, trees), packs, languages, failed = emptyList(), treeCredits = treeCredits)
     }
 
     override suspend fun details(poi: Poi, languages: List<String>): Poi {
@@ -95,3 +103,10 @@ internal fun place(name: String, position: LatLon = There) = Place("test:$name",
 
 internal fun route(points: List<LatLon>, seconds: Double = 600.0, meters: Double = 800.0) =
     Route(points, lengthMeters = meters, durationSeconds = seconds, maneuvers = emptyList())
+
+/** The walk through [waypoints] along straight lines, a quarter longer through the streets, at 1.25 m/s. */
+internal fun walked(waypoints: List<Waypoint>): Route {
+    val path = waypoints.map { it.position }
+    val meters = 1.25 * path.lengthMeters()
+    return Route(path, lengthMeters = meters, durationSeconds = meters / 1.25, maneuvers = emptyList())
+}

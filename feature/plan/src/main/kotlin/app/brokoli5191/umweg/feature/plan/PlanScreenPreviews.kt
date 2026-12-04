@@ -46,13 +46,29 @@ private fun RouteNightPreview() = PlanPreview(dark = true, PreviewStates.route)
 @Composable
 private fun RouteRtlPreview() = PlanPreview(dark = false, PreviewStates.route)
 
-@Preview(name = "stops, paper, de", showBackground = true, locale = "de")
+@Preview(name = "planning, paper", showBackground = true)
 @Composable
-private fun StopsPaperPreview() = PlanPreview(dark = false, PreviewStates.stops)
+private fun PlanningPaperPreview() = PlanPreview(dark = false, PreviewStates.planning)
 
-@Preview(name = "stops, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "planning, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun StopsNightRtlPreview() = PlanPreview(dark = true, PreviewStates.stops)
+private fun PlanningNightPreview() = PlanPreview(dark = true, PreviewStates.planning)
+
+@Preview(name = "detour, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun DetourPaperPreview() = PlanPreview(dark = false, PreviewStates.detour)
+
+@Preview(name = "detour, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DetourNightRtlPreview() = PlanPreview(dark = true, PreviewStates.detour)
+
+@Preview(name = "replanning, paper", showBackground = true)
+@Composable
+private fun ReplanningPaperPreview() = PlanPreview(dark = false, PreviewStates.replanning)
+
+@Preview(name = "replanning, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanningNightPreview() = PlanPreview(dark = true, PreviewStates.replanning)
 
 @Preview(name = "no start, paper", showBackground = true)
 @Composable
@@ -96,19 +112,36 @@ private object PreviewStates {
         route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds),
     )
 
-    /** One stop of every category, strewn along both sides of the walk. */
-    val stops = route.copy(
+    /** The direct walk shows dashed while the detour is planned. */
+    val planning = route.copy(route = RouteState.Planning, baseline = path)
+
+    /** A detour of about 4.4 km that swings out to both sides of the direct walk. */
+    private val detourPath = List(80) { i ->
+        val t = i / 79.0
+        val swing = sin(2 * PI * t)
+        LatLon(
+            here.lat + t * (there.position.lat - here.lat) + 0.006 * swing,
+            here.lon + t * (there.position.lon - here.lon) - 0.004 * swing,
+        )
+    }
+    private val detourWalk = Route(detourPath, lengthMeters = 4_390.0, durationSeconds = 3_190.0, maneuvers = emptyList())
+
+    /** The walk through a stop of every category, the direct walk dashed beneath. */
+    val detour = route.copy(
+        route = RouteState.Ready(detourWalk, baselineSeconds = walk.durationSeconds),
+        baseline = path,
         stops = Category.entries.mapIndexed { i, category ->
-            val point = path[6 + i * 7]
-            val side = if (i % 2 == 0) 1 else -1
             Poi(
                 id = "preview:stop:$i",
                 category = category,
-                position = LatLon(point.lat + side * 0.0012, point.lon - side * 0.0016),
+                position = detourPath[8 + i * 10],
                 attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
             )
         },
     )
+
+    /** The slider moved: the last plan stays, its summary faded, until the new one is there. */
+    val replanning = detour.copy(detourStop = 4, replanning = true)
 
     val noStart = PlanUiState(
         destinationQuery = there.name,

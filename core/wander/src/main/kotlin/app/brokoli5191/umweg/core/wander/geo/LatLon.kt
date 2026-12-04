@@ -34,6 +34,10 @@ fun List<LatLon>.lengthMeters(): Double = zipWithNext { a, b -> a.distanceTo(b) 
 data class BoundingBox(val south: Double, val west: Double, val north: Double, val east: Double) {
     operator fun contains(point: LatLon): Boolean = point.lat in south..north && point.lon in west..east
 
+    /** The smallest box around both. */
+    infix fun union(other: BoundingBox): BoundingBox =
+        BoundingBox(minOf(south, other.south), minOf(west, other.west), maxOf(north, other.north), maxOf(east, other.east))
+
     companion object {
         /** The smallest box around [points], or null if there are none. */
         fun around(points: Iterable<LatLon>): BoundingBox? {

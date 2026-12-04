@@ -131,6 +131,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, modifier: Modifier = Mo
     val stops = remember(state.stops) { state.stops.map { MapStop(it.id, it.position, it.category.glyph) } }
     val overlay = MapOverlay(
         route = ready?.route?.path.orEmpty(),
+        baseline = state.baseline,
         start = state.start?.position,
         destination = state.destination?.position,
         position = state.position?.let { MapPosition(it.position, it.bearing) },
@@ -401,13 +402,16 @@ private fun PlanPanel(state: PlanUiState, actions: PlanActions, modifier: Modifi
     ) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
-        RouteSummary(state.route, actions::onRetry, Modifier.padding(top = 8.dp))
+        RouteSummary(state.route, state.replanning, actions::onRetry, Modifier.padding(top = 8.dp))
     }
 }
 
-/** "3,4 km · 41 Min. · direkt", or what keeps the route from being there. */
+/**
+ * "3,4 km · 41 Min. · direkt", or what keeps the route from being there. While [replanning],
+ * the last plan's numbers stay, faded.
+ */
 @Composable
-private fun RouteSummary(route: RouteState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun RouteSummary(route: RouteState, replanning: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val style = MaterialTheme.typography.bodyLarge
@@ -436,7 +440,7 @@ private fun RouteSummary(route: RouteState, onRetry: () -> Unit, modifier: Modif
                         extra,
                     ),
                     style = style,
-                    color = colors.ink,
+                    color = if (replanning) colors.inkMuted else colors.ink,
                 )
             }
             is RouteState.Failed -> {
