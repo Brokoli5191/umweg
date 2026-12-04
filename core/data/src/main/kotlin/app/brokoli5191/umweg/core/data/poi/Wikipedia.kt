@@ -16,7 +16,13 @@ import app.brokoli5191.umweg.core.wander.poi.Text
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -158,9 +164,11 @@ class WikipediaDetails(
             .addQueryParameter("titles", titles.joinToString("|"))
             .build()
         val body = client.fetch(Request.Builder().url(url).build()).successBody(SOURCE)
-        val query = readQuery(body, if (article != null) "$SOURCE details" else "Commons details").query
-        val pages = query?.pages.orEmpty()
-        val wanted = article?.let { query?.resolve(it.title) }
+        val what = if (article != null) "$SOURCE details" else "Commons details"
+        // A titles query always answers with `query.pages`, even for missing pages: an answer without is no answer (a portal's `{}`).
+        val query = readQuery(body, what).query ?: throw SourceUnavailableException("$what answered without a query")
+        val pages = query.pages
+        val wanted = article?.let { query.resolve(it.title) }
         val articlePage = pages.firstOrNull { it.ns == 0 && it.missing != true && it.title == wanted }
         val filePage = pages.firstOrNull { it.ns == 6 }?.imageinfo?.firstOrNull()
         val ownArticle = poi.attribution.source == SourceKind.Wikipedia
@@ -392,7 +400,15 @@ private class MetadataValue(val value: String? = null)
 private class EntitiesResponse(val entities: Map<String, Entity> = emptyMap(), val error: ApiError? = null)
 
 @Serializable
-private class Entity(val sitelinks: Map<String, Sitelink> = emptyMap())
+private class Entity(@Serializable(with = SitelinksSerializer::class) val sitelinks: Map<String, Sitelink> = emptyMap())
+
+/** MediaWiki is PHP: an empty map may come as `[]`. */
+private object SitelinksSerializer : JsonTransformingSerializer<Map<String, Sitelink>>(
+    MapSerializer(String.serializer(), Sitelink.serializer()),
+) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        if (element is JsonArray && element.isEmpty()) JsonObject(emptyMap()) else element
+}
 
 @Serializable
 private class Sitelink(val title: String? = null)

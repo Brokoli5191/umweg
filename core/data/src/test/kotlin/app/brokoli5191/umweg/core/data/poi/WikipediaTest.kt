@@ -276,6 +276,30 @@ class WikipediaTest {
     }
 
     @Test
+    fun detailsWithoutAQueryObjectAreNoAnswerButNoGeosearchResultsAre() = runTest {
+        // A captive portal or proxy may answer 200 with `{}`; a titles query always has `query.pages`.
+        server.enqueue(ok("{}"))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }
+        }
+        // GeoSearch leaves `query` out when nothing is there.
+        server.enqueue(ok("{}"))
+        assertTrue(WikipediaPoiSource(client, api()).fetch(box, listOf("de")).places.isEmpty())
+    }
+
+    @Test
+    fun noSitelinkIsAFinalAnswerWhetherWikidataSaysItAsAnObjectOrAnArray() = runTest {
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        for (empty in listOf("{}", "[]")) {
+            server.enqueue(ok("""{"entities":{"Q1516408":{"type":"item","id":"Q1516408","sitelinks":$empty}}}"""))
+            server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+            assertTrue(empty, details.final)
+            assertEquals(empty, "de", details.poi.text?.language)
+        }
+    }
+
+    @Test
     fun aTitleThatNamesARedirectGetsTheTargetsText() = runTest {
         // Not recorded (Wikipedia answered 429 from the sandbox): the fixture follows the documented
         // format, mediawiki.org/wiki/API:Query, "Resolving redirects". The redirect's own page is not in it.
