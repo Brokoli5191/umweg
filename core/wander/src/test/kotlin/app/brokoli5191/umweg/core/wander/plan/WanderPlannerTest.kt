@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.core.wander.plan
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
 import app.brokoli5191.umweg.core.wander.geo.Vec
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.geo.lengthMeters
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
@@ -136,6 +137,20 @@ class WanderPlannerTest {
         val plan = plan(0.3, stretch)
         assertEquals(listOf(start, at(400.0, 20.0), at(600.0, 20.0), end), router.requests.single().map { it.position })
         assertEquals(500.5, plan.stops.single().alongMeters, 1.0)
+    }
+
+    @Test
+    fun placesAtOneSpotAreOneWaypoint() = runTest {
+        // Valhalla answered two vias 0.4 m apart with HTTP 500, error 499.
+        router.failure = { waypoints ->
+            val together = waypoints.zipWithNext().any { (a, b) -> a.position.distanceTo(b.position) < 1.0 }
+            if (together) RoutingException(RoutingException.Reason.Unavailable, "leg_shape_index not set for intermediate location") else null
+        }
+        val plaque = place("plaque", 500.0, 50.0)
+        val nextPlaque = place("next plaque", 500.3, 50.2)
+        val plan = plan(0.3, plaque, nextPlaque)
+        assertEquals(setOf("plaque", "next plaque"), plan.stops.map { it.poi.id }.toSet())
+        assertEquals(3, router.requests.single().size)
     }
 
     @Test

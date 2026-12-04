@@ -146,16 +146,22 @@ class WanderPlanner(private val router: Router) {
         return null
     }
 
-    /** The walk through [visits], or null if the router finds none. */
+    /**
+     * The walk through [visits], or null if the router finds none. A point within
+     * [SAME_SPOT_METERS] of the waypoint before it is passed there anyway, so it is not sent:
+     * Valhalla failed on two stops less than a metre apart (docs/DATA_SOURCES.md).
+     */
     private suspend fun walk(start: LatLon, visits: List<Visit>, end: LatLon): Route? {
-        val waypoints = buildList {
-            add(Waypoint(start))
-            for (visit in visits) {
-                add(Waypoint(visit.entry, passThrough = true))
-                if (visit.candidate.ends != null) add(Waypoint(visit.exit, passThrough = true))
-            }
-            add(Waypoint(end))
+        val waypoints = mutableListOf(Waypoint(start))
+        fun pass(point: LatLon) {
+            if (waypoints.last().position.distanceTo(point) > SAME_SPOT_METERS) waypoints += Waypoint(point, passThrough = true)
         }
+        for (visit in visits) {
+            pass(visit.entry)
+            if (visit.candidate.ends != null) pass(visit.exit)
+        }
+        if (waypoints.size > 1 && waypoints.last().position.distanceTo(end) <= SAME_SPOT_METERS) waypoints.removeAt(waypoints.lastIndex)
+        waypoints += Waypoint(end)
         return try {
             router.route(waypoints)
         } catch (e: RoutingException) {
@@ -173,6 +179,9 @@ class WanderPlanner(private val router: Router) {
          * most 10 locations a request (docs/DATA_SOURCES.md); a stretch needs two.
          */
         const val MAX_WAYPOINTS = 8
+
+        /** Waypoints closer than this to the one before are one spot for the router. */
+        const val SAME_SPOT_METERS = 10.0
 
         /** Stops dropped, one at a time, before the plan falls back to the direct walk. */
         const val MAX_DROPS = 3
