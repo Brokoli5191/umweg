@@ -16,6 +16,12 @@ the owner decides.
   (2026-12-04, with the Vienna pack only: OpenStreetMap and Wikipedia were unreachable from
   the build sandbox). A swap pass (a stop on the way out, a better one further off in) or a
   share of the budget the walk should use would spend more of it.
+- **One stop per spot.** Places that stand together, such as several plaques on one
+  building, are not duplicates (they have different names), and once one of them is in the
+  walk, each other adds next to nothing to it. So the greedy insertion takes them together:
+  from the Westbahnhof to the MuseumsQuartier, four of eight stops were at the same point
+  (2026-12-04). A minimum distance between stops, or such places shown as one stop, would
+  leave room for others.
 - **Say why a detour is the direct walk.** With nothing to visit in the corridor (no data
   there, or every source offline and nothing cached), the plan is the direct walk and the
   summary reads "direct". A short note would tell that apart from a deliberate 0 %.
