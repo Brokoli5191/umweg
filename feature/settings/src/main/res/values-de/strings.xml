@@ -23,7 +23,6 @@
     <string name="settings_no_cities">Noch keine Stadtpakete. Die Wege nutzen die offenen Daten, die es überall gibt.</string>
     <string name="settings_attribution">daten und quellen</string>
     <string name="settings_version">Version %1$s</string>
-    <string name="settings_open_link">öffnen</string>
 
     <string name="credits_map_and_routes">karte, orte und wege</string>
     <string name="credits_wikimedia">texte und bilder</string>

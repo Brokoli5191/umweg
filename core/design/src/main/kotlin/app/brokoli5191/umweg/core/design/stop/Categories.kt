@@ -1,9 +1,12 @@
 package app.brokoli5191.umweg.core.design.stop
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Poi
 
 /** The glyph a stop of this category is drawn with, on the map and in the sheet. */
 val Category.glyph: Glyph
@@ -29,3 +32,7 @@ val Category.label: Int
         Category.Park -> R.string.category_park
         Category.Notable -> R.string.category_notable
     }
+
+/** What a place is called: its name, or its category's for a place without one. */
+@Composable
+fun Poi.title(): String = name ?: stringResource(category.label)

@@ -23,9 +23,12 @@ data class MapOverlay(
     val stops: List<MapStop> = emptyList(),
 )
 
-/** A place on the map. [id] comes back when it is tapped. */
+/**
+ * A place on the map. [id] comes back when it is tapped. [label] names it for screen readers,
+ * which open it through an action on the map instead of a tap.
+ */
 @Immutable
-data class MapStop(val id: String, val position: LatLon, val glyph: Glyph)
+data class MapStop(val id: String, val position: LatLon, val glyph: Glyph, val label: String)
 
 /** The current position and the direction of travel, in degrees clockwise from north. */
 @Immutable

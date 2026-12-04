@@ -36,8 +36,6 @@
     <string name="settings_attribution">data and attribution</string>
     <!-- The app's version, e.g. "Version 0.1.0". -->
     <string name="settings_version">Version %1$s</string>
-    <!-- Read out for a source line that opens its web page: "double tap to open". -->
-    <string name="settings_open_link">open</string>
 
     <!-- Data and attribution: section titles. -->
     <string name="credits_map_and_routes">map, places and routes</string>

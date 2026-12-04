@@ -89,6 +89,7 @@ import app.brokoli5191.umweg.core.design.map.UmwegMap
 import app.brokoli5191.umweg.core.design.map.rememberUmwegMapState
 import app.brokoli5191.umweg.core.design.stop.StopSheet
 import app.brokoli5191.umweg.core.design.stop.glyph
+import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.Wordmark
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
@@ -133,7 +134,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
     var panelHeight by remember { mutableIntStateOf(0) }
     val panelShown = state.destination != null && state.editing == null
     val ready = state.route as? RouteState.Ready
-    val stops = remember(state.stops) { state.stops.map { MapStop(it.id, it.position, it.category.glyph) } }
+    val stops = state.stops.map { MapStop(it.id, it.position, it.category.glyph, it.title()) }
     val overlay = MapOverlay(
         route = ready?.route?.path.orEmpty(),
         baseline = state.baseline,

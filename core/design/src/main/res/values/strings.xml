@@ -13,6 +13,12 @@
     <string name="ui_language">en</string>
 
     <string name="map_content_description">Map</string>
+    <!-- Screen readers: an action on the map that opens a stop's details. %1$s is the place's
+         name, or its category for a place without one. -->
+    <string name="map_open_stop">Open %1$s</string>
+    <!-- Screen readers: what a tap on a source line does, "double tap to open". It opens the
+         source's web page. -->
+    <string name="link_open">open</string>
 
     <!-- Category of a place, next to its glyph; also the title of a place without a name. -->
     <string name="category_art">art</string>

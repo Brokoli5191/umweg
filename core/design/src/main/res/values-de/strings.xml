@@ -4,6 +4,8 @@
     <string name="ui_language">de</string>
 
     <string name="map_content_description">Karte</string>
+    <string name="map_open_stop">%1$s öffnen</string>
+    <string name="link_open">öffnen</string>
 
     <string name="category_art">Kunst</string>
     <string name="category_tree">Allee</string>

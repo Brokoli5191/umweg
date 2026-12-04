@@ -45,8 +45,12 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -74,9 +78,13 @@ import org.maplibre.android.maps.Style
  * while keeping the camera, labels in the app language, and the attribution visible above
  * [contentPadding]. Draws [overlay] as map layers; [state] moves the camera.
  *
+ * Screen readers reach the map after the controls laid over it, and open its stops through
+ * actions on it, one per stop. Its motion follows the system's animation scale: Compose's
+ * animations do by themselves, the camera checks it (see [UmwegMapState]).
+ *
  * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
  *   target out from under them, and the attribution sits above the bottom edge.
- * @param onStopClick a stop of [overlay] was tapped; gets its id.
+ * @param onStopClick a stop of [overlay] was tapped, or opened by a screen reader; gets its id.
  */
 @Composable
 fun UmwegMap(
@@ -199,6 +207,7 @@ fun UmwegMap(
         }
     }
     val currentOnStopClick by rememberUpdatedState(onStopClick)
+    val stopActions = overlay.stops.map { stop -> stop.id to stringResource(R.string.map_open_stop, stop.label) }
     val hitRadius = with(density) { StopHitRadius.toPx() }
     DisposableEffect(map) {
         val m = map ?: return@DisposableEffect onDispose {}
@@ -229,10 +238,23 @@ fun UmwegMap(
         ui.attributionGravity = Gravity.BOTTOM or Gravity.END
         ui.setAttributionMargins(margin[0], margin[1], margin[2], margin[3])
     }
-    Box(modifier) {
+    Box(
+        modifier.semantics {
+            isTraversalGroup = true
+            traversalIndex = MAP_TRAVERSAL_INDEX
+        },
+    ) {
         AndroidView(
             factory = { mapView },
-            modifier = Modifier.fillMaxSize().semantics { contentDescription = description },
+            modifier = Modifier.fillMaxSize().semantics {
+                contentDescription = description
+                customActions = stopActions.map { (id, label) ->
+                    CustomAccessibilityAction(label) {
+                        currentOnStopClick(id)
+                        true
+                    }
+                }
+            },
         )
         MapAttribution(
             text = style.attribution,
@@ -255,6 +277,9 @@ private const val PopStaggerMillis = 70
 
 /** Past this many stops, the rest pop in together, so a long list does not drag on. */
 private const val PopStaggerLimit = 12
+
+/** After the controls over the map, which keep the default of 0. */
+private const val MAP_TRAVERSAL_INDEX = 1f
 
 /** Half the side of the square a tap searches for a stop in: a 48 dp target. */
 private val StopHitRadius: Dp = 24.dp

@@ -49,9 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.shape.HandDrawnOutline
@@ -257,6 +259,8 @@ private fun SettingsPageLayout(title: String, onBack: () -> Unit, modifier: Modi
         modifier
             .fillMaxSize()
             .background(colors.paper)
+            // Screen readers announce the page as it opens.
+            .semantics { paneTitle = title }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         Row(
@@ -411,7 +415,7 @@ private fun PageLink(title: String, detail: String, onClick: () -> Unit) {
 @Composable
 private fun CreditLine(credit: Credit) {
     val colors = UmwegTheme.colors
-    val uriHandler = LocalUriHandler.current
+    val open = rememberLinkOpener()
     val link = credit.link
     Row(
         Modifier
@@ -422,9 +426,9 @@ private fun CreditLine(credit: Credit) {
                     Modifier
                 } else {
                     Modifier.clickable(
-                        onClickLabel = stringResource(R.string.settings_open_link),
+                        onClickLabel = stringResource(DesignR.string.link_open),
                         role = Role.Button,
-                        onClick = { uriHandler.openUri(link) },
+                        onClick = { open(link) },
                     )
                 },
             )

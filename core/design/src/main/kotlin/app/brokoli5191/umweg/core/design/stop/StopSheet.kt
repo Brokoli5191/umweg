@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.core.design.stop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -28,14 +30,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withLink
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.R
+import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
+import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
@@ -109,7 +108,7 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
         }
         stop.text?.let { Text(it.value, style = MaterialTheme.typography.bodyLarge) }
         Spacer(Modifier.height(4.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column {
             SourceLine(sourceLine(stop.attribution, from = true), stop.attribution.link)
             stop.attribution.notice?.let { SourceLine(it, link = null) }
             stop.text?.credit?.let { credit ->
@@ -141,19 +140,30 @@ private fun sourceLine(attribution: Attribution, from: Boolean): String {
     return attribution.license?.let { stringResource(R.string.stop_source_license, source, it) } ?: source
 }
 
+/** A source line; one with a [link] is a 48 dp row that opens it. */
 @Composable
 private fun SourceLine(text: String, link: String?) {
     val colors = UmwegTheme.colors
-    val content: AnnotatedString = if (link == null) {
-        AnnotatedString(text)
-    } else {
-        buildAnnotatedString {
-            withLink(LinkAnnotation.Url(link, TextLinkStyles(SpanStyle(color = colors.pen)))) { append(text) }
-        }
+    if (link == null) {
+        Text(text, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
+        return
     }
-    Text(content, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
+    val open = rememberLinkOpener()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = LinkMinHeight)
+            .clickable(onClickLabel = stringResource(R.string.link_open), role = Role.Button) { open(link) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = colors.pen)
+        Spacer(Modifier.width(8.dp))
+        GlyphIcon(Glyph.UiExternalLink, contentDescription = null, tint = colors.inkMuted, size = LinkGlyphSize)
+    }
 }
 
 private val SheetRadius = 28.dp
+private val LinkMinHeight = 48.dp
+private val LinkGlyphSize = 18.dp
 private val PictureShape = RoundedCornerShape(16.dp)
 private const val PictureRatio = 3f / 2f

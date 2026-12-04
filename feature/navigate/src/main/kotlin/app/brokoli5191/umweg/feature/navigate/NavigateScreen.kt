@@ -89,6 +89,7 @@ import app.brokoli5191.umweg.core.design.map.rememberUmwegMapState
 import app.brokoli5191.umweg.core.design.stop.StopSheet
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.label
+import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Poi
@@ -125,10 +126,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
     val mapState = rememberUmwegMapState()
     var bannerHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
-    val mapStops = remember(state.stops, state.others) {
-        state.stops.map { MapStop(it.poi.id, it.poi.position, it.poi.category.glyph) } +
-            state.others.map { MapStop(it.id, it.position, it.category.glyph) }
-    }
+    val mapStops = (state.stops.map { it.poi } + state.others).map { MapStop(it.id, it.position, it.category.glyph, it.title()) }
     val overlay = MapOverlay(
         route = state.route,
         destination = state.destination,

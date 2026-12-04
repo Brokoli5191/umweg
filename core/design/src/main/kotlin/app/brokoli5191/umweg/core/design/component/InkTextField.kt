@@ -25,6 +25,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
@@ -33,6 +36,9 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
  * A one-line text field drawn as a single ink rule, no box (docs/SPEC.md, section 2). The
  * placeholder is written like a title, in the title font and lowercase; what the user types
  * is body text. The rule turns pen-blue while the field has focus.
+ *
+ * Screen readers get the placeholder as the field's hint, so they still name the field once
+ * something is typed into it.
  */
 @Composable
 fun InkTextField(
@@ -51,7 +57,7 @@ fun InkTextField(
     val locale = LocalConfiguration.current.locales[0]
     BasicTextField(
         state = state,
-        modifier = modifier,
+        modifier = modifier.semantics { hintText = placeholder },
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
@@ -78,6 +84,8 @@ fun InkTextField(
                     if (state.text.isEmpty()) {
                         Text(
                             text = placeholder.lowercase(locale),
+                            // Said as the hint already.
+                            modifier = Modifier.clearAndSetSemantics {},
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.inkMuted,
                             maxLines = 1,
