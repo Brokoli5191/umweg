@@ -29,8 +29,8 @@ jobs:
       - name: Install Android SDK packages
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
 
-      # Unit tests include the font-coverage, contrast, color-sync, map-style and
-      # hardcoded-text checks; later the city-schema check.
+      # Unit tests include the font-coverage, contrast, color-sync, map-style, city-schema
+      # and hardcoded-text checks.
       - name: Build, test, lint
         run: ./gradlew assembleDebug testDebugUnitTest lintDebug --stacktrace
 
