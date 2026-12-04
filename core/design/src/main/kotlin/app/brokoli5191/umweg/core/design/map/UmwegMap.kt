@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -167,6 +168,9 @@ fun UmwegMap(
         Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
         revealed = overlay.route
     }
+    LaunchedEffect(layers, overlay.baseline) {
+        layers?.setBaseline(overlay.baseline)
+    }
     LaunchedEffect(layers, overlay.start, overlay.destination, overlay.position) {
         layers?.setMarkers(overlay)
     }
@@ -277,7 +281,7 @@ private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadding: PaddingValues, modifier: Modifier) {
     Box(modifier.background(colors.paper)) {
-        val box = BoundingBox.around(overlay.route + overlay.stops.map { it.position }) ?: return@Box
+        val box = BoundingBox.around(overlay.route + overlay.baseline + overlay.stops.map { it.position }) ?: return@Box
         val glyphs = overlay.stops.map { it.glyph }.distinct().associateWith { painterResource(it.drawable) }
         val glyphSize = GlyphDefaults.MapMarkerSize
         Canvas(Modifier.fillMaxSize().padding(contentPadding).padding(CameraMargin)) {
@@ -289,9 +293,16 @@ private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadd
             val left = (size.width - spanX * scale) / 2
             val top = (size.height - spanY * scale) / 2
             fun place(p: LatLon) = Offset((left + (p.lon - box.west) * squeeze * scale).toFloat(), (top + (box.north - p.lat) * scale).toFloat())
-            val path = Path()
-            overlay.route.forEachIndexed { i, p -> place(p).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
-            drawPath(path, colors.pen, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            fun path(points: List<LatLon>) = Path().apply {
+                points.forEachIndexed { i, p -> place(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+            }
+            val dash = 2.dp.toPx()
+            drawPath(
+                path(overlay.baseline),
+                colors.penDim,
+                style = Stroke(dash, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3 * dash, 2.5f * dash))),
+            )
+            drawPath(path(overlay.route), colors.pen, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             val side = glyphSize.toPx()
             for (stop in overlay.stops) {
                 val at = place(stop.position)

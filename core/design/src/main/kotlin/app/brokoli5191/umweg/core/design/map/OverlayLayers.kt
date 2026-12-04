@@ -37,8 +37,12 @@ import org.maplibre.geojson.Point
  */
 internal class OverlayLayers private constructor(private val style: Style, private val pen: Int) {
 
-    fun setRoute(path: List<LatLon>) {
-        val source = source(ROUTE) ?: return
+    fun setRoute(path: List<LatLon>) = setLine(ROUTE, path)
+
+    fun setBaseline(path: List<LatLon>) = setLine(BASELINE, path)
+
+    private fun setLine(id: String, path: List<LatLon>) {
+        val source = source(id) ?: return
         if (path.size < 2) {
             source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
         } else {
@@ -95,6 +99,7 @@ internal class OverlayLayers private constructor(private val style: Style, priva
     companion object {
         // Layer and source ids are the same; they only need to differ from the basemap's.
         private const val ROUTE = "umweg-route"
+        private const val BASELINE = "umweg-baseline"
         private const val START = "umweg-start"
         private const val DESTINATION = "umweg-destination"
         private const val POSITION = "umweg-position"
@@ -112,6 +117,12 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         /** dp; "a thick pen-blue line" (docs/SPEC.md, flow A). */
         private const val ROUTE_WIDTH = 6f
 
+        /** dp; "the direct route as a thin dashed grey line". */
+        private const val BASELINE_WIDTH = 2f
+
+        /** Dash and gap, in line widths. */
+        private val BaselineDashes = arrayOf(3f, 2.5f)
+
         /** dp; a paper rim that keeps a marker legible on a busy map. */
         private const val MARKER_RIM = 1.5f
 
@@ -124,12 +135,21 @@ internal class OverlayLayers private constructor(private val style: Style, priva
 
         fun install(context: Context, style: Style, colors: UmwegColors): OverlayLayers {
             val pen = colors.pen.toArgb()
+            val penDim = colors.penDim.toArgb()
             val rim = colors.paper.toArgb()
             val glyphs = listOf(Glyph.MarkerStart, Glyph.MarkerDestination, Glyph.MarkerPosition) +
                 Glyph.entries.filter { it.group == GlyphGroup.Category }
             for (glyph in glyphs) style.addImage(glyph.name, markerBitmap(context, glyph, pen, rim))
             style.addSource(GeoJsonSource(ROUTE, GeoJsonOptions().withLineMetrics(true)))
-            for (id in listOf(STOPS, START, DESTINATION, POSITION)) style.addSource(GeoJsonSource(id))
+            for (id in listOf(BASELINE, STOPS, START, DESTINATION, POSITION)) style.addSource(GeoJsonSource(id))
+
+            val baseline = LineLayer(BASELINE, BASELINE).withProperties(
+                PropertyFactory.lineCap(Property.LINE_CAP_BUTT),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(BASELINE_WIDTH),
+                PropertyFactory.lineColor(penDim),
+                PropertyFactory.lineDasharray(BaselineDashes),
+            )
 
             val route = LineLayer(ROUTE, ROUTE).withProperties(
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -137,9 +157,12 @@ internal class OverlayLayers private constructor(private val style: Style, priva
                 PropertyFactory.lineWidth(ROUTE_WIDTH),
                 PropertyFactory.lineGradient(revealGradient(0f, pen)),
             )
-            // Under the basemap's labels, so street names stay readable on the route.
+            // Under the basemap's labels, so street names stay readable on the route; the
+            // direct walk under the route, where they share streets.
             val firstLabels = style.layers.firstOrNull { it is SymbolLayer }?.id
-            if (firstLabels != null) style.addLayerBelow(route, firstLabels) else style.addLayer(route)
+            for (layer in listOf(baseline, route)) {
+                if (firstLabels != null) style.addLayerBelow(layer, firstLabels) else style.addLayer(layer)
+            }
 
             // Above the route, under the start, destination and position markers.
             style.addLayer(
