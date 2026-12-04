@@ -22,7 +22,10 @@ class AppLocalesTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @After
-    fun reset() = AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+    fun reset() {
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+        resetInAppLocalesCache()
+    }
 
     @Test
     @Config(sdk = [28], application = Application::class)

@@ -57,3 +57,8 @@ fun Context.inAppLocales(): Context {
 
 @Volatile
 private var derived: Pair<String, Context>? = null
+
+/** Forgets the derived context; the cache is per process, so a test starts from none. */
+internal fun resetInAppLocalesCache() {
+    derived = null
+}

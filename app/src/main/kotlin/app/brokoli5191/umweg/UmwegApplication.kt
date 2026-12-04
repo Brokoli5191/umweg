@@ -35,11 +35,11 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
         container = AppContainer(this)
         MapSetup.init(this, container.httpClient)
         followAppearance()
-        createNotificationChannels(this)
         scope.launch { container.trimCache() }
     }
 
     // The system's language changed, or from Android 13 the app's: the channel names follow.
+    // They are first made by MainActivity, once AppCompat has applied the stored app language.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         createNotificationChannels(this)

@@ -19,6 +19,7 @@ import app.brokoli5191.umweg.feature.navigate.NavigateRoute
 import app.brokoli5191.umweg.feature.navigate.NavigateViewModel
 import app.brokoli5191.umweg.feature.navigate.NavigationHost
 import app.brokoli5191.umweg.feature.navigate.NavigationState
+import app.brokoli5191.umweg.feature.navigate.createNotificationChannels
 import app.brokoli5191.umweg.feature.navigate.rememberWalkStarter
 import app.brokoli5191.umweg.feature.plan.PlanRoute
 import app.brokoli5191.umweg.feature.plan.PlanViewModel
@@ -39,8 +40,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val container = (application as UmwegApplication).container
-        if (savedInstanceState == null) openStop.value = intent.getStringExtra(NavigationHost.EXTRA_STOP)
+        val app = application as UmwegApplication
+        val container = app.container
+        // Not in Application.onCreate: below Android 13 AppCompat applies the stored app language
+        // when the first activity attaches, so only now do the channels get names in that language.
+        app.createNotificationChannels(app)
+        if (savedInstanceState == null) takeStop(intent)
         setContent {
             UmwegTheme {
                 val plan = viewModel {
@@ -95,9 +100,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(NavigationHost.EXTRA_STOP)?.let { openStop.value = it }
+        takeStop(intent)
+    }
+
+    /** Remembers the stop of a tapped notification, but only while a walk is on; otherwise forgets one. */
+    private fun takeStop(intent: Intent) {
+        val walking = (application as UmwegApplication).container.navigation.state.value is NavigationState.Walking
+        val stop = stopToOpen(intent, walking)
+        if (stop != null || !walking) openStop.value = stop
     }
 }
+
+/** The stop a notification's [intent] asks to open; none when no walk is [walking], whose stops it could be. */
+internal fun stopToOpen(intent: Intent, walking: Boolean): String? =
+    if (walking) intent.getStringExtra(NavigationHost.EXTRA_STOP) else null
 
 /** Tells [onEnded] when a walk has ended, and whether it reached the destination. */
 @Composable
