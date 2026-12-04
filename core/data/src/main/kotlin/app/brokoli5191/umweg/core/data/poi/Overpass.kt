@@ -209,7 +209,8 @@ private fun article(tag: String): Article? {
 /** `File:Name.jpg` on Wikimedia Commons; the license is looked up when the place is opened. */
 internal fun commonsImage(tag: String): Image? {
     val file = tag.removePrefix("File:").takeIf { it != tag && it.isNotBlank() }?.replace(' ', '_') ?: return null
-    val page = "https://commons.wikimedia.org/wiki/File:$file"
+    // The page is opened, never shown as text, so percent-encoding costs nothing.
+    val page = "https://commons.wikimedia.org/wiki/".toHttpUrl().newBuilder().addPathSegment("File:$file").build().toString()
     val url = "https://commons.wikimedia.org/wiki/Special:FilePath/".toHttpUrl().newBuilder()
         .addPathSegment(file).addQueryParameter("width", "960").build().toString()
     return Image(url = url, file = file, page = page)

@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -74,9 +75,21 @@ class OverpassTest {
         assertEquals(Category.Fountain, places.single { it.name == "Leopoldsbrunnen" }.category)
         val stone = places.single { it.id == "osm:node/8672771733" }
         assertEquals("Erinnerungsstein_für_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG", stone.image?.file)
-        assertEquals("https://commons.wikimedia.org/wiki/File:Erinnerungsstein_für_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG", stone.image?.page)
+        assertEquals("https://commons.wikimedia.org/wiki/File:Erinnerungsstein_f%C3%BCr_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG", stone.image?.page)
         assertTrue(stone.image!!.url.startsWith("https://commons.wikimedia.org/wiki/Special:FilePath/"))
         assertNull(stone.image?.license)
+    }
+
+    @Test
+    fun theCommonsPageEncodesTheFileName() {
+        val image = commonsImage("File:What? Where #2 100%.jpg")!!
+        assertEquals("What?_Where_#2_100%.jpg", image.file)
+        assertEquals("https://commons.wikimedia.org/wiki/File:What%3F_Where_%232_100%25.jpg", image.page)
+        // The link reads back as one path segment: nothing leaks into the query or fragment.
+        val url = image.page!!.toHttpUrl()
+        assertEquals(listOf("wiki", "File:What?_Where_#2_100%.jpg"), url.pathSegments)
+        assertNull(url.query)
+        assertNull(url.fragment)
     }
 
     @Test
