@@ -32,3 +32,17 @@ class AppLanguage(context: Context) {
         return language
     }
 }
+
+/**
+ * This context with the per-app language applied; itself when none is set. From Android 13 the
+ * system does that for every context, before it only for AppCompat activities, so a service's
+ * strings come out in the system language without this.
+ */
+fun Context.inAppLocales(): Context {
+    val chosen = AppCompatDelegate.getApplicationLocales()
+    if (chosen.isEmpty) return this
+    val configuration = Configuration(resources.configuration).apply {
+        setLocales(LocaleList.forLanguageTags(chosen.toLanguageTags()))
+    }
+    return createConfigurationContext(configuration)
+}

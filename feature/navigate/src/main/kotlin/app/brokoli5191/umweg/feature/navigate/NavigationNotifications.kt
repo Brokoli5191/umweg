@@ -30,6 +30,9 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 internal class NavigationNotifications(private val context: Context, private val host: NavigationHost) {
     private val manager = NotificationManagerCompat.from(context)
 
+    /** For strings and number formats: [context] in the app's language, which a service does not get by itself. */
+    private val texts: Context get() = host.localized(context)
+
     /** What the ongoing notification said last, so an unchanged one is not posted again. */
     private var shown: List<String?>? = null
 
@@ -37,13 +40,13 @@ internal class NavigationNotifications(private val context: Context, private val
         manager.createNotificationChannelsCompat(
             listOf(
                 NotificationChannelCompat.Builder(CHANNEL_WALK, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                    .setName(context.getString(R.string.nav_channel_walk))
-                    .setDescription(context.getString(R.string.nav_channel_walk_description))
+                    .setName(texts.getString(R.string.nav_channel_walk))
+                    .setDescription(texts.getString(R.string.nav_channel_walk_description))
                     .setShowBadge(false)
                     .build(),
                 NotificationChannelCompat.Builder(CHANNEL_ALONG, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                    .setName(context.getString(R.string.nav_channel_along))
-                    .setDescription(context.getString(R.string.nav_channel_along_description))
+                    .setName(texts.getString(R.string.nav_channel_along))
+                    .setDescription(texts.getString(R.string.nav_channel_along_description))
                     .build(),
             ),
         )
@@ -64,7 +67,7 @@ internal class NavigationNotifications(private val context: Context, private val
             .setOnlyAlertOnce(!alert)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openApp(stopId = null))
-            .addAction(Glyph.UiEnd.drawable, context.getString(R.string.nav_end), endWalk())
+            .addAction(Glyph.UiEnd.drawable, texts.getString(R.string.nav_end), endWalk())
             .build()
     }
 
@@ -77,11 +80,11 @@ internal class NavigationNotifications(private val context: Context, private val
     }
 
     fun passing(stop: Poi) {
-        val category = context.getString(stop.category.label)
+        val category = texts.getString(stop.category.label)
         val notification = NotificationCompat.Builder(context, CHANNEL_ALONG)
             .setSmallIcon(Glyph.Notification.drawable)
             .setColor(PEN)
-            .setContentTitle(context.getString(R.string.nav_passing_notification))
+            .setContentTitle(texts.getString(R.string.nav_passing_notification))
             .setContentText(stop.name ?: category)
             .setSubText(category.takeIf { stop.name != null })
             .setAutoCancel(true)
@@ -95,7 +98,7 @@ internal class NavigationNotifications(private val context: Context, private val
         val notification = NotificationCompat.Builder(context, CHANNEL_ALONG)
             .setSmallIcon(Glyph.Notification.drawable)
             .setColor(PEN)
-            .setContentTitle(context.getString(R.string.nav_arrived_notification))
+            .setContentTitle(texts.getString(R.string.nav_arrived_notification))
             .setAutoCancel(true)
             .setContentIntent(openApp(stopId = null))
             .build()
@@ -107,16 +110,17 @@ internal class NavigationNotifications(private val context: Context, private val
     }
 
     private fun content(state: NavigationState.Walking?): Content {
-        val locale = context.resources.configuration.locales[0]
+        val localized = texts
+        val locale = localized.resources.configuration.locales[0]
         val progress = state?.progress
         val next = progress?.next
         val sub = progress?.let {
-            context.getString(R.string.nav_notification_left, Formats.duration(it.remainingSeconds, locale), Formats.distance(it.remainingMeters, locale))
+            localized.getString(R.string.nav_notification_left, Formats.duration(it.remainingSeconds, locale), Formats.distance(it.remainingMeters, locale))
         }
         return when {
-            state?.rerouting == true -> Content(context.getString(R.string.nav_rerouting), null, sub)
-            next == null -> Content(context.getString(R.string.nav_waiting), null, sub)
-            else -> Content(next.maneuver.instruction, context.getString(R.string.nav_in, Formats.distance(next.distanceMeters, locale)), sub)
+            state?.rerouting == true -> Content(localized.getString(R.string.nav_rerouting), null, sub)
+            next == null -> Content(localized.getString(R.string.nav_waiting), null, sub)
+            else -> Content(next.maneuver.instruction, localized.getString(R.string.nav_in, Formats.distance(next.distanceMeters, locale)), sub)
         }
     }
 

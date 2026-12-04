@@ -52,6 +52,8 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
 
     override val navigation: NavigationSession get() = container.navigation
 
+    override fun localized(context: Context): Context = context.inAppLocales()
+
     /** The app as a notification opens it: back to the screen in front, or a new one. */
     override fun appIntent(context: Context, stopId: String?): Intent =
         Intent(context, MainActivity::class.java)

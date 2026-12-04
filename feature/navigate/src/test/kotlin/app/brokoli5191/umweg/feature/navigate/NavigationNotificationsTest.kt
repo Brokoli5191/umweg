@@ -1,0 +1,66 @@
+package app.brokoli5191.umweg.feature.navigate
+
+import android.app.Notification
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.LocaleList
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** The system speaks English; the app is set to German, which a service only gets from its host. */
+@RunWith(RobolectricTestRunner::class)
+class NavigationNotificationsTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    private class Host(private val language: String?) : NavigationHost {
+        override val navigation: NavigationSession get() = error("not used")
+
+        override fun appIntent(context: Context, stopId: String?) = Intent()
+
+        override fun localized(context: Context): Context {
+            if (language == null) return context
+            val configuration = Configuration(context.resources.configuration).apply { setLocales(LocaleList(Locale.forLanguageTag(language))) }
+            return context.createConfigurationContext(configuration)
+        }
+    }
+
+    private fun title(host: NavigationHost): String? {
+        val state = NavigationState.Walking(TestWalk.walk(), TestWalk.route, 800.0, emptyList(), 0.0, rerouting = true)
+        val notification = NavigationNotifications(context, host).walk(state)
+        return notification.extras.getString(Notification.EXTRA_TITLE)
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun onAndroid9TheTitleIsInTheAppLanguage() {
+        assertEquals("Ich suche einen neuen Weg von hier...", title(Host("de")))
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun onAndroid14TheTitleIsInTheAppLanguage() {
+        assertEquals("Ich suche einen neuen Weg von hier...", title(Host("de")))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun withoutAnAppLanguageTheSystemOneIsUsed() {
+        assertEquals("Finding a new way from here...", title(Host(null)))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun theTimeLeftIsInTheAppLanguageToo() {
+        val progress = app.brokoli5191.umweg.core.wander.nav.RouteProgress(0.0, 0.0, 1_800.0, 1_380.0, null, false)
+        val state = NavigationState.Walking(TestWalk.walk(), TestWalk.route, 800.0, emptyList(), 0.0, progress = progress)
+        val notification = NavigationNotifications(context, Host("de")).walk(state)
+        assertTrue(notification.extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty().startsWith("noch "))
+    }
+}
