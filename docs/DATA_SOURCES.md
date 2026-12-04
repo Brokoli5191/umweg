@@ -63,6 +63,14 @@ gets no request from the app until that time has passed (at most an hour;
   Umweg sends the app language's code (`de`, not `de-AT`, which Valhalla does not know);
   for a language it does not have, Valhalla answers in English, the fallback the spec asks
   for. Routes are not cached.
+- Stops go to Valhalla as `via` locations, not `through` as docs/SPEC.md (section 4) has it.
+  Both add no leg and no arrival maneuver, but `through` also forbids a U-turn at the stop,
+  so a place at the end of a dead end could only be reached by a loop or not at all. Checked
+  against <https://valhalla.github.io/valhalla/api/route/api-reference/> on 2026-12-04.
+- A wander plan asks the router again after the direct walk: once for the walk through the
+  stops, up to three more times when a stop has to go, and once more when the walk is much
+  shorter than the detour allows. At one request a second, a plan that drops stops takes a
+  few seconds; the map shows the direct walk, dashed, meanwhile.
 - Service URLs should not be hard-coded in the app (they are configurable, see above).
 - Apps must publish an operator contact e-mail address that is easy to find on the app's
   website and store listings. **Open: the owner decides which address goes in the README

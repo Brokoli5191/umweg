@@ -141,6 +141,12 @@ What the keys mean:
   `imageLicense` and `imageCredit` default to the source's `license` and `notice`. Positions come from the geometry (points,
   or a representative point of lines and areas; `geometryField` for Socrata), or from `lat`
   and `lon` columns. `skip` drops records whose field has one of the listed values.
+- Records of category `tree` are no stops of their own: Umweg chains them into tree-lined
+  stretches, credited to the data set, and names a stretch by its `species` when its trees are
+  of one kind. Cultivars in quotes and names in brackets are ignored for that
+  (`Tilia cordata 'Greenspire' (common name)` counts as `Tilia cordata`), so the raw species
+  field is fine. Values that are no species at all, such as a placeholder for a tree still to
+  be planted, belong in `skip`.
 - `limit` caps a request (default 5000). If an answer reaches it, Umweg asks again for
   smaller parts of the area, so dense centers are not cut off on one side.
 - `categoryWeights` overrides the default weight of a category in this city (0 to 10).

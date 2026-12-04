@@ -8,6 +8,17 @@ the owner decides.
   permission list, once it is confirmed that MapLibre does not depend on it.
 - **Remember the last camera.** The plan map could open where it was left instead of the
   world view while the first location fix is pending.
+- **Swap stops when the cap binds.** The greedy insertion stops at 8 stops (docs/SPEC.md,
+  section 5). Where more good places fit the budget, a swap pass (a weak stop out, a better one
+  further off in) could raise the walk's total score.
+- **Say why a detour is the direct walk.** With nothing to visit in the corridor (no data
+  there, or every source offline and nothing cached), the plan is the direct walk and the
+  summary reads "direct". A short note would tell that apart from a deliberate 0 %.
+- **Name mixed avenues by their genus.** A stretch is named by its species only when its
+  trees are of one kind. Rows of three kinds of lime could still read "Tilia".
+- **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct
+  walk, at one request a second. A one-off matrix request for the candidates, or a
+  self-hosted Valhalla without the rate limit, would make replanning on the slider quicker.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
