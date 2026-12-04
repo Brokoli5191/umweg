@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ (docs/PRIVACY.md, "Backups"). Cloud backup and device-to-device transfer are
+  configured apart; anything not excluded is included (cache/ and no_backup/ never are).
+
+  - places.db: the place cache (core/data PoiDatabase). A cache, rebuilt on demand, and large.
+  - visits.db: the places walked past in the last 30 days (core/data Visits). It is a movement
+    trace, so it stays out of the Google backup, but moves with a direct transfer to a new phone.
+  - mbgl-offline.db: MapLibre's tile cache. MapLibre Native keeps it in Context.getFilesDir()
+    unless the manifest sets com.mapbox.SetStorageExternal (it does not); it can reach tens of MB
+    and would push the app over the 25 MB backup quota, which stops the whole backup.
+  - Each database with its -wal, -shm and -journal files: `path` takes no wildcards.
+  What is left is the settings file (files/datastore/settings.preferences_pb).
+  Keep backup_rules.xml (Android 9 to 11) in step.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="places.db" />
+        <exclude domain="database" path="places.db-wal" />
+        <exclude domain="database" path="places.db-shm" />
+        <exclude domain="database" path="places.db-journal" />
+        <exclude domain="database" path="visits.db" />
+        <exclude domain="database" path="visits.db-wal" />
+        <exclude domain="database" path="visits.db-shm" />
+        <exclude domain="database" path="visits.db-journal" />
+        <exclude domain="file" path="mbgl-offline.db" />
+        <exclude domain="file" path="mbgl-offline.db-wal" />
+        <exclude domain="file" path="mbgl-offline.db-shm" />
+        <exclude domain="file" path="mbgl-offline.db-journal" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="places.db" />
+        <exclude domain="database" path="places.db-wal" />
+        <exclude domain="database" path="places.db-shm" />
+        <exclude domain="database" path="places.db-journal" />
+        <exclude domain="file" path="mbgl-offline.db" />
+        <exclude domain="file" path="mbgl-offline.db-wal" />
+        <exclude domain="file" path="mbgl-offline.db-shm" />
+        <exclude domain="file" path="mbgl-offline.db-journal" />
+    </device-transfer>
+</data-extraction-rules>
