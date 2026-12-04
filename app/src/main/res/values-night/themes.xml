@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Umweg.PlatformDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">@color/umweg_paper_raised</item>
+        <item name="android:textColorPrimary">@color/umweg_ink</item>
+        <item name="android:textColorSecondary">@color/umweg_ink_muted</item>
+        <item name="android:colorAccent">@color/umweg_pen</item>
+    </style>
+</resources>

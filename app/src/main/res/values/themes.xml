@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Umweg" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <!-- Compose draws the UI (UmwegTheme). This theme only covers the window and platform
+         dialogs, such as MapLibre's attribution list, with the paper palette. -->
+    <style name="Theme.Umweg" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/umweg_paper</item>
+        <item name="colorPrimary">@color/umweg_pen</item>
+        <item name="colorAccent">@color/umweg_pen</item>
+        <item name="android:alertDialogTheme">@style/Theme.Umweg.PlatformDialog</item>
+    </style>
+
+    <style name="Theme.Umweg.PlatformDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">@color/umweg_paper_raised</item>
+        <item name="android:textColorPrimary">@color/umweg_ink</item>
+        <item name="android:textColorSecondary">@color/umweg_ink_muted</item>
+        <item name="android:colorAccent">@color/umweg_pen</item>
+    </style>
 </resources>

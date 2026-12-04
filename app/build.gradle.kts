@@ -10,6 +10,13 @@ android {
         applicationId = "app.brokoli5191.umweg"
         versionCode = 1
         versionName = "0.1.0"
+
+        val repoUrl = providers.gradleProperty("umweg.repoUrl").get()
+        buildConfigField("String", "REPO_URL", "\"$repoUrl\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     androidResources {
@@ -28,10 +35,13 @@ android {
 
 dependencies {
     implementation(project(":core:design"))
+    implementation(project(":core:data"))
     implementation(project(":feature:plan"))
     implementation(project(":feature:navigate"))
     implementation(project(":feature:settings"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
+
+    testImplementation(libs.kotlinx.serialization.json)
 }

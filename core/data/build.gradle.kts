@@ -8,5 +8,6 @@ android {
 }
 
 dependencies {
+    api(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
 }

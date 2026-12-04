@@ -7,4 +7,6 @@
     <!-- ISO 15924 code of the script this language is written in (Latn, Cyrl, Grek, …).
          Picks the title font: the hand font covers Latn only. See docs/TRANSLATING.md. -->
     <string name="ui_script">Latn</string>
+
+    <string name="map_content_description">Map</string>
 </resources>
