@@ -27,6 +27,7 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -55,8 +56,12 @@ internal class FakeRouter : Router {
     /** Where the route starts instead of at the first waypoint, as when the router snaps it onto a way. */
     var snapStart: LatLon? = null
 
+    /** How long (virtual milliseconds) the router takes for a request, as a slow server does. */
+    var latency: (List<Waypoint>) -> Long = { 0L }
+
     override suspend fun route(waypoints: List<Waypoint>): Route {
         requests += waypoints
+        latency(waypoints).takeIf { it > 0 }?.let { delay(it) }
         failure?.let { throw it }
         val path = waypoints.map { it.position }.toMutableList()
         snapStart?.let { path[0] = it }

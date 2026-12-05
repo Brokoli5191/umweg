@@ -212,44 +212,61 @@ class NavigationSession(
     /**
      * Plans from [from] through the stops not yet reached that lie ahead of [progress], the last
      * progress kept on this course; with none yet, through all of them.
+     *
+     * Planning takes seconds, and the walker goes on meanwhile. If the answer leads to a stop
+     * they have reached since, it is not used: the walk is planned again from where they are
+     * now, with the progress they have made, which leaves that stop out. Each round that
+     * repeats has reached one more stop, so the rounds end.
      */
     private fun reroute(from: LatLon, progress: RouteProgress?) {
-        val current = mutableState.value as? NavigationState.Walking ?: return
-        val walk = current.walk
-        val ahead = current.stops
-            .filter { (progress == null || it.alongMeters > progress.alongMeters) && it.poi.id !in current.reached }
-            .map { it.candidate }
-        mutableState.value = current.copy(rerouting = true)
+        val first = mutableState.value as? NavigationState.Walking ?: return
+        val walk = first.walk
+        mutableState.value = first.copy(rerouting = true)
         rerouting = scope.launch {
-            val plan = try {
-                withContext(compute) { planner.reroute(from, walk.end, ahead, walk.detour, walk.score, walk.circuity) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Offline, no way from here, or anything unexpected: the old route stays, and
-                // the next try comes after another while off it.
-                null
-            }
-            val now = mutableState.value as? NavigationState.Walking ?: return@launch
-            if (plan == null) {
-                mutableState.value = now.copy(rerouting = false)
+            var origin = from
+            var kept = progress
+            while (true) {
+                val current = mutableState.value as? NavigationState.Walking ?: return@launch
+                val ahead = current.stops
+                    .filter { (kept == null || it.alongMeters > kept.alongMeters) && it.poi.id !in current.reached }
+                    .map { it.candidate }
+                val here = origin
+                val plan = try {
+                    withContext(compute) { planner.reroute(here, walk.end, ahead, walk.detour, walk.score, walk.circuity) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Offline, no way from here, or anything unexpected: the old route stays, and
+                    // the next try comes after another while off it.
+                    null
+                }
+                val now = mutableState.value as? NavigationState.Walking ?: return@launch
+                if (plan == null) {
+                    mutableState.value = now.copy(rerouting = false)
+                    return@launch
+                }
+                if (plan.stops.any { it.poi.id in now.reached }) {
+                    origin = now.fix?.position ?: origin
+                    kept = now.progress ?: kept
+                    continue
+                }
+                val course = Course(plan, start = origin, end = walk.end, rerouted = true)
+                this@NavigationSession.course = course
+                passing.setStops(plan.stops.map { it.candidate })
+                offRoute.reset()
+                val walked = now.progress?.alongMeters ?: kept?.alongMeters ?: 0.0
+                mutableState.value = now.copy(
+                    route = plan.route,
+                    pathMeters = course.tracker.pathMeters,
+                    stops = plan.stops,
+                    progress = null,
+                    near = emptyList(),
+                    rerouting = false,
+                    behindMeters = now.behindMeters + walked,
+                    behind = now.behind + now.stops.filter { it.poi.id in now.reached }.map { it.copy(alongMeters = now.behindMeters + it.alongMeters) },
+                )
                 return@launch
             }
-            val course = Course(plan, start = from, end = walk.end, rerouted = true)
-            this@NavigationSession.course = course
-            passing.setStops(plan.stops.map { it.candidate })
-            offRoute.reset()
-            val walked = now.progress?.alongMeters ?: progress?.alongMeters ?: 0.0
-            mutableState.value = now.copy(
-                route = plan.route,
-                pathMeters = course.tracker.pathMeters,
-                stops = plan.stops,
-                progress = null,
-                near = emptyList(),
-                rerouting = false,
-                behindMeters = now.behindMeters + walked,
-                behind = now.behind + now.stops.filter { it.poi.id in now.reached }.map { it.copy(alongMeters = now.behindMeters + it.alongMeters) },
-            )
         }
     }
 

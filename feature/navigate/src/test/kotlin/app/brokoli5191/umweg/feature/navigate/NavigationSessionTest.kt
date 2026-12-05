@@ -146,6 +146,42 @@ class NavigationSessionTest {
     }
 
     @Test
+    fun aStopReachedWhileThePlannerWorksIsNotInTheNewRoute() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(100.0, 0.0)
+        // The router is slow with the walk through the stops; the baseline it asks for first is quick.
+        var slow = true
+        router.latency = { waypoints -> if (waypoints.size > 2 && slow) 3_000L.also { slow = false } else 0L }
+        repeat(10) { walkTo(100.0, 80.0) }
+        walkTo(100.0, 80.0)
+        assertTrue(session.walking.rerouting)
+        assertEquals(2, router.requests.size)
+        // The first answer would lead through both stops. Meanwhile the walker reaches the statue.
+        assertEquals(listOf(TestWalk.fountain.position, TestWalk.statue.position), router.requests.last().drop(1).dropLast(1).map { it.position })
+        walkTo(600.0, -5.0)
+        assertEquals(setOf(TestWalk.statue.id), session.walking.reached)
+        assertTrue(session.walking.rerouting)
+
+        advanceTimeBy(3_000)
+        runCurrent()
+        // A second plan from where the walker is, and without the statue, which is behind them.
+        assertFalse(session.walking.rerouting)
+        val second = router.requests.drop(2)
+        assertTrue(second.isNotEmpty())
+        assertEquals(at(600.0, -5.0), second.first().first().position)
+        assertTrue(second.none { request -> request.any { it.position == TestWalk.statue.position } })
+        val walking = session.walking
+        assertEquals(at(600.0, -5.0), walking.route.path.first())
+        assertTrue(walking.stops.none { it.poi.id == TestWalk.statue.id })
+        assertEquals(listOf(TestWalk.statue), walking.behind.map { it.poi })
+        assertEquals(setOf(TestWalk.statue.id), walking.reached)
+        // The statue was counted once.
+        assertEquals(listOf(TestWalk.statue), visits.recorded)
+    }
+
+    @Test
     fun aNewRouteIsPlannedOffTheMainThread() = runTest(dispatcher) {
         val compute = CountingDispatcher(StandardTestDispatcher(testScheduler))
         val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime }, compute = compute)
