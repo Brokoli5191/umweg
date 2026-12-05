@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.feature.navigate
 
 import app.brokoli5191.umweg.core.data.location.LocationReadiness
+import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.nav.OffRouteDetector
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import app.brokoli5191.umweg.core.wander.route.RoutingException
@@ -266,6 +267,65 @@ class NavigationSessionTest {
         val last = events.filterIsInstance<NavigationEvent.Announce>().last()
         assertEquals(ManeuverKind.Arrive, last.announcement.maneuver.maneuver.kind)
         assertEquals(announced + 1, events.filterIsInstance<NavigationEvent.Announce>().size)
+    }
+
+    /** The test walk on a path with a point every 25 m, so a fix near the end is not hidden by long segments. */
+    private fun denseWalk(): Walk {
+        val walk = TestWalk.walk()
+        val route = walk.plan.route.copy(path = (0..32).map { at(it * 25.0, 0.0) }, maneuvers = TestWalk.route.maneuvers.dropLast(1) + TestWalk.route.maneuvers.last().copy(pathIndex = 32))
+        return Walk(
+            plan = walk.plan.copy(route = route),
+            end = walk.end,
+            detour = walk.detour,
+            score = walk.score,
+            others = walk.others,
+            languages = walk.languages,
+        )
+    }
+
+    @Test
+    fun twoCoarseFixesNearTheEndChangeNothingButThePosition() = runTest(dispatcher) {
+        val session = session()
+        val events = events(session)
+        session.start(denseWalk())
+        runCurrent()
+        for (x in 25..600 step 25) walkTo(x.toDouble(), 0.0)
+        val before = session.walking
+        val announced = events.filterIsInstance<NavigationEvent.Announce>().size
+
+        repeat(2) {
+            advanceTimeBy(1_000)
+            location.send(at(795.0, 0.0), accuracyMeters = 120f)
+            runCurrent()
+            val after = session.walking
+            assertEquals(before.progress, after.progress)
+            assertEquals(before.extraSeconds, after.extraSeconds, 0.0)
+            assertEquals(announced, events.filterIsInstance<NavigationEvent.Announce>().size)
+        }
+        // The next poor fix is followed from where the walker was.
+        advanceTimeBy(1_000)
+        location.send(at(610.0, 0.0), accuracyMeters = 120f)
+        runCurrent()
+        assertEquals(610.0, session.walking.progress!!.alongMeters, 1.0)
+        assertTrue(router.requests.isEmpty())
+    }
+
+    @Test
+    fun aCoarseFixPastTheEndDoesNotKeepTheArrivalFromBeingAnnounced() = runTest(dispatcher) {
+        val session = session()
+        val events = events(session)
+        session.start(denseWalk())
+        runCurrent()
+        for (x in 25..650 step 25) walkTo(x.toDouble(), 0.0)
+        advanceTimeBy(1_000)
+        location.send(at(810.0, 0.0), accuracyMeters = 120f)
+        runCurrent()
+        assertTrue(session.state.value is NavigationState.Walking)
+
+        walkTo(790.0, 0.0)
+        assertTrue(session.state.value is NavigationState.Arrived)
+        val last = events.filterIsInstance<NavigationEvent.Announce>().last()
+        assertEquals(ManeuverKind.Arrive, last.announcement.maneuver.maneuver.kind)
     }
 
     @Test

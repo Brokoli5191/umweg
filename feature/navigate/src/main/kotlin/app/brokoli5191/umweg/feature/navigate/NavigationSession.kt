@@ -154,9 +154,9 @@ class NavigationSession(
         val current = mutableState.value as? NavigationState.Walking ?: return
         val course = course ?: return
         val accuracy = fix.accuracyMeters?.toDouble()
-        val progress = course.tracker.update(fix.position, allowJump = !OffRouteDetector.isPoor(accuracy))
-        // A poor fix that the tracker puts at the end is no arrival: it changes nothing but the
-        // position, so no "arrived" is announced early and the countdown does not drop to zero.
+        val progress = course.tracker.update(fix.position, allowJump = !OffRouteDetector.isPoor(accuracy), mayArrive = PassingDetector.canReach(accuracy))
+        // A fix too coarse to reach a stop that the tracker puts at the end is no arrival: the tracker
+        // has not kept it either, so only the position changes and nothing is announced early.
         if (progress.arrived && !PassingDetector.canReach(accuracy)) {
             mutableState.value = current.copy(fix = fix)
             return
