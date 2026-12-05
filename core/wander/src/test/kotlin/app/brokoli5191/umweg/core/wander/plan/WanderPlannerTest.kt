@@ -77,6 +77,22 @@ class WanderPlannerTest {
     }
 
     @Test
+    fun aWalkTooLongDropsAsManyStopsAsItsOwnLengthSays() = runTest {
+        val left = place("left", 250.0, 120.0)
+        val middle = place("middle", 500.0, 120.0)
+        val right = place("right", 750.0, 120.0)
+        // The router's detour is nine times the estimate; the direct part is exact.
+        router.extraMeters = { waypoints -> 8 * 1.25 * (waypoints.map { it.position }.lengthMeters() - 1_000.0) }
+        val plan = plan(0.3, left, middle, right)
+
+        // One retry: the first walk says how many of the three can stay. The old loop dropped
+        // one stop per request and needed a third.
+        assertEquals(2, router.requests.size)
+        assertEquals(listOf("middle"), plan.stops.map { it.poi.id })
+        assertTrue(plan.route.durationSeconds <= 1_300.0)
+    }
+
+    @Test
     fun aWalkTheRouterCannotFindLosesAStop() = runTest {
         val near = place("near", 500.0, 50.0)
         val better = place("better", 300.0, 200.0, score = 2.0)
@@ -95,7 +111,9 @@ class WanderPlannerTest {
             place("d", 600.0, -10.0),
             place("e", 750.0, 40.0),
         )
-        router.extraMeters = { waypoints -> if (waypoints.size > 2) 10_000.0 else 0.0 }
+        router.failure = { waypoints ->
+            RoutingException(RoutingException.Reason.NoRoute, "no path").takeIf { waypoints.size > 2 }
+        }
         val plan = plan(0.3, *candidates)
 
         assertEquals(4, router.requests.size)
@@ -165,9 +183,10 @@ class WanderPlannerTest {
         }
         val plaque = place("plaque", 500.0, 50.0)
         val nextPlaque = place("next plaque", 500.3, 50.2)
-        val plan = plan(0.3, plaque, nextPlaque)
+        // A plan never picks both (they are one spot); a reroute keeps the stops it was given.
+        val plan = planner.reroute(strayed, end, listOf(plaque, nextPlaque), detour = 0.5, score = score)
         assertEquals(setOf("plaque", "next plaque"), plan.stops.map { it.poi.id }.toSet())
-        assertEquals(3, router.requests.single().size)
+        assertEquals(3, router.requests.last().size)
     }
 
     @Test
@@ -175,7 +194,7 @@ class WanderPlannerTest {
         // Like Valhalla on the FOSSGIS servers, which answers error 150 past 10 locations.
         val most = 10
         router.failure = { if (it.size > most) RoutingException(RoutingException.Reason.Unavailable, "Exceeded max locations") else null }
-        val points = (1..6).map { place("p$it", it * 120.0, 5.0) }
+        val points = (1..6).map { place("p$it", it * 100.0 + 50.0, 5.0) }
         val stretches = (1..4).map { i ->
             Candidate(
                 Poi("s$i", Category.Tree, at(i * 200.0, 10.0), Attribution(SourceKind.CityData, "CC BY 4.0")),

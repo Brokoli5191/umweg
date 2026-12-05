@@ -196,10 +196,11 @@ Let A = start, B = destination.
 4. **Scoring** per candidate: category weight (global default, overridable per city pack) × richness (has image +, has a text in the app language +, curated ++) × novelty (−, if already visited in the last 30 days and stored locally). Suppress near-duplicates across sources within 25 m (prefer a shared Wikidata QID, then name similarity) and keep the higher score.
 5. **Selection (orienteering heuristic):**
    - Start with an empty stop list.
-   - Greedy insertion: for each candidate, compute the cheapest insertion position in the current sequence by haversine × circuity. Pick the candidate with the best `score / addedDistance` ratio while the estimated total stays ≤ `Dmax`.
+   - Greedy insertion: for each candidate, compute the cheapest insertion position in the current sequence by haversine × circuity. Pick the candidate with the best `score / max(addedDistance, floor)` ratio while the estimated total stays ≤ `Dmax`. `floor` is a stop's share of the extra distance, `(Dmax − L0) / 8`, and at least 10 m: within its share a stop's cost does not count against it, so in a dense city a bigger detour reaches further out instead of filling up with places right on the way. On equal ratios the place that reaches further out wins, then the smaller id.
+   - A candidate within 30 m of a stop already chosen is passed there anyway and is not chosen.
    - Order the stops by their projection onto the A→B axis to avoid zig-zags and U-turns, then run a 2-opt pass.
    - Cap at 8 stops.
-6. **Verify:** request the real route A → stops → B with Valhalla. If it is longer than `Tmax`, drop the stop with the worst score/cost and retry (max 3 iterations). If it is much shorter than the budget, try one more insertion.
+6. **Verify:** request the real route A → stops → B with Valhalla. If it is longer than `Tmax`, scale the detour part of the estimate to the router's detour (never down), drop the stops with the worst score/cost until the scaled estimate fits `Dmax`, and retry (at most 3 retries, then the direct walk). A route the router cannot find loses its worst stop. If it is much shorter than the budget, try one more insertion.
 7. **Detour = 0** returns the baseline route with only the stops that lie within 30 m of it.
 8. Output a `WanderPlan`: polyline, maneuvers, stops (with the distance along the route), `T`, `T − T0`, and the baseline polyline (for the dashed line).
 

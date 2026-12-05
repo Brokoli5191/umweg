@@ -190,3 +190,12 @@ How Umweg uses the APIs (all action API, `umweg.wikipediaApiUrl` with `%s` for t
   `limit` is 12,000 features (about 3 MB an answer): such a block takes one cut-off answer and
   four parts, where the default of 5,000, split in quarters, took 21 requests (measured
   2026-12-05).
+
+## Recorded places in the planner's tests
+
+`core/wander/src/test/resources/live/` holds the places around three walks in Vienna as the
+app found and scored them on 2026-12-05, for `LiveWalksTest`: the direct walk, the positions
+and scores of the places and the ends of tree stretches, without names or source ids. The
+places come from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), Wikipedia and Stadt
+Wien's open data ("Datenquelle: Stadt Wien – data.wien.gv.at", CC BY 4.0); the direct walks
+from Valhalla on OpenStreetMap data.
