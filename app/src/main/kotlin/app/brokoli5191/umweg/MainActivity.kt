@@ -103,17 +103,23 @@ class MainActivity : AppCompatActivity() {
         takeStop(intent)
     }
 
-    /** Remembers the stop of a tapped notification, but only while a walk is on; otherwise forgets one. */
+    /** Remembers the stop of a tapped notification while a walk is on or has just arrived; otherwise forgets one. */
     private fun takeStop(intent: Intent) {
-        val walking = (application as UmwegApplication).container.navigation.state.value is NavigationState.Walking
-        val stop = stopToOpen(intent, walking)
-        if (stop != null || !walking) openStop.value = stop
+        val active = (application as UmwegApplication).container.navigation.state.value !is NavigationState.Idle
+        val stop = stopToOpen(intent, active)
+        if (stop != null || !active) openStop.value = stop
     }
 }
 
-/** The stop a notification's [intent] asks to open; none when no walk is [walking], whose stops it could be. */
-internal fun stopToOpen(intent: Intent, walking: Boolean): String? =
-    if (walking) intent.getStringExtra(NavigationHost.EXTRA_STOP) else null
+/**
+ * The stop a notification's [intent] asks to open; none when no walk is [active] (walking, or
+ * on the arrival screen), whose stops it could be, or when Android redelivers the intent from
+ * Recents, where it may be the one the task started with, long ago.
+ */
+internal fun stopToOpen(intent: Intent, active: Boolean): String? {
+    val fromRecents = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    return if (active && !fromRecents) intent.getStringExtra(NavigationHost.EXTRA_STOP) else null
+}
 
 /** Tells [onEnded] when a walk has ended, and whether it reached the destination. */
 @Composable

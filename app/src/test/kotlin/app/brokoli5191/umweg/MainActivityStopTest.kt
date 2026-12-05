@@ -17,13 +17,19 @@ class MainActivityStopTest {
     private val tapped = Intent().putExtra(NavigationHost.EXTRA_STOP, "osm:node/1")
 
     @Test
-    fun aTappedNotificationOpensItsStopWhileWalking() {
-        assertEquals("osm:node/1", stopToOpen(tapped, walking = true))
-        assertNull(stopToOpen(Intent(), walking = true))
+    fun aTappedNotificationOpensItsStopWhileWalkingOrArrived() {
+        assertEquals("osm:node/1", stopToOpen(tapped, active = true))
+        assertNull(stopToOpen(Intent(), active = true))
     }
 
     @Test
     fun anOldNotificationOpensNothingWhenNoWalkIsOn() {
-        assertNull(stopToOpen(tapped, walking = false))
+        assertNull(stopToOpen(tapped, active = false))
+    }
+
+    @Test
+    fun anIntentRedeliveredFromRecentsOpensNothing() {
+        val old = Intent(tapped).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull(stopToOpen(old, active = true))
     }
 }
