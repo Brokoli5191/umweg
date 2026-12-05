@@ -63,7 +63,7 @@ class PoiRepositoryTest {
         database = Room.inMemoryDatabaseBuilder(context, PoiDatabase::class.java)
             .setDriver(AndroidSQLiteDriver())
             .build()
-        repository = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 2)
+        repository = PoiRepository(database.dao(), clock = { now }, ticker = { now }, maxBlockCells = 2)
     }
 
     @After
@@ -90,8 +90,12 @@ class PoiRepositoryTest {
         /** Runs just before a request fails, e.g. to let the fake clock pass as a timeout does. */
         var beforeFailure: () -> Unit = {}
 
+        /** Runs at the start of every request, given the number of requests so far; may throw. */
+        var beforeFetch: (Int) -> Unit = {}
+
         override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
             attempts += box
+            beforeFetch(attempts.size)
             if (failing) {
                 beforeFailure()
                 throw IOException("offline")
@@ -524,6 +528,65 @@ class PoiRepositoryTest {
         assertEquals(1, loaded.batch.places.size)
     }
 
+    /** A repository with a monotonic clock of its own, [tick], apart from the cache's [now]. */
+    private fun withTicker(tick: () -> Long) = PoiRepository(database.dao(), clock = { now }, ticker = tick, maxBlockCells = 2)
+
+    /** Six cells wide: three blocks of two cells. */
+    private val wide = BoundingBox(south = 48.2035, west = 16.3720, north = 48.2065, east = 16.4280)
+
+    @Test
+    fun blocksThatEachTookAWhileAndAThirdThatFailsAtOnceStartNoBackOff() = runTest {
+        var tick = 0L
+        val repository = withTicker { tick }
+        val source = FakeSource()
+        source.beforeFetch = { n ->
+            if (n == 3) throw IOException("refused")
+            tick += 5_000
+        }
+        // 5 s + 5 s + 0 s: the load took 10 s, but the request that failed took no time.
+        assertTrue(repository.load(source, wide, listOf("de")).failed)
+        assertEquals(3, source.attempts.size)
+        source.beforeFetch = { throw IOException("refused") }
+        assertTrue(repository.load(source, wide, listOf("de")).failed)
+        assertTrue(source.attempts.size > 3)
+    }
+
+    @Test
+    fun aSlowRequestThatFailsStartsTheBackOffWhateverTheLoadBefore() = runTest {
+        var tick = 0L
+        val repository = withTicker { tick }
+        val source = FakeSource()
+        source.beforeFetch = { n ->
+            if (n == 2) {
+                tick += PoiRepository.SLOW_FAILURE.inWholeMilliseconds
+                throw IOException("timeout")
+            }
+        }
+        assertTrue(repository.load(source, wide, listOf("de")).failed)
+        assertEquals(2, source.attempts.size)
+        assertTrue(repository.load(source, wide, listOf("de")).failed)
+        assertEquals(2, source.attempts.size)
+    }
+
+    @Test
+    fun aBusyServerStartsTheBackOffHoweverFastItAnswered() = runTest {
+        for (code in listOf(429, 503, 504)) {
+            repository.forgetFailures()
+            val source = FakeSource().apply { error = SourceUnavailableException("busy", httpCode = code) }
+            assertTrue(repository.load(source, box, listOf("de")).failed)
+            assertTrue(repository.load(source, box, listOf("de")).failed)
+            assertEquals("HTTP $code", 1, source.attempts.size)
+        }
+    }
+
+    @Test
+    fun aFastOtherHttpErrorStartsNoBackOff() = runTest {
+        val source = FakeSource().apply { error = SourceUnavailableException("broken", httpCode = 500) }
+        repository.load(source, box, listOf("de"))
+        repository.load(source, box, listOf("de"))
+        assertEquals(2, source.attempts.size)
+    }
+
     @Test
     fun aFailureJustUnderTheLimitStartsNoBackOffAndOneAtTheLimitDoes() = runTest {
         val source = FakeSource().apply { failing = true }
@@ -579,7 +642,7 @@ class PoiRepositoryTest {
         repository.load(source, box, listOf("en"))
         assertEquals(2, source.attempts.size)
         // A whole source has its own mark (a fresh repository: the fake shares its id).
-        val other = PoiRepository(database.dao(), clock = { now })
+        val other = PoiRepository(database.dao(), clock = { now }, ticker = { now })
         val whole = FakeSource(whole = true).apply { failing = true; slowly() }
         other.load(whole, box, listOf("de"))
         other.load(whole, box, listOf("de"))

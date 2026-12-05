@@ -17,11 +17,17 @@ internal class HttpResult(val code: Int, val body: String) {
 
     /** The body, or [SourceUnavailableException] if the server did not answer with success. */
     fun successBody(source: String): String =
-        if (isSuccessful) body else throw SourceUnavailableException("$source answered HTTP $code")
+        if (isSuccessful) body else throw SourceUnavailableException("$source answered HTTP $code", httpCode = code)
 }
 
-/** A data source could not be reached or did not answer usefully. */
-open class SourceUnavailableException(message: String, cause: Throwable? = null) : IOException(message, cause)
+/**
+ * A data source could not be reached or did not answer usefully. [httpCode] is the status the
+ * server answered with, if it did.
+ */
+open class SourceUnavailableException(message: String, cause: Throwable? = null, val httpCode: Int? = null) : IOException(message, cause) {
+    /** The server said it is busy or overloaded (429, 503, 504): asking again at once only adds load. */
+    val serverBusy: Boolean get() = httpCode == 429 || httpCode == 503 || httpCode == 504
+}
 
 /**
  * The server answered, but the query timed out or ran out of memory. Asking for a smaller area

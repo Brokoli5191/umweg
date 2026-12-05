@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.data.cache
 
 import app.brokoli5191.umweg.core.data.net.QueryTooBigException
+import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.PoiSource
@@ -32,6 +33,8 @@ import kotlin.time.Duration.Companion.seconds
 class PoiRepository internal constructor(
     private val dao: PoiDao,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Milliseconds on a monotonic clock, to time requests; [clock] only dates the cache and the back-off. */
+    private val ticker: () -> Long = { System.nanoTime() / 1_000_000 },
     private val maxBlockCells: Int = MAX_BLOCK_CELLS,
 ) {
     constructor(database: PoiDatabase) : this(database.dao())
@@ -47,13 +50,17 @@ class PoiRepository internal constructor(
      * the load is asked in quarters straight away. A quarter, a part or a single cell that is
      * too big fails the load. So a load waits for at most two too-big answers.
      *
-     * A source whose failed load took [SLOW_FAILURE] or longer is not asked again for
-     * [FAILURE_BACK_OFF]: a slow or overloaded server would otherwise keep every replan waiting
-     * for its timeout. Within that time the answer comes from the cache at once, with
-     * [Loaded.failed] set, as after a failure. A failure that came at once (no network for a
-     * moment, a refused connection, an unreadable answer) starts no back-off, so the next load
-     * asks again. A success ends the back-off, and so does [forgetFailures]. A cancelled load
-     * is no failure.
+     * A source is not asked again for [FAILURE_BACK_OFF] after a request of it that failed
+     * after [SLOW_FAILURE] or longer (that one request is timed, on a monotonic clock, not the
+     * whole load: several blocks that each took a while are no slow failure; a request's time
+     * includes any wait in the HTTP client's queue, which holds two calls per host while a
+     * source asks for its blocks one at a time), or that the server answered with 429, 503 or
+     * 504 (busy), however fast: a slow or overloaded server would otherwise keep every replan
+     * waiting for its timeout or be asked again while it is refusing. Within that time the
+     * answer comes from the cache at once, with [Loaded.failed] set, as after a failure. Any
+     * other fast failure (no network for a moment, a refused connection, an unreadable answer)
+     * starts no back-off, so the next load asks again. A success ends the back-off, and so does
+     * [forgetFailures]. A cancelled load is no failure.
      *
      * @param skip true for the box of a cell that need not be asked for (another source has it
      *   all); a block holds such a cell only when it has others to ask for. Not for whole sources.
@@ -64,33 +71,52 @@ class PoiRepository internal constructor(
         val lastFailure = failedAt[key]
         if (lastFailure != null && now - lastFailure in 0 until FAILURE_BACK_OFF.inWholeMilliseconds) return Loaded(read(key, box), true)
         val freshSince = now - source.ttl.inWholeMilliseconds
+        val timing = Timing()
         val failed = try {
-            if (source.whole) refreshWhole(source, key, languages, now, freshSince) else refreshCells(source, key, box, languages, now, freshSince, skip)
+            if (source.whole) refreshWhole(source, key, languages, now, freshSince, timing) else refreshCells(source, key, box, languages, now, freshSince, skip, timing)
             failedAt.remove(key)
             false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // An unreadable answer or a full disk is a failed source like an unreachable one.
-            // Only a failure that took long starts the back-off (see [SLOW_FAILURE]).
-            val failedNow = clock()
-            if (failedNow - now >= SLOW_FAILURE.inWholeMilliseconds) failedAt[key] = failedNow else failedAt.remove(key)
+            // Only a slow request or a busy server starts the back-off (see [SLOW_FAILURE]).
+            val slow = timing.failure === e && timing.tookMillis >= SLOW_FAILURE.inWholeMilliseconds
+            val busy = e is SourceUnavailableException && e.serverBusy
+            if (slow || busy) failedAt[key] = clock() else failedAt.remove(key)
             true
         }
         return Loaded(read(key, box), failed)
     }
 
-    private suspend fun refreshWhole(source: PoiSource, key: String, languages: List<String>, now: Long, freshSince: Long) {
+    /** How long the request that failed took, and its exception, for [load]. */
+    private class Timing(var failure: Exception? = null, var tookMillis: Long = 0)
+
+    /** Runs a request of a source, noting how long it took if it fails. */
+    private suspend fun <T> timed(timing: Timing, request: suspend () -> T): T {
+        val start = ticker()
+        try {
+            return request()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            timing.failure = e
+            timing.tookMillis = ticker() - start
+            throw e
+        }
+    }
+
+    private suspend fun refreshWhole(source: PoiSource, key: String, languages: List<String>, now: Long, freshSince: Long, timing: Timing) {
         if (dao.freshCells(key, listOf(Cells.WHOLE), freshSince).isNotEmpty()) return
-        val batch = source.fetch(WORLD, languages)
+        val batch = timed(timing) { source.fetch(WORLD, languages) }
         dao.replaceAll(key, placeRows(key, batch.places, now), treeRows(key, batch.trees, now), CoverageRow(key, Cells.WHOLE, now))
     }
 
-    private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long, skip: (BoundingBox) -> Boolean) {
+    private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long, skip: (BoundingBox) -> Boolean, timing: Timing) {
         val cells = Cells.covering(box).filterNot { skip(Cells.bounds(listOf(it))) }
         val fresh = freshCells(key, cells, freshSince)
         val tooBig = TooBig()
-        for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now, tooBig)
+        for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now, tooBig, timing)
     }
 
     /** The cells of [cells] fetched since [freshSince], asked for in chunks that stay below SQLite's limit on variables. */
@@ -109,22 +135,22 @@ class PoiRepository internal constructor(
      * asked without [retry], or a single cell that is too big fails the load, so that an
      * overloaded server is not asked dozens of times.
      */
-    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long, tooBig: TooBig, retry: Boolean = true) {
+    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long, tooBig: TooBig, timing: Timing, retry: Boolean = true) {
         if (retry && tooBig.seen && block.cells.size > 1) {
-            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry = false)
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, timing, retry = false)
             return
         }
         val counted = try {
-            source.fetchCounted(block.box, languages)
+            timed(timing) { source.fetchCounted(block.box, languages) }
         } catch (e: QueryTooBigException) {
             if (!retry || block.cells.size == 1) throw e
             tooBig.seen = true
-            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry = false)
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, timing, retry = false)
             return
         }
         val batch = counted.batch
         if (batch.truncated && block.cells.size > 1) {
-            for (part in Cells.split(block, partsFor(counted))) fetch(source, key, part, languages, now, tooBig, retry)
+            for (part in Cells.split(block, partsFor(counted))) fetch(source, key, part, languages, now, tooBig, timing, retry)
             return
         }
         val b = block.box
@@ -201,7 +227,7 @@ class PoiRepository internal constructor(
         val FAILURE_BACK_OFF = 3.minutes
 
         /**
-         * How long a failed load must have taken to start the back-off. The clients wait 10 s at
+         * How long a request must have taken before it failed to start the back-off. The clients wait 10 s at
          * most for a connection, and Overpass up to 35 s for an answer (see `AppContainer`), so a
          * server that does not answer costs at least this much per request; a lost network fails
          * in less (no address, no route, a refused connection) and is no reason to stop asking.

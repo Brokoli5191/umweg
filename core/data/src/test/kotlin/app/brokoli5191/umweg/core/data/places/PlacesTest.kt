@@ -84,7 +84,7 @@ class PlacesTest {
         val root = File(checkNotNull(System.getProperty("umweg.rootDir"))).resolve("app/src/main/assets")
         places = Places(
             cities = { CityAssets.read(list = { root.resolve(it).list()?.toList().orEmpty() }, open = { root.resolve(it).takeIf(File::isFile)?.readText() }) },
-            repository = PoiRepository(database.dao(), clock = { now }),
+            repository = PoiRepository(database.dao(), clock = { now }, ticker = { now }),
             global = listOf(Fake("osm"), Fake("wikipedia")),
             fallbackTrees = FakeTrees("osm-trees"),
             citySource = { pack, spec -> Fake("${pack.id}/${spec.id}") },
