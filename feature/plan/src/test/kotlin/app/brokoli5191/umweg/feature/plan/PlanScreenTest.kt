@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -166,13 +167,14 @@ class PlanScreenTest {
     }
 
     @Test
-    fun theNoteAndItsRetryButtonSitBelowTheSummaryInTheFullWidth() {
+    fun theNoteAndItsRetryButtonSitAboveThePinnedSummaryInTheFullWidth() {
         setLargeFontContent { PlanPanel(state(RouteNote.PlacesFailed), Recorder(), onStart = {}) }
         val start = compose.onNodeWithText(text(R.string.plan_start).lowercase()).getBoundsInRoot()
         val note = compose.onNodeWithText(text(R.string.plan_note_places_failed)).getBoundsInRoot()
         val retry = compose.onNodeWithText(text(R.string.plan_retry).lowercase()).getBoundsInRoot()
-        // Not in a column beside the start button, where the words ran one to a line.
-        assertTrue("note ${note.top} below the button ${start.bottom}", note.top >= start.bottom)
+        // Not in a column beside the start button, where the words ran one to a line. The
+        // summary with the button is pinned at the bottom; the note scrolls above it.
+        assertTrue("note ${note.bottom} above the button ${start.top}", note.bottom <= start.top)
         assertTrue("the note uses the width: ${note.width}", note.width > 250.dp)
         assertTrue(retry.top >= note.bottom)
     }
@@ -184,7 +186,8 @@ class PlanScreenTest {
         }
         assertTrue(compose.onNodeWithTag("panel").getBoundsInRoot().height <= 220.dp)
         compose.onNodeWithText(text(R.string.plan_retry).lowercase()).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.plan_start).lowercase()).performScrollTo().assertIsDisplayed()
+        // The summary with the start button is pinned: no scrolling needed.
+        compose.onNodeWithText(text(R.string.plan_start).lowercase()).assertIsDisplayed()
     }
 
     @Test
@@ -196,7 +199,7 @@ class PlanScreenTest {
             }
         }
         setLargeFontContent {
-            PlanPanel(state(RouteNote.PlacesFailed).copy(detourStop = 0), actions, onStart = {}, maxHeight = 220.dp)
+            PlanPanel(state(RouteNote.PlacesFailed).copy(detourStop = 0), actions, onStart = {}, maxHeight = 360.dp)
         }
         compose.onNodeWithContentDescription(text(R.string.detour_control)).performTouchInput { swipeRight() }
         assertEquals(DetourPercents.lastIndex, chosen.lastOrNull())
@@ -217,6 +220,81 @@ class PlanScreenTest {
         val gear = compose.onNodeWithContentDescription(text(R.string.plan_settings)).getBoundsInRoot()
         assertTrue(gear.bottom <= panel.top)
     }
+
+    // The screen on small and on sideways windows, at both font scales.
+
+    private fun showScreen(state: PlanUiState, fontScale: Float) {
+        compose.setContent {
+            UmwegTheme {
+                CompositionLocalProvider(
+                    LocalInspectionMode provides true,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale),
+                ) {
+                    PlanScreen(state, Recorder(), onStart = {}, onSettings = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun assertStartWhole(width: Dp, height: Dp, state: PlanUiState, fontScale: Float, button: Int = R.string.plan_start) {
+        showScreen(state, fontScale)
+        val node = compose.onNodeWithText(text(button).lowercase())
+        node.assertIsDisplayed()
+        val bounds = node.getBoundsInRoot()
+        assertTrue("the button is ${bounds.top}..${bounds.bottom}", bounds.top >= 0.dp && bounds.bottom <= height)
+        assertTrue("the button is ${bounds.left}..${bounds.right}", bounds.left >= 0.dp && bounds.right <= width)
+    }
+
+    private val offline = PlanUiState(
+        destinationQuery = destination.name,
+        destination = destination,
+        route = RouteState.Failed(RouteFailure.Unavailable),
+    )
+
+    @Test
+    fun theStartButtonIsWholeOnASmallPhoneAtFontScale1() = assertStartWhole(360.dp, 640.dp, state(RouteNote.PlacesFailed), 1f)
+
+    @Test
+    fun theStartButtonIsWholeOnASmallPhoneAtFontScale2() = assertStartWhole(360.dp, 640.dp, state(RouteNote.PlacesFailed), 2f)
+
+    @Test
+    fun theRetryButtonIsWholeOnASmallPhoneAtFontScale2() = assertStartWhole(360.dp, 640.dp, offline, 2f, R.string.plan_retry)
+
+    @Test
+    @Config(qualifiers = "de-w891dp-h411dp-land")
+    fun theStartButtonIsWholeOnASidewaysPhoneAtFontScale1() = assertStartWhole(891.dp, 411.dp, state(RouteNote.NoPlaces), 1f)
+
+    @Test
+    @Config(qualifiers = "de-w891dp-h411dp-land")
+    fun theStartButtonIsWholeOnASidewaysPhoneAtFontScale2() = assertStartWhole(891.dp, 411.dp, state(RouteNote.NoPlaces), 2f)
+
+    @Test
+    @Config(qualifiers = "de-w891dp-h411dp-land")
+    fun theRetryButtonIsWholeOnASidewaysPhoneAtFontScale2() = assertStartWhole(891.dp, 411.dp, offline, 2f, R.string.plan_retry)
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun theStartButtonIsWholeOnASmallSidewaysPhoneAtFontScale2() = assertStartWhole(640.dp, 360.dp, state(RouteNote.PlacesFailed), 2f)
+
+    private fun assertOneColumnAtTheStart(scale: Float) {
+        showScreen(state(RouteNote.TooLong), scale)
+        val column = compose.onNodeWithTag(PlanColumnTag).getBoundsInRoot()
+        assertTrue("the column ends at ${column.right}", column.right <= 891.dp / 2 + 8.dp)
+        assertEquals(0.dp, column.left)
+        assertEquals(411.dp, column.height)
+        assertEquals(sideColumnWidth(891.dp, 0.dp), column.width)
+        compose.onNodeWithContentDescription(text(R.string.plan_settings)).assertIsDisplayed()
+        compose.onNodeWithTag(PanelTag).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun onASidewaysPhoneTheHeaderAndPanelStandInOneColumnAtTheStart() = assertOneColumnAtTheStart(1f)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun theSidewaysColumnStaysHalfTheWindowAtFontScale2() = assertOneColumnAtTheStart(2f)
 
     // Suggestions.
 

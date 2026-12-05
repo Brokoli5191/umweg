@@ -40,8 +40,8 @@
     <string name="plan_extra">+%1$s&#160;detour</string>
     <!-- Plan screen: the start button, sets off on the planned walk. Shown in the hand font, lowercase. -->
     <string name="plan_start">off we go</string>
-    <string name="plan_failed_no_start">I don\'t know where you are. Enter a start above.</string>
-    <string name="plan_failed_rough_start">I only know roughly where you are. Enter a start above.</string>
+    <string name="plan_failed_no_start">I don\'t know where you are. Enter a starting point above.</string>
+    <string name="plan_failed_rough_start">I only know roughly where you are. Enter a starting point above.</string>
     <string name="plan_failed_no_route">I can\'t find a way on foot between these two.</string>
     <string name="plan_failed_too_far">Too far to walk.</string>
     <string name="plan_failed_unavailable">The route service is not answering right now.</string>
