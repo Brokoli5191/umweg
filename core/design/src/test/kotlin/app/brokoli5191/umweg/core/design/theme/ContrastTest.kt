@@ -44,8 +44,18 @@ class ContrastTest {
     }
 
     @Test
-    fun `error ink passes AA on paper`() {
-        forBothThemes { assertContrast("error on paper", error, paper) }
+    fun `error ink passes AA on paper and raised paper`() {
+        forBothThemes {
+            assertContrast("error on paper", error, paper)
+            // Error text also shows on sheets and cards.
+            assertContrast("error on paperRaised", error, paperRaised)
+        }
+    }
+
+    @Test
+    fun `the dim pen of the direct route reaches 3 to 1 on paper`() {
+        // WCAG 2.1 SC 1.4.11: graphics needed to understand the content.
+        forBothThemes { assertContrast("penDim on paper", penDim, paper, AA_GRAPHICS) }
     }
 
     @Test
@@ -92,14 +102,15 @@ class ContrastTest {
         DarkUmwegColors.block()
     }
 
-    private fun UmwegColors.assertContrast(what: String, foreground: Color, background: Color) {
+    private fun UmwegColors.assertContrast(what: String, foreground: Color, background: Color, minimum: Double = AA_BODY_TEXT) {
         val ratio = contrast(foreground, background)
         val theme = if (isDark) "dark" else "light"
-        assertTrue("$what ($theme): %.2f:1 is below 4.5:1".format(ratio), ratio >= AA_BODY_TEXT)
+        assertTrue("$what ($theme): %.2f:1 is below %.1f:1".format(ratio, minimum), ratio >= minimum)
     }
 
     companion object {
         private const val AA_BODY_TEXT = 4.5
+        private const val AA_GRAPHICS = 3.0
         private val HEX = Regex("#[0-9a-fA-F]{6}")
         private val PAINTED_COLORS = listOf("background-color", "fill-color", "line-color")
 

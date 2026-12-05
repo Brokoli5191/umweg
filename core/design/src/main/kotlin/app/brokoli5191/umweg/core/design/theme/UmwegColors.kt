@@ -40,7 +40,9 @@ val LightUmwegColors = UmwegColors(
     // WCAG AA for body text (4.5:1); see ContrastTest.
     inkMuted = Color(0xFF726F68),
     pen = Color(0xFF2236C4),
-    penDim = Color(0xFF9A988F),
+    // The spec's #9A988F reaches only 2.7:1 on paper. Darkened along the same hue to the
+    // 3:1 WCAG 2.1 asks of graphics (SC 1.4.11); see ContrastTest.
+    penDim = Color(0xFF939087),
     rule = Color(0xFF17171A).copy(alpha = 0.85f),
     error = Color(0xFFA8352B),
     isDark = false,
@@ -53,7 +55,8 @@ val DarkUmwegColors = UmwegColors(
     inkMuted = Color(0xFF9C998F),
     // Lifted: the light-mode blue fails contrast on dark paper.
     pen = Color(0xFF8FA3FF),
-    penDim = Color(0xFF5A5C66),
+    // The spec's #5A5C66 reaches only 2.5:1 on paper. Lightened along the same hue to 3:1.
+    penDim = Color(0xFF60626D),
     rule = Color(0xFFECE8DA).copy(alpha = 0.70f),
     error = Color(0xFFF2A497),
     isDark = true,

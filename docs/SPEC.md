@@ -82,6 +82,7 @@ The identity is **ink on paper**: warm off-white paper, near-black ink for text,
 | penDim (dashed direct route) | `#9A988F` | `#5A5C66` |
 | rule (hairlines) | `#17171A` @ 85 % | `#ECE8DA` @ 70 % |
 
+- The code departs from two values of this table for contrast, and `ContrastTest` checks both: inkMuted is `#726F68` in light mode, for 4.5:1 as body text on paper, and penDim is `#939087` light and `#60626D` dark, for the 3:1 that WCAG 2.1 (SC 1.4.11) asks of a line that carries meaning (the dashed direct route, the rest of the walk on the progress rail). penDim moved along its own hue by the smallest step that passes.
 - In dark mode the pen blue is lifted, because the light-mode blue fails contrast on dark paper. Verify WCAG AA (4.5:1) for pen-on-paper text in both themes with a unit test that computes contrast ratios, and adjust the hex values if the test fails.
 - In dark mode the navigation banner flips to `paperRaised` with an ink-colored outline, not pure white.
 - **Disable dynamic color / Material You** for the app UI. The palette is the identity. Use Material 3 (Compose `material3`) only as the component base and override every color, shape and typography token. (The *Material app icon* variant below is a separate thing.)
