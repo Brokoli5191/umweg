@@ -86,8 +86,14 @@ the owner decides.
   position that jumps back past a turn (a poor fix) has that turn, and the one after it,
   announced again. Remembering the announced maneuvers for the whole walk would stop that.
 - **Other places for screen readers.** The map gives TalkBack one action per stop, at most 31
-  (Compose allows 32 on one node), the route's stops first. With "Other places" on in a dense
-  city the rest can only be found by touch; a list of them, nearest first, would reach all.
+  (androidx.core has 32 ids for a view's custom actions), the route's stops first. With "Other
+  places" on in a dense city the rest can only be found by touch; a list of them, nearest
+  first, would reach all.
+- **Use more of a big detour once the walk has 8 stops.** The planner picks places by worth per
+  extra distance and stops at 8 (docs/SPEC.md, section 5), so a long detour fills its 8 stops
+  before it spends its time: in the recorded walks the plans use about two thirds of the extra
+  time the slider allows, and the "one more insertion" of step 6 cannot add a ninth. Swapping a
+  stop for one farther out while the walk is much shorter than the budget would use more of it.
 - **The number of stops in the summary.** The route summary gives the length, the time and the
   extra minutes; "3 stops" would tell what the detour holds before one looks at the map.
 - **Plan again after a walk that outlived the screen.** When the app is closed during a walk
