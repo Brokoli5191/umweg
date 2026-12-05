@@ -85,7 +85,7 @@ class FusedLocationSource internal constructor(
             ).build()
             val callback = object : LocationCallback() {
                 override fun onLocationResult(result: LocationResult) {
-                    result.lastLocation?.let { trySend(it.toFix()) }
+                    result.lastLocation?.toFix()?.let { trySend(it) }
                 }
             }
             try {
@@ -118,8 +118,16 @@ class FusedLocationSource internal constructor(
 private fun playServicesWork(context: Context): Boolean =
     GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
 
-private fun Location.toFix() = Fix(
-    position = LatLon(latitude, longitude),
-    bearing = if (hasBearing()) bearing else null,
-    accuracyMeters = if (hasAccuracy()) accuracy else null,
-)
+/**
+ * Null for a location with no real position (a mock provider can send NaN or out-of-range
+ * degrees): [LatLon] would throw on it, in the location callback or in [FusedLocationSource.current].
+ * A bearing or accuracy that is not a finite number is left out.
+ */
+internal fun Location.toFix(): Fix? {
+    if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+    return Fix(
+        position = LatLon(latitude, longitude),
+        bearing = if (hasBearing() && bearing.isFinite()) bearing else null,
+        accuracyMeters = if (hasAccuracy() && accuracy.isFinite()) accuracy else null,
+    )
+}

@@ -12,16 +12,21 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LastLocationRequest
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,9 +87,13 @@ class FusedLocationSourceTest {
      * A client whose current location never arrives and whose last location is [ageMs] old.
      * Like Play services it answers null for a last location older than the request allows.
      */
-    private fun client(ageMs: Long, lastRequests: MutableList<LastLocationRequest> = mutableListOf()): FusedLocationProviderClient {
+    private fun client(
+        ageMs: Long,
+        lastRequests: MutableList<LastLocationRequest> = mutableListOf(),
+        lastLatitude: Double = 48.2,
+    ): FusedLocationProviderClient {
         val location = Location("fused").apply {
-            latitude = 48.2
+            latitude = lastLatitude
             longitude = 16.37
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() - ageMs * 1_000_000
         }
@@ -121,5 +130,64 @@ class FusedLocationSourceTest {
         assertNull(withTimeoutOrNull(15_000) { source.current() })
         assertEquals(1, lastRequests.size)
         assertTrue(lastRequests.single().maxUpdateAgeMillis in 1..10 * 60_000L)
+    }
+
+    private fun location(lat: Double, lon: Double = 16.37) = Location("mock").apply {
+        latitude = lat
+        longitude = lon
+    }
+
+    @Test
+    fun aLocationWithoutARealPositionIsNoFix() {
+        assertNull(location(Double.NaN).toFix())
+        assertNull(location(48.2, Double.NaN).toFix())
+        assertNull(location(Double.POSITIVE_INFINITY).toFix())
+        assertNull(location(91.0).toFix())
+        assertNull(location(48.2, -181.0).toFix())
+        assertEquals(LatLon(48.2, 16.37), location(48.2).toFix()?.position)
+        assertNotNull(location(90.0, 180.0).toFix())
+    }
+
+    @Test
+    fun aBearingAndAccuracyArePassedOn() {
+        // Location.setBearing and setAccuracy themselves refuse NaN and infinity, so only valid ones get here.
+        val fix = location(48.2).apply {
+            bearing = 90f
+            accuracy = 5f
+        }.toFix()
+        assertEquals(90f, fix?.bearing)
+        assertEquals(5f, fix?.accuracyMeters)
+    }
+
+    @Test
+    fun anImpossibleLastPositionIsNoPositionAndNoCrash() = runTest {
+        val source = FusedLocationSource(app, client(ageMs = 0, lastLatitude = Double.NaN))
+        assertNull(withTimeoutOrNull(15_000) { source.current() })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updatesSkipImpossibleFixesAndKeepGoing() = runTest {
+        var callback: LocationCallback? = null
+        val updatesClient = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(FusedLocationProviderClient::class.java)) { _, method, args ->
+            when (method.name) {
+                "requestLocationUpdates" -> {
+                    callback = args[1] as LocationCallback
+                    Tasks.forResult<Void>(null)
+                }
+                "removeLocationUpdates" -> Tasks.forResult<Void>(null)
+                else -> error("unexpected ${method.name}")
+            }
+        } as FusedLocationProviderClient
+        val got = mutableListOf<Fix>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            FusedLocationSource(app, updatesClient).updates(precise = true).collect { got += it }
+        }
+        // Must not throw in the callback, which runs on the main looper in the app.
+        callback!!.onLocationResult(LocationResult.create(listOf(location(Double.NaN))))
+        callback!!.onLocationResult(LocationResult.create(listOf(location(91.0))))
+        callback!!.onLocationResult(LocationResult.create(listOf(location(48.2))))
+        job.cancel()
+        assertEquals(listOf(LatLon(48.2, 16.37)), got.map { it.position })
     }
 }
