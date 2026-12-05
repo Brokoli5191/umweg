@@ -14,7 +14,7 @@
 
     <string name="map_content_description">Map</string>
     <!-- Screen readers: an action on the map that opens a stop's details. %1$s is the place's
-         name, or its category for a place without one. -->
+         name, its category for a place without one, or a bundle's title ("5 stumbling stones"). -->
     <string name="map_open_stop">Open %1$s</string>
     <!-- Screen readers: what a tap on a source line does, "double tap to open". It opens the
          source's web page. -->
@@ -62,6 +62,8 @@
     <string name="stop_picture_by">picture: %1$s</string>
     <!-- Credit for a picture without a known author. -->
     <string name="stop_picture">picture</string>
-    <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name. -->
+    <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name, its category for a
+         place without one, or a bundle's title ("5 stumbling stones"). Languages with cases:
+         the name can be a plural title, so put it after a colon instead of a preposition. -->
     <string name="stop_picture_of">Picture of %1$s</string>
 </resources>

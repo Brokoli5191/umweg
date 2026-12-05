@@ -32,5 +32,5 @@
     <string name="stop_text_from">Text: %1$s</string>
     <string name="stop_picture_by">Bild: %1$s</string>
     <string name="stop_picture">Bild</string>
-    <string name="stop_picture_of">Bild von %1$s</string>
+    <string name="stop_picture_of">Bild: %1$s</string>
 </resources>

@@ -99,4 +99,32 @@ class BundleTextTest {
         val named = poi(members = members("Anna Roth", "Karl Roth", null, null))
         assertEquals("Anna Roth, Karl Roth und 2 weitere", named.memberNames(Locale.GERMANY, resources))
     }
+
+    @Test
+    fun theListIsWrittenInTheUiLanguageNotThePhones() {
+        // A French phone, the app in English (no French translation): the "and" is English.
+        val locale = uiListLocale(Locale.FRANCE, uiLanguage = "en")
+        assertEquals("en", locale.language)
+        val named = poi(members = members("Anna Roth", "Karl Roth", "Eva Roth"))
+        assertEquals("Anna Roth, Karl Roth, and Eva Roth", named.memberNames(locale, resources))
+        assertEquals("Anna Roth, Karl Roth und Eva Roth", named.memberNames(uiListLocale(Locale.US, uiLanguage = "de"), resources))
+    }
+
+    @Test
+    fun theRegionOfTheConfigurationIsKeptWhenTheLanguageMatches() {
+        assertEquals(Locale.UK, uiListLocale(Locale.UK, uiLanguage = "en"))
+        assertEquals(Locale.GERMANY, uiListLocale(Locale.GERMANY, uiLanguage = "de"))
+    }
+
+    @Test
+    fun aLicenseNameDoesNotBreak() {
+        assertEquals("CC\u00A0BY\u2011SA\u00A04.0", "CC BY-SA 4.0".unbreakable())
+        assertEquals("CC0\u00A01.0", "CC0 1.0".unbreakable())
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun theGermanPictureDescriptionNeedsNoCase() {
+        assertEquals("Bild: 5 Stolpersteine", resources.getString(R.string.stop_picture_of, "5 Stolpersteine"))
+    }
 }

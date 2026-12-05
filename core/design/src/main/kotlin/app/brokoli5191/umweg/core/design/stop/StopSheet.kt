@@ -9,17 +9,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -57,16 +63,26 @@ import java.util.Locale
 fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius)
+    // The hairline is drawn inside the sheet: the sheet's own modifier sits outside its offset,
+    // so a border there is drawn from the top of the screen, not around the sheet. No window
+    // insets on the content; the border holds the navigation bar's padding, so its bottom edge is
+    // the screen's. The top inset goes on the sheet's modifier instead: it lowers the highest the
+    // sheet can rise, so a tall sheet stops below the status bar rather than under it.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.border(1.dp, colors.hairline, shape),
         shape = shape,
         containerColor = colors.paperRaised,
         contentColor = colors.ink,
         tonalElevation = 0.dp,
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        StopDetails(stop, Modifier.navigationBarsPadding())
+        Column(Modifier.fillMaxWidth().border(1.dp, colors.hairline, shape)) {
+            BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
+            StopDetails(stop, Modifier.navigationBarsPadding())
+        }
     }
 }
 
@@ -88,7 +104,10 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GlyphIcon(stop.category.glyph, contentDescription = null)
             Spacer(Modifier.width(10.dp))
-            Text(category, style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
+            // A place without a name is titled by its category: no need to say it twice.
+            if (stop.hasOwnTitle) {
+                Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+            }
         }
         val title = stop.title()
         HandTitle(title, style = MaterialTheme.typography.headlineSmall)
@@ -108,7 +127,7 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
             }
         }
         stop.text?.let { Text(it.value, style = MaterialTheme.typography.bodyLarge) }
-        stop.memberNames(LocalConfiguration.current.locales[0], LocalContext.current.resources)?.let {
+        stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], stringResource(R.string.ui_language)), LocalContext.current.resources)?.let {
             Text(it, style = MaterialTheme.typography.bodyLarge)
         }
         Spacer(Modifier.height(4.dp))
@@ -120,7 +139,7 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
             }
             if (image != null) {
                 val author = image.credit?.let { stringResource(R.string.stop_picture_by, it) } ?: stringResource(R.string.stop_picture)
-                SourceLine(stringResource(R.string.stop_source_license, author, image.license.orEmpty()), image.page)
+                SourceLine(stringResource(R.string.stop_source_license, author, image.license.orEmpty().unbreakable()), image.page)
             }
         }
     }
@@ -143,6 +162,17 @@ internal fun Poi.memberNames(locale: Locale, resources: Resources): String? {
     return ListFormatter.getInstance(locale).format(items)
 }
 
+/**
+ * The locale to write a list of names in: the language the UI is shown in ([uiLanguage], from the
+ * `ui_language` resource), not the phone's, which can lack a translation. The region of the
+ * [configured] locale is kept when its language is the same.
+ */
+internal fun uiListLocale(configured: Locale, uiLanguage: String): Locale =
+    if (configured.language == uiLanguage) configured else Locale.forLanguageTag(uiLanguage)
+
+/** A license name that stays on one line: no-break spaces and hyphens ("CC BY-SA 4.0"). */
+internal fun String.unbreakable(): String = replace(' ', '\u00A0').replace('-', '\u2011')
+
 /** "from Wikipedia · CC BY-SA 4.0", or with [from] false just "Wikipedia · CC BY-SA 4.0". */
 @Composable
 private fun sourceLine(attribution: Attribution, from: Boolean): String {
@@ -158,7 +188,7 @@ private fun sourceLine(attribution: Attribution, from: Boolean): String {
         attribution.source == SourceKind.OpenStreetMap -> stringResource(R.string.stop_from_openstreetmap)
         else -> stringResource(R.string.stop_from_dataset, name)
     }
-    return attribution.license?.let { stringResource(R.string.stop_source_license, source, it) } ?: source
+    return attribution.license?.let { stringResource(R.string.stop_source_license, source, it.unbreakable()) } ?: source
 }
 
 /** A source line; one with a [link] is a 48 dp row that opens it. */
