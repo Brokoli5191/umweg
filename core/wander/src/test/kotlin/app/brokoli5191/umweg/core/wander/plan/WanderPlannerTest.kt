@@ -193,7 +193,20 @@ class WanderPlannerTest {
         val plan = plan(0.3, place("start", 10.0, 5.0), place("end", 995.0, 0.0))
         assertEquals(0, router.requests.size)
         assertSame(baseline, plan.route)
-        assertEquals(listOf("start", "end"), plan.stops.map { it.poi.id })
+        assertTrue(plan.stops.isEmpty())
+    }
+
+    @Test
+    fun theDirectWalkLeavesOutPlacesAtTheEndsLikeAPlannedDetourDoes() = runTest {
+        val atStart = place("fountain at start", 10.0, 5.0)
+        val atEnd = place("fountain at end", 980.0, 0.0)
+        val between = place("between", 500.0, 5.0)
+        val candidates = listOf(atStart, atEnd, between)
+        // Without a detour, and the fallback of a detour that did not fit, give the same stops.
+        assertEquals(listOf("between"), plan(0.0, *candidates.toTypedArray()).stops.map { it.poi.id })
+        assertEquals(listOf("between"), WanderPlanner.onTheWay(baseline, candidates, score, start, end).stops.map { it.poi.id })
+        router.failure = { RoutingException(RoutingException.Reason.NoRoute, "no way") }
+        assertEquals(listOf("between"), plan(0.3, *candidates.toTypedArray()).stops.map { it.poi.id })
     }
 
     @Test
