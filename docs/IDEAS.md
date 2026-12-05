@@ -94,3 +94,14 @@ the owner decides.
   city the rest can only be found by touch; a list of them, nearest first, would reach all.
 - **The number of stops in the summary.** The route summary gives the length, the time and the
   extra minutes; "3 stops" would tell what the detour holds before one looks at the map.
+- **Plan again after a walk that outlived the screen.** When the app is closed during a walk
+  (with Back, or swiped away from the recent apps) and the walk is ended later, the plan screen
+  opens empty: the plan that started the walk went with the screen. Keeping the last picks with
+  the walk would bring it back.
+- **Find the position again at Start.** A plan keeps the start it was made with. Started an hour
+  later, the walk begins at the old place and settles through a re-route after some seconds, with
+  stops chosen for the old start. Locating again when Start is tapped, and planning again if the
+  walker has moved, would avoid that.
+- **Clear the arrival note once seen.** The arrival notification stays until "Done" even when
+  the walker opens the app from the launcher and sees the arrival screen. It could go as soon as
+  the screen shows.
