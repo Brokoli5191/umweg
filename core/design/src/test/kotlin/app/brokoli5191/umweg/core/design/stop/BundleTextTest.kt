@@ -75,18 +75,18 @@ class BundleTextTest {
         val names = (1..8).map { "N$it" }
         assertEquals("N1, N2, N3, N4, N5, N6, N7, and N8", poi(members = members(*names.toTypedArray())).memberNames(Locale.US, resources))
         assertEquals(
-            "N1, N2, N3, N4, N5, N6, N7, N8, and 1 more",
+            "N1, N2, N3, N4, N5, N6, N7, N8, and 1\u00A0more",
             poi(members = members(*(names + "N9").toTypedArray())).memberNames(Locale.US, resources),
         )
         assertEquals(
-            "N1, N2, N3, N4, N5, N6, N7, N8, and 4 more",
+            "N1, N2, N3, N4, N5, N6, N7, N8, and 4\u00A0more",
             poi(members = members(*(names + "N9" + "N10" + "N11" + "N12").toTypedArray())).memberNames(Locale.US, resources),
         )
     }
 
     @Test
     fun unnamedMembersAreOnlyCounted() {
-        assertEquals("Anna Roth and 2 more", poi(members = members("Anna Roth", null, " ")).memberNames(Locale.US, resources))
+        assertEquals("Anna Roth and 2\u00A0more", poi(members = members("Anna Roth", null, " ")).memberNames(Locale.US, resources))
         // Nothing to list: the title says how many.
         assertNull(poi(members = members(null, null)).memberNames(Locale.US, resources))
         assertNull(poi(name = "Stephansdom").memberNames(Locale.US, resources))
@@ -97,7 +97,7 @@ class BundleTextTest {
     @Config(qualifiers = "de")
     fun theCountOfTheRestIsGerman() {
         val named = poi(members = members("Anna Roth", "Karl Roth", null, null))
-        assertEquals("Anna Roth, Karl Roth und 2 weitere", named.memberNames(Locale.GERMANY, resources))
+        assertEquals("Anna Roth, Karl Roth und noch\u00A02", named.memberNames(Locale.GERMANY, resources))
     }
 
     @Test

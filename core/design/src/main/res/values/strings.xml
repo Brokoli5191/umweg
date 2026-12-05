@@ -39,8 +39,8 @@
     <!-- The last of the names listed in a bundle's sheet, the ones that did not fit or have no
          name, e.g. "Anna Roth, Karl Roth and 3 more". The list's "and" comes from the language. -->
     <plurals name="stop_members_more">
-        <item quantity="one">%1$d more</item>
-        <item quantity="other">%1$d more</item>
+        <item quantity="one">%1$d&#160;more</item>
+        <item quantity="other">%1$d&#160;more</item>
     </plurals>
 
     <!-- Names of data sources; not translated. -->
@@ -50,8 +50,8 @@
     <!-- Stop sheet: where a place comes from. Linked to the place's page there. -->
     <string name="stop_from_wikipedia">from Wikipedia</string>
     <string name="stop_from_openstreetmap">from OpenStreetMap</string>
-    <!-- %1$s is the name of a city's data set, e.g. "Public art". -->
-    <string name="stop_from_dataset">from %1$s</string>
+    <!-- %1$s is the name of a city's data set, e.g. "Public art", shown in quotes. -->
+    <string name="stop_from_dataset">from the data set “%1$s”</string>
     <!-- A place picked by hand. %1$s is the app name. -->
     <string name="stop_picked">picked for %1$s</string>
     <!-- A source and its license: %1$s the source ("from Wikipedia"), %2$s the license ("CC BY-SA 4.0"). -->
@@ -62,6 +62,8 @@
     <string name="stop_picture_by">picture: %1$s</string>
     <!-- Credit for a picture without a known author. -->
     <string name="stop_picture">picture</string>
+    <!-- Accessibility: what the stop sheet's handle does when tapped or activated: closes the sheet. -->
+    <string name="stop_dismiss">Close</string>
     <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name, its category for a
          place without one, or a bundle's title ("5 stumbling stones"). Languages with cases:
          the name can be a plural title, so put it after a colon instead of a preposition. -->

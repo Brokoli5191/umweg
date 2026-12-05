@@ -3,7 +3,6 @@ package app.brokoli5191.umweg.core.design.stop
 import android.content.res.Resources
 import android.icu.text.ListFormatter
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -32,15 +33,30 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.component.WebPicture
@@ -53,6 +69,7 @@ import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * The detail sheet of a stop (flow B in docs/SPEC.md): a paper sheet with a 28 dp top radius
@@ -63,15 +80,22 @@ import java.util.Locale
 fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius)
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val hide = {
+        scope.launch { state.hide() }.invokeOnCompletion { if (!state.isVisible) onDismiss() }
+        Unit
+    }
     // The hairline is drawn inside the sheet: the sheet's own modifier sits outside its offset,
     // so a border there is drawn from the top of the screen, not around the sheet. No window
-    // insets on the content; the border holds the navigation bar's padding, so its bottom edge is
-    // the screen's. The top inset goes on the sheet's modifier instead: it lowers the highest the
-    // sheet can rise, so a tall sheet stops below the status bar rather than under it.
+    // insets on the content; the content holds the navigation bar's padding (and the keyboard's),
+    // so its bottom edge is the screen's. The top inset goes on the sheet's modifier instead: it
+    // lowers the highest the sheet can rise, so a tall sheet stops below the status bar rather
+    // than under it.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = state,
         shape = shape,
         containerColor = colors.paperRaised,
         contentColor = colors.ink,
@@ -79,11 +103,37 @@ fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        Column(Modifier.fillMaxWidth().border(1.dp, colors.hairline, shape)) {
-            BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
-            StopDetails(stop, Modifier.navigationBarsPadding())
+        Column(Modifier.fillMaxWidth().topAndSidesBorder(colors.hairline, shape)) {
+            // The handle is drawn here, not in the sheet's handle slot, which would give it a
+            // click and a dismiss action for screen readers; so it gets them here.
+            val dismissLabel = stringResource(R.string.stop_dismiss)
+            BottomSheetDefaults.DragHandle(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .semantics(mergeDescendants = true) {
+                        dismiss(dismissLabel) {
+                            hide()
+                            true
+                        }
+                    }
+                    .clickable(onClickLabel = dismissLabel) { hide() },
+            )
+            StopDetails(stop, Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)))
         }
     }
+}
+
+/**
+ * A hairline around the top and the sides of the content, as [Modifier.border] draws it: inside
+ * the bounds, half a stroke in. The outline reaches below the content, so the bottom edge is
+ * never drawn: while a back swipe shrinks the sheet, its surface clips the content short of that
+ * edge, which would otherwise show as a line rising into the sheet.
+ */
+private fun Modifier.topAndSidesBorder(color: Color, shape: Shape): Modifier = drawWithContent {
+    drawContent()
+    val stroke = 1.dp.toPx()
+    val outline = shape.createOutline(Size(size.width - stroke, size.height + BorderOvershoot.toPx()), layoutDirection, this)
+    translate(stroke / 2, stroke / 2) { drawOutline(outline, color, style = Stroke(stroke)) }
 }
 
 /**
@@ -93,7 +143,7 @@ fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
 @Composable
 fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
-    val category = stringResource(stop.category.label)
+    val category = stop.category.displayLabel()
     Column(
         modifier
             .fillMaxWidth()
@@ -126,9 +176,20 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
                 }
             }
         }
-        stop.text?.let { Text(it.value, style = MaterialTheme.typography.bodyLarge) }
+        // The description hyphenates by the language it is written in, which is not always the UI's.
+        stop.text?.let { text ->
+            val style = MaterialTheme.typography.bodyLarge
+            val language = text.language?.takeIf(String::isNotBlank)?.let(::LocaleList)
+            // The style's locale list sets the hyphenation; the span tells a screen reader which voice to use.
+            if (language == null) {
+                Text(text.value, style = style)
+            } else {
+                Text(buildAnnotatedString { withStyle(SpanStyle(localeList = language)) { append(text.value) } }, style = style.copy(localeList = language))
+            }
+        }
+        // Names: no hyphens, they are read as they are.
         stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], stringResource(R.string.ui_language)), LocalContext.current.resources)?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge)
+            Text(it, style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None))
         }
         Spacer(Modifier.height(4.dp))
         Column {
@@ -207,13 +268,14 @@ private fun SourceLine(text: String, link: String?) {
             .clickable(onClickLabel = stringResource(R.string.link_open), role = Role.Button) { open(link) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = colors.pen)
+        Text(text, Modifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.pen)
         Spacer(Modifier.width(8.dp))
         GlyphIcon(Glyph.UiExternalLink, contentDescription = null, tint = colors.inkMuted, size = LinkGlyphSize)
     }
 }
 
 private val SheetRadius = 28.dp
+private val BorderOvershoot = 16.dp
 private val LinkMinHeight = 48.dp
 private val LinkGlyphSize = 18.dp
 private val PictureShape = RoundedCornerShape(16.dp)

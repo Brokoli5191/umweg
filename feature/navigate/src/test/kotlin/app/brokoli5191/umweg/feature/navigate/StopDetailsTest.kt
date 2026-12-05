@@ -36,6 +36,7 @@ class StopDetailsTest {
     fun aNamedPlaceShowsItsNameAndItsCategory() {
         compose.setContent { UmwegTheme { StopDetails(poi(name = "Tarnwick")) } }
         compose.onNodeWithText("tarnwick").assertExists()
-        assertEquals(1, compose.onAllNodesWithText("fountain").fetchSemanticsNodes().size)
+        // The category line is running text, capitalised; the title is lowercase.
+        assertEquals(1, compose.onAllNodesWithText("Fountain").fetchSemanticsNodes().size)
     }
 }
