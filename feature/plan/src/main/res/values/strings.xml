@@ -44,6 +44,11 @@
     <string name="plan_failed_no_route">There is no walking way between these two.</string>
     <string name="plan_failed_too_far">Too far to walk.</string>
     <string name="plan_failed_unavailable">The route service is not answering right now.</string>
+    <string name="plan_failed_already_there">You\'re already there.</string>
+    <!-- Note under the route summary when a detour was asked for and the walk has no stops. -->
+    <string name="plan_note_places_failed">I couldn\'t load places, so this is the direct walk.</string>
+    <string name="plan_note_too_long">This walk is too long for a detour.</string>
+    <string name="plan_note_no_places">I found no places worth a detour here.</string>
     <!-- Button after a failed request. -->
     <string name="plan_retry">Try again</string>
 </resources>

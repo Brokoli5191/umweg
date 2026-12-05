@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.feature.navigate.NavigateRoute
@@ -58,6 +59,7 @@ class MainActivity : AppCompatActivity() {
                         visits = container.visits,
                         hiddenCategories = container.settings.settings.map { it.hiddenCategories },
                         language = container.appLanguage::current,
+                        saved = createSavedStateHandle(),
                     )
                 }
                 val navigate = viewModel { NavigateViewModel(container.navigation, container.places) }

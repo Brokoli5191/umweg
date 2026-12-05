@@ -1,5 +1,7 @@
 package app.brokoli5191.umweg.feature.plan
 
+import android.os.SystemClock
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.data.geocode.Geocoder
@@ -14,6 +16,7 @@ import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
+import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
@@ -63,7 +66,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   out, and a change plans the walk again.
  * @param language the app language, for search results and place texts.
  * @param compute runs the work that takes a while without the network: merging the places,
- *   finding the tree-lined stretches.
+ *   finding the tree-lined stretches, choosing the stops.
+ * @param saved what survives the process being ended: the places picked, the detour, the start
+ *   field. A plan is made again from what it holds.
+ * @param elapsedRealtime milliseconds since boot, asleep or not; tells how old a position is.
  */
 class PlanViewModel(
     private val geocoder: Geocoder,
@@ -74,8 +80,10 @@ class PlanViewModel(
     private val hiddenCategories: Flow<Set<Category>>,
     private val language: () -> String,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    private val saved: SavedStateHandle = SavedStateHandle(),
+    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel(), PlanActions {
-    private val local = MutableStateFlow(PlanUiState())
+    private val local = MutableStateFlow(Picks.from(saved).toState())
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
     private val planner = WanderPlanner(router)
     private var planJob: Job? = null
@@ -92,18 +100,23 @@ class PlanViewModel(
     /** The language order the shown places were picked in; their details use it too. */
     private var placeLanguages: List<String> = emptyList()
     private var lastFix: Fix? = null
+    private var lastFixAt = 0L
     private var mapCenter: LatLon? = null
     private var askedForLocation = false
+
+    /** A plan restored without a start waits for the permission check to say where it starts. */
+    private var planWhenAccessKnown = false
 
     /** Positions, only while the screen is shown and the permission granted. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val positions = local.map { it.locationAccess == LocationAccess.Granted }
         .distinctUntilChanged()
         .flatMapLatest { granted -> if (granted) locationSource.updates(precise = false) else flowOf(null) }
-        .onEach { fix -> if (fix != null) lastFix = fix }
+        .onEach { fix -> if (fix != null) remember(fix) }
         .onStart { emit(null) }
 
-    val state: StateFlow<PlanUiState> = combine(local, positions) { state, fix -> state.copy(position = fix ?: lastFix.takeIf { state.locationAccess == LocationAccess.Granted }) }
+    // A position is shown while it is recent: the newest fix may be old by the time anything else changes.
+    val state: StateFlow<PlanUiState> = combine(local, positions) { state, _ -> state.copy(position = recentFix().takeIf { state.locationAccess == LocationAccess.Granted }) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), PlanUiState())
 
     init {
@@ -120,7 +133,23 @@ class PlanViewModel(
             // The first value is what any plan is made with; a later one changes the walk.
             hiddenCategories.distinctUntilChanged().drop(1).collect { wander(debounce = false, replanning = true) }
         }
+        viewModelScope.launch {
+            local.map(Picks::of).distinctUntilChanged().collect { it.saveTo(saved) }
+        }
+        // Restored: plan again. From the position, that waits until the permission is known.
+        val restored = local.value
+        if (restored.destination != null) {
+            if (restored.start != null) plan() else planWhenAccessKnown = true
+        }
     }
+
+    private fun remember(fix: Fix) {
+        lastFix = fix
+        lastFixAt = elapsedRealtime()
+    }
+
+    /** The last position, unless it is older than [FIX_MAX_AGE_MS]: the walker may be elsewhere by now. */
+    private fun recentFix(): Fix? = lastFix?.takeIf { elapsedRealtime() - lastFixAt <= FIX_MAX_AGE_MS }
 
     override fun onQueryChange(field: PlanField, text: String) {
         // A field taking over a query the view model set reports it back: not typing.
@@ -242,7 +271,11 @@ class PlanViewModel(
         local.update { it.copy(selected = null) }
     }
 
-    override fun onRetry() = plan()
+    /** A detour without places tries the places again; any other failure plans the walk again. */
+    override fun onRetry() {
+        val ready = local.value.route as? RouteState.Ready
+        if (ready?.note == RouteNote.PlacesFailed && planned != null) wander(debounce = false, replanning = true) else plan()
+    }
 
     /**
      * A walk set off from this screen has ended. At the destination, a new plan begins; ended
@@ -267,9 +300,17 @@ class PlanViewModel(
     fun onLocationAccessChecked(granted: Boolean) {
         val before = local.value.locationAccess
         local.update { it.copy(locationAccess = if (granted) LocationAccess.Granted else LocationAccess.NotGranted) }
-        // Granted in the system settings meanwhile: a plan that waited for it goes on.
-        if (granted && before != LocationAccess.Granted && local.value.route is RouteState.Locating) plan()
+        if (planWhenAccessKnown) {
+            planWhenAccessKnown = false
+            plan()
+            return
+        }
+        // Granted in the system settings meanwhile: a plan that waited for it, or that found no start, goes on.
+        if (granted && before != LocationAccess.Granted && local.value.waitsForAccess()) plan()
     }
+
+    private fun PlanUiState.waitsForAccess(): Boolean =
+        route is RouteState.Locating || (route is RouteState.Failed && route.reason == RouteFailure.NoStart && start == null)
 
     /** The screen showed the permission request. */
     fun onLocationAskShown() {
@@ -293,7 +334,7 @@ class PlanViewModel(
         if (submitFor == null) delay(SEARCH_DEBOUNCE_MS)
         local.update { it.copy(search = SearchStatus.Searching) }
         val places = try {
-            geocoder.search(query, near = lastFix?.position ?: mapCenter, language = language())
+            geocoder.search(query, near = recentFix()?.position ?: mapCenter, language = language())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -330,6 +371,11 @@ class PlanViewModel(
                 local.update { it.copy(route = RouteState.Failed(RouteFailure.Unavailable)) }
                 return@launch
             }
+            if (baseline.lengthMeters <= RouteTracker.ARRIVAL_METERS) {
+                // Navigation would arrive at once.
+                local.update { it.copy(route = RouteState.Failed(RouteFailure.AlreadyThere)) }
+                return@launch
+            }
             // The direct walk shows, dashed, while the detour is planned.
             planned = Planned(start, destination.position, baseline)
             local.update { it.copy(baseline = baseline.path) }
@@ -357,7 +403,7 @@ class PlanViewModel(
         wanderJob = viewModelScope.launch {
             if (debounce) delay(REPLAN_DEBOUNCE_MS)
             val detour = DetourPercents[local.value.detourStop] / 100.0
-            val walk = try {
+            val wandered = try {
                 wanderWalk(planned, detour)
             } catch (e: RoutingException) {
                 // Only an unreachable router gets here; a walk it cannot find loses stops instead.
@@ -371,11 +417,11 @@ class PlanViewModel(
                 local.update { it.copy(route = RouteState.Failed(RouteFailure.Unavailable), replanning = false, stops = emptyList()) }
                 return@launch
             }
-            this@PlanViewModel.walk = walk
-            val plan = walk.plan
+            this@PlanViewModel.walk = wandered.walk
+            val plan = wandered.walk.plan
             local.update {
                 it.copy(
-                    route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds),
+                    route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds, note = wandered.note),
                     baseline = if (plan.isDetour) plan.baseline.path else emptyList(),
                     replanning = false,
                     stops = plan.stops.map { stop -> stop.poi },
@@ -388,9 +434,9 @@ class PlanViewModel(
      * The places the [detour] can reach, merged across sources, with the tree-lined stretches
      * among the street trees, less the categories switched off, and the planner's walk through
      * the best of them, with what planning again on the way needs. Without places, the direct
-     * walk.
+     * walk, and for a detour the note that says why.
      */
-    private suspend fun wanderWalk(planned: Planned, detour: Double): Walk {
+    private suspend fun wanderWalk(planned: Planned, detour: Double): Wandered {
         val hidden = hiddenCategories.first()
         val baseline = planned.baseline
         val budget = baseline.lengthMeters * (1 + detour)
@@ -400,22 +446,33 @@ class PlanViewModel(
             val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity).bounds()
             return near?.let { corridor union it } ?: corridor
         }
+        // At 0 % the direct walk is what was asked: no note says it has no stops.
+        fun direct(note: RouteNote) = Wandered(
+            Walk(WanderPlanner.onTheWay(baseline, emptyList(), { 0.0 }, planned.start, planned.end), planned.end, detour, score = { 0.0 }, languages = listOf(language())),
+            note.takeIf { detour > 0.0 },
+        )
+        val firstArea = area(Corridor.CIRCUITY)
+        if (SearchCells.count(firstArea) > SearchCells.MAX) return direct(RouteNote.TooLong)
         var found = try {
-            places.find(area(Corridor.CIRCUITY), language())
+            places.find(firstArea, language())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return Walk(WanderPlanner.onTheWay(baseline, emptyList()) { 0.0 }, planned.end, detour, score = { 0.0 }, languages = listOf(language()))
+            return direct(RouteNote.PlacesFailed)
         }
         // A pack whose streets run straighter widens the corridor: look again, mostly in the cache.
+        // Over the cap, the first result stays.
         val circuity = found.packs.mapNotNull { it.circuity }.minOrNull() ?: Corridor.CIRCUITY
         if (circuity < Corridor.CIRCUITY && detour > 0.0) {
-            found = try {
-                places.find(area(circuity), language())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                found
+            val widerArea = area(circuity)
+            if (SearchCells.count(widerArea) <= SearchCells.MAX) {
+                found = try {
+                    places.find(widerArea, language())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    found
+                }
             }
         }
         placeLanguages = found.languages
@@ -437,8 +494,14 @@ class PlanViewModel(
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
             places + stretches
         }
-        val plan = planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity)
-        return Walk(
+        // Measuring every place against the whole walk takes a while on a long one.
+        val plan = withContext(compute) { planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity) }
+        val note = when {
+            plan.stops.isNotEmpty() || detour <= 0.0 -> null
+            found.failed.isNotEmpty() -> RouteNote.PlacesFailed
+            else -> RouteNote.NoPlaces
+        }
+        val walk = Walk(
             plan = plan,
             end = planned.end,
             detour = detour,
@@ -447,9 +510,13 @@ class PlanViewModel(
             others = candidates.map { it.poi },
             languages = found.languages,
         )
+        return Wandered(walk, note)
     }
 
     private class Planned(val start: LatLon, val end: LatLon, val baseline: Route)
+
+    /** A [walk] and, if it has no stops although a detour was asked for, why. */
+    private class Wandered(val walk: Walk, val note: RouteNote?)
 
     /**
      * The current position as the start. Without the permission, asks for it once and returns
@@ -464,7 +531,7 @@ class PlanViewModel(
             }
             return null
         }
-        lastFix?.let { return it.position }
+        recentFix()?.let { return it.position }
         local.update { it.copy(route = RouteState.Locating) }
         val fix = try {
             withTimeoutOrNull(LOCATE_TIMEOUT_MS) { locationSource.current() }
@@ -478,7 +545,7 @@ class PlanViewModel(
             noStart()
             return null
         }
-        lastFix = fix
+        remember(fix)
         return fix.position
     }
 
@@ -503,6 +570,9 @@ class PlanViewModel(
         /** Below this zoom the map center says little about where the user is looking. */
         const val SEARCH_BIAS_MIN_ZOOM = 9.0
         const val LOCATE_TIMEOUT_MS = 15_000L
+
+        /** A position older than this is not where the walker is: not a start, not shown. */
+        const val FIX_MAX_AGE_MS = 120_000L
         const val STOP_TIMEOUT_MS = 5_000L
 
         /** The slider re-plans once it has rested this long (docs/SPEC.md, flow A). */

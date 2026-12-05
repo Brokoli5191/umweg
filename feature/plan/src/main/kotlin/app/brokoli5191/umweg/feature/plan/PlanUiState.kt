@@ -27,6 +27,21 @@ enum class RouteFailure {
 
     /** The router did not answer. Worth retrying. */
     Unavailable,
+
+    /** Start and destination are the same spot: nothing to walk. */
+    AlreadyThere,
+}
+
+/** Why a detour has no stops. */
+enum class RouteNote {
+    /** The places could not be loaded: worth trying again. */
+    PlacesFailed,
+
+    /** The walk is too long for the places to be searched. */
+    TooLong,
+
+    /** The places were searched and none was worth the detour. */
+    NoPlaces,
 }
 
 sealed interface RouteState {
@@ -39,8 +54,9 @@ sealed interface RouteState {
 
     /**
      * @property baselineSeconds the walking time of the direct way, for the extra minutes.
+     * @property note why a detour was asked for and the walk has no stops, if so.
      */
-    data class Ready(val route: Route, val baselineSeconds: Double) : RouteState {
+    data class Ready(val route: Route, val baselineSeconds: Double, val note: RouteNote? = null) : RouteState {
         val extraSeconds: Double get() = (route.durationSeconds - baselineSeconds).coerceAtLeast(0.0)
     }
 

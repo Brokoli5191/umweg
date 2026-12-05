@@ -210,7 +210,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
  * paper that fades into the map.
  */
 @Composable
-private fun PlanHeader(state: PlanUiState, actions: PlanActions, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PlanHeader(state: PlanUiState, actions: PlanActions, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val focusManager = LocalFocusManager.current
     val startFocus = remember { FocusRequester() }
@@ -248,6 +248,8 @@ private fun PlanHeader(state: PlanUiState, actions: PlanActions, onSettings: () 
             IconButton(
                 onClick = {
                     focusManager.clearFocus()
+                    // The suggestions would be left without a field to belong to when the screen comes back.
+                    actions.onEditingChange(null)
                     onSettings()
                 },
             ) {
@@ -405,7 +407,7 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
 
 /** The bottom panel: the detour question, the detour control, the route summary and the start button. */
 @Composable
-private fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Column(
@@ -420,7 +422,7 @@ private fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> U
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RouteSummary(state.route, state.replanning, actions::onRetry, Modifier.weight(1f))
+            RouteSummary(state.route, state.replanning, canRetry(state), actions::onRetry, Modifier.weight(1f))
             if (state.route is RouteState.Ready) {
                 Spacer(Modifier.width(12.dp))
                 // The walk being planned again is not the one the button would start.
@@ -430,12 +432,18 @@ private fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> U
     }
 }
 
+/** A failure the same request may get past: a router that did not answer, a position that did not come. */
+internal fun canRetry(state: PlanUiState): Boolean {
+    val reason = (state.route as? RouteState.Failed)?.reason
+    return reason == RouteFailure.Unavailable || (reason == RouteFailure.NoStart && state.locationAccess == LocationAccess.Granted)
+}
+
 /**
- * "3,4 km · 41 Min. · direkt", or what keeps the route from being there. While [replanning],
- * the last plan's numbers stay, faded.
+ * "3,4 km · 41 Min. · direkt", with a note below when a detour has no stops, or what keeps the
+ * route from being there. While [replanning], the last plan's numbers stay, faded.
  */
 @Composable
-private fun RouteSummary(route: RouteState, replanning: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun RouteSummary(route: RouteState, replanning: Boolean, canRetry: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val style = MaterialTheme.typography.bodyLarge
@@ -456,20 +464,28 @@ private fun RouteSummary(route: RouteState, replanning: Boolean, onRetry: () -> 
                 } else {
                     stringResource(R.string.plan_extra, Formats.duration(route.extraSeconds, locale))
                 }
-                Text(
-                    text = stringResource(
-                        R.string.plan_summary,
-                        Formats.distance(route.route.lengthMeters, locale),
-                        Formats.duration(route.route.durationSeconds, locale),
-                        extra,
-                    ),
-                    style = style,
-                    color = if (replanning) colors.inkMuted else colors.ink,
-                )
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    Text(
+                        text = stringResource(
+                            R.string.plan_summary,
+                            Formats.distance(route.route.lengthMeters, locale),
+                            Formats.duration(route.route.durationSeconds, locale),
+                            extra,
+                        ),
+                        style = style,
+                        color = if (replanning) colors.inkMuted else colors.ink,
+                    )
+                    route.note?.let { note ->
+                        Text(stringResource(note.message), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+                        if (note == RouteNote.PlacesFailed) {
+                            InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED, modifier = Modifier.padding(top = 8.dp), enabled = !replanning)
+                        }
+                    }
+                }
             }
             is RouteState.Failed -> {
                 Text(stringResource(route.reason.message), Modifier.weight(1f), style = style, color = colors.ink)
-                if (route.reason == RouteFailure.Unavailable) {
+                if (canRetry) {
                     Spacer(Modifier.width(12.dp))
                     InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED)
                 }
@@ -484,6 +500,14 @@ private val RouteFailure.message: Int
         RouteFailure.NoRoute -> R.string.plan_failed_no_route
         RouteFailure.TooFar -> R.string.plan_failed_too_far
         RouteFailure.Unavailable -> R.string.plan_failed_unavailable
+        RouteFailure.AlreadyThere -> R.string.plan_failed_already_there
+    }
+
+private val RouteNote.message: Int
+    get() = when (this) {
+        RouteNote.PlacesFailed -> R.string.plan_note_places_failed
+        RouteNote.TooLong -> R.string.plan_note_too_long
+        RouteNote.NoPlaces -> R.string.plan_note_no_places
     }
 
 /** Less extra time than this reads as "direct". */

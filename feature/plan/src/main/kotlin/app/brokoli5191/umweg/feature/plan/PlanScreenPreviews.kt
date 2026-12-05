@@ -78,6 +78,50 @@ private fun NoStartPaperPreview() = PlanPreview(dark = false, PreviewStates.noSt
 @Composable
 private fun OfflineNightPreview() = PlanPreview(dark = true, PreviewStates.offline)
 
+@Preview(name = "no places loaded, paper", showBackground = true)
+@Composable
+private fun PlacesFailedPaperPreview() = PlanPreview(dark = false, PreviewStates.placesFailed)
+
+@Preview(name = "no places loaded, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedNightPreview() = PlanPreview(dark = true, PreviewStates.placesFailed)
+
+@Preview(name = "too long, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun TooLongPaperPreview() = PlanPreview(dark = false, PreviewStates.tooLong)
+
+@Preview(name = "too long, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TooLongNightPreview() = PlanPreview(dark = true, PreviewStates.tooLong)
+
+@Preview(name = "no places worth it, paper", showBackground = true)
+@Composable
+private fun NoPlacesPaperPreview() = PlanPreview(dark = false, PreviewStates.noPlaces)
+
+@Preview(name = "no places worth it, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoPlacesNightPreview() = PlanPreview(dark = true, PreviewStates.noPlaces)
+
+@Preview(name = "no places loaded, 360x640, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun PlacesFailedLargeFontPreview() = PlanPreview(dark = false, PreviewStates.placesFailed)
+
+@Preview(name = "no places loaded, night, 360x640, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedLargeFontNightPreview() = PlanPreview(dark = true, PreviewStates.placesFailed)
+
+@Preview(name = "already there, paper", showBackground = true)
+@Composable
+private fun AlreadyTherePaperPreview() = PlanPreview(dark = false, PreviewStates.alreadyThere)
+
+@Preview(name = "already there, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AlreadyThereNightPreview() = PlanPreview(dark = true, PreviewStates.alreadyThere)
+
+@Preview(name = "no position, retry, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoPositionNightPreview() = PlanPreview(dark = true, PreviewStates.noPosition)
+
 @Preview(name = "suggestions, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun SuggestionsPseudoPreview() = PlanPreview(dark = false, PreviewStates.suggestions)
@@ -158,6 +202,21 @@ private object PreviewStates {
         locationAccess = LocationAccess.NotGranted,
         route = RouteState.Failed(RouteFailure.NoStart),
     )
+
+    /** A detour that was asked for, with the places not loaded: the direct walk and a way to try again. */
+    val placesFailed = route.copy(
+        detourStop = 3,
+        route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.PlacesFailed),
+    )
+
+    val tooLong = placesFailed.copy(route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.TooLong))
+
+    val noPlaces = placesFailed.copy(route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.NoPlaces))
+
+    val alreadyThere = route.copy(route = RouteState.Failed(RouteFailure.AlreadyThere))
+
+    /** Permission given, no position came: the start can be typed, or the position tried again. */
+    val noPosition = noStart.copy(locationAccess = LocationAccess.Granted)
 
     val offline = route.copy(route = RouteState.Failed(RouteFailure.Unavailable))
 }

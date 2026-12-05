@@ -22,6 +22,8 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,10 +48,14 @@ internal class FakeGeocoder : Geocoder {
 
 internal class FakeRouter : Router {
     val requests = mutableListOf<List<Waypoint>>()
+
+    /** The dispatcher each request came in on, in step with [requests]. */
+    val dispatchers = mutableListOf<ContinuationInterceptor?>()
     var answer: (List<Waypoint>) -> Route = { waypoints -> route(waypoints.map { it.position }) }
 
     override suspend fun route(waypoints: List<Waypoint>): Route {
         requests += waypoints
+        dispatchers += currentCoroutineContext()[ContinuationInterceptor]
         return answer(waypoints)
     }
 }
@@ -80,6 +86,9 @@ internal class FakePlaces : PlaceCatalog {
     var languages: List<String> = listOf("de", "en")
     var failure: Exception? = null
 
+    /** The ids of the sources [find] says it could not ask. */
+    var failedSources: List<String> = emptyList()
+
     /** Thrown by [find] from this call on (counted from 1), if set. */
     var failureFromFind: Int? = null
 
@@ -97,7 +106,7 @@ internal class FakePlaces : PlaceCatalog {
         delay(findMillis)
         failure?.let { throw it }
         failureFromFind?.let { if (finds.size >= it) throw IOException("offline") }
-        return PlaceCatalog.Found(PoiBatch(places, trees), packs, languages, failed = emptyList(), treeCredits = treeCredits)
+        return PlaceCatalog.Found(PoiBatch(places, trees), packs, languages, failed = failedSources, treeCredits = treeCredits)
     }
 
     override suspend fun details(poi: Poi, languages: List<String>): Poi {

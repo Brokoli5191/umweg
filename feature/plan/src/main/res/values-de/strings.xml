@@ -26,5 +26,9 @@
     <string name="plan_failed_no_route">Zwischen den beiden gibt es keinen Fußweg.</string>
     <string name="plan_failed_too_far">Zu weit zum Gehen.</string>
     <string name="plan_failed_unavailable">Der Routendienst antwortet gerade nicht.</string>
+    <string name="plan_failed_already_there">Du bist schon da.</string>
+    <string name="plan_note_places_failed">Ich konnte keine Orte laden, das ist der direkte Weg.</string>
+    <string name="plan_note_too_long">Der Weg ist zu lang für einen Umweg.</string>
+    <string name="plan_note_no_places">Ich habe hier keine Orte gefunden, die einen Umweg lohnen.</string>
     <string name="plan_retry">Nochmal</string>
 </resources>
