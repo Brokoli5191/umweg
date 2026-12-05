@@ -93,16 +93,23 @@ gets no request from the app until that time has passed (at most an hour;
 - Commercial use only if the services are not a substantial part of an online offering; no
   bulk downloads; no availability guarantee, permission revocable.
 - Overpass public instance guidance (<https://dev.overpass-api.de/overpass-doc/en/preface/commons.html>):
-  roughly 10,000 requests and under 1 GB per day per user; quotas answer with HTTP 429.
+  roughly 10,000 requests and under 1 GB per day per user; quotas answer with HTTP 429. The
+  same page names "an app for more than just OSM mappers relying on the public instances as
+  backend" as a case that only an instance of one's own serves sustainably (checked
+  2026-12-05). Umweg keeps its load small (the cache, blocks, output limits), but a wide
+  release should point `umweg.overpassBaseUrl` at an instance of its own.
 - How Umweg asks Overpass (`OverpassPoiSource`, `OverpassTreeSource`): one POST to
   `<umweg.overpassBaseUrl>/api/interpreter` per block of the cache grid, with a server-side
   `[timeout:25]` and an output limit (2,000 places, 5,000 trees). Overpass answers only once
-  the query is done, so the app waits up to 35 s for it. Trees are only asked for where no
-  active city pack has a tree inventory.
+  the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
+  areas of the active city packs that have a tree inventory: cells wholly inside such an area
+  are not asked for, and the OSM trees that fall inside one are dropped.
 - The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
   cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
   serve when the source is unreachable. An answer that reaches the output limit is asked for
-  again in quarters, down to single cells, so a dense center is not cut off on one side.
+  again in quarters, down to single cells, so a dense center is not cut off on one side. A
+  city source whose answer says how many features match (WFS `numberMatched`, GeoServer
+  `totalFeatures`) is asked straight away in as many parts as that count needs.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,
@@ -166,3 +173,7 @@ How Umweg uses the APIs (all action API, `umweg.wikipediaApiUrl` with `%s` for t
   `ogdwien:KUNSTWERKOGD`.
 - Endpoint: `https://data.wien.gv.at/daten/geo` (WFS 1.1.0, `outputFormat=json`,
   `srsName=EPSG:4326`, bbox filter). The URLs live in the city pack, not in code.
+- The Baumkataster is dense (37,298 trees in one 6 × 6-cell block of the center), so its
+  `limit` is 12,000 features (about 3 MB an answer): such a block takes one cut-off answer and
+  four parts, where the default of 5,000, split in quarters, took 21 requests (measured
+  2026-12-05).

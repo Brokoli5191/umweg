@@ -22,9 +22,6 @@ the owner decides.
   third of the OSM places in a block (659 of 2000 in a 6x6-cell block, 2026-12-05), several per
   house and often with a picture, so they can fill the stops of a walk along one street.
   Showing those at one address as one stop, or a switch for them, would leave room for others.
-- **Say why a detour is the direct walk.** With nothing to visit in the corridor (no data
-  there, or every source offline and nothing cached), the plan is the direct walk and the
-  summary reads "direct". A short note would tell that apart from a deliberate 0 %.
 - **Name mixed avenues by their genus.** A stretch is named by its species only when its
   trees are of one kind. Rows of three kinds of lime could still read "Tilia".
 - **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct
@@ -51,9 +48,6 @@ the owner decides.
   `LocationManager` would cover those phones. A build without Play services would also take
   the one library out of the APK that is not free software (the Android Software Development
   Kit License); F-Droid checks for such dependencies before it takes an app.
-- **A coarser position for the search.** To put nearby results first, the search sends Photon
-  the exact position, or the map's center. Rounded to two decimal places (about 1 km) it
-  would say less about where the user is; whether the results stay as good needs a check.
 - **A smaller APK.** The release APK is about 54 MB, most of it some 33 MB of dex that R8 does
   not shrink yet; MapLibre's native library comes only for the two ARM ABIs. R8, and one APK
   per ABI (or an App Bundle, should Umweg go to a store), would cut that sharply. R8 needs a
@@ -82,5 +76,19 @@ the owner decides.
 - **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
   centre of its bounding box, which can lie off the object; the walk then aims at that point.
   Taking the point of the way nearest the route, or only named ways, would help.
-- **Very long walks.** The cache asks for many cells at once, which is a load spike on the
-  servers. Capping the number of blocks per plan, or spacing them out, would smooth it.
+- **Places along very long walks.** A walk whose search area would cover more than 400 cells
+  of the places cache (each about 1.1 by 0.7 km in Vienna) is planned without places and says
+  so, so that one plan does not put hundreds of requests on the public servers. Searching only
+  a band along the direct way, or spreading the requests over the walk, would give such walks
+  stops too.
+- **Say when positions stop coming.** During a walk the map stays on the last position when no
+  new one arrives (location switched off, no signal). A note after some seconds without one
+  would tell the walker that the map is no longer following.
+- **Announcements after a jump back.** The announcer remembers only the maneuver ahead, so a
+  position that jumps back past a turn (a poor fix) has that turn, and the one after it,
+  announced again. Remembering the announced maneuvers for the whole walk would stop that.
+- **Other places for screen readers.** The map gives TalkBack one action per stop, at most 31
+  (Compose allows 32 on one node), the route's stops first. With "Other places" on in a dense
+  city the rest can only be found by touch; a list of them, nearest first, would reach all.
+- **The number of stops in the summary.** The route summary gives the length, the time and the
+  extra minutes; "3 stops" would tell what the detour holds before one looks at the map.
