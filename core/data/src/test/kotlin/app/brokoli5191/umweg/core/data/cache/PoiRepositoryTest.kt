@@ -11,6 +11,7 @@ import app.brokoli5191.umweg.core.data.fixture
 import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
+import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
@@ -19,6 +20,7 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
@@ -100,6 +102,66 @@ class PoiRepositoryTest {
                 trees = listOf(TreePoint("fake-tree:${center.lat},${center.lon}", center, "Tilia")),
             )
         }
+    }
+
+    /**
+     * A source with [perCell] trees in every cell that returns at most [limit] and says how many
+     * the box holds in all, as a WFS does.
+     */
+    private class CountingSource(val perCell: Int, val limit: Int, val reportsCount: Boolean = true) : PoiSource {
+        override val id = "counting"
+        val attempts = mutableListOf<BoundingBox>()
+
+        override suspend fun fetch(box: BoundingBox, languages: List<String>) = fetchCounted(box, languages).batch
+
+        override suspend fun fetchCounted(box: BoundingBox, languages: List<String>): Counted {
+            attempts += box
+            val cells = Math.round((box.north - box.south) / 0.01).toInt() * Math.round((box.east - box.west) / 0.01).toInt()
+            val matched = cells * perCell
+            val position = LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
+            val trees = List(minOf(matched, limit)) { TreePoint("counting:${box.south}:${box.west}:$it", position) }
+            return Counted(PoiBatch(trees = trees, truncated = matched >= limit), matched.takeIf { reportsCount })
+        }
+    }
+
+    @Test
+    fun aCutOffBlockWithAKnownCountIsAskedInEnoughPartsAtOnce() = runTest {
+        val repository = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 6)
+        // 6 × 6 cells with 100 trees each; one request returns 500 of the 3600.
+        val source = CountingSource(perCell = 100, limit = 500)
+        val area = BoundingBox(south = 48.1801, west = 16.3401, north = 48.2399, east = 16.3999)
+        val loaded = repository.load(source, area, listOf("de"))
+        assertFalse(loaded.failed)
+        // The block, then 3 × 3 parts of 2 × 2 cells (400 trees each) that fit: ten requests,
+        // not the 21 of quartering again and again.
+        assertEquals(10, source.attempts.size)
+        assertEquals(3600, loaded.batch.trees.size)
+        repository.load(source, area, listOf("de"))
+        assertEquals(10, source.attempts.size)
+    }
+
+    @Test
+    fun aCutOffBlockWithoutACountIsAskedInQuarters() = runTest {
+        val repository = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 6)
+        val source = CountingSource(perCell = 100, limit = 500, reportsCount = false)
+        val area = BoundingBox(south = 48.1801, west = 16.3401, north = 48.2399, east = 16.3999)
+        repository.load(source, area, listOf("de"))
+        // 1 block, 4 quarters (900 trees: cut off), each in 4 parts of 2 × 2 and 2 × 1 cells (400 at most).
+        assertEquals(1 + 4 + 16, source.attempts.size)
+    }
+
+    @Test
+    fun cellsTheCallerSkipsAreNotAskedFor() = runTest {
+        val source = FakeSource()
+        val area = BoundingBox(south = 48.2001, west = 16.3601, north = 48.2199, east = 16.3799)
+        // The cell 48.20–48.21, 16.36–16.37 is skipped; a block with others to ask for still covers it.
+        val loaded = repository.load(source, area, listOf("de")) { cell -> cell.south < 48.205 && cell.west < 16.365 }
+        assertFalse(loaded.failed)
+        assertEquals(1, source.boxes.size)
+        assertEquals(0.02, source.boxes.single().north - source.boxes.single().south, 1e-9)
+        val none = FakeSource()
+        repository.load(none, area, listOf("de")) { true }
+        assertEquals(0, none.attempts.size)
     }
 
     @Test
@@ -304,6 +366,66 @@ class PoiRepositoryTest {
         now += 8.days.inWholeMilliseconds
         repository.details(poi, listOf("de", "en"), complete = complete)
         assertEquals(3, calls)
+    }
+
+    private val stephansplatz = Poi(
+        "osm:node/1", Category.Historic, LatLon(48.2085, 16.3731), Attribution(SourceKind.OpenStreetMap),
+        name = "Stock im Eisen", wikidata = "Q1", article = Article("de", "Stock im Eisen"),
+        image = Image(url = "https://commons.example/old.jpg", file = "Old.jpg"),
+    )
+
+    /** What completion adds: an extract, and the license of the picture. */
+    private val complete: suspend (Poi) -> Details = {
+        Details(
+            it.copy(
+                text = Text("Ein Baumstamm voller Nägel.", "de"),
+                image = it.image?.copy(license = "CC BY-SA 4.0", credit = "Jemand"),
+            ),
+        )
+    }
+
+    @Test
+    fun aCachedCompletionIsAppliedToThePlacePassedIn() = runTest {
+        repository.details(stephansplatz, listOf("de"), complete = complete)
+        // The place was merged anew: a better name and a description of its own from another source.
+        val merged = stephansplatz.copy(name = "Stock-im-Eisen-Platz", year = 1533)
+        var calls = 0
+        val shown = repository.details(merged, listOf("de")) { calls++; Details(it) }
+        assertEquals(0, calls)
+        assertEquals("Stock-im-Eisen-Platz", shown.name)
+        assertEquals(1533, shown.year)
+        assertEquals("Ein Baumstamm voller Nägel.", shown.text?.value)
+        assertEquals("CC BY-SA 4.0", shown.image?.license)
+    }
+
+    @Test
+    fun aCachedCompletionMadeFromAnotherPictureIsNotUsed() = runTest {
+        repository.details(stephansplatz, listOf("de"), complete = complete)
+        val newPicture = stephansplatz.copy(image = Image(url = "https://commons.example/new.jpg", file = "New.jpg"))
+        var calls = 0
+        val shown = repository.details(newPicture, listOf("de")) { calls++; complete(it) }
+        assertEquals(1, calls)
+        assertEquals("New.jpg", shown.image?.file)
+        assertEquals("CC BY-SA 4.0", shown.image?.license)
+        // The new completion is the cached one now.
+        assertEquals(shown, repository.details(newPicture, listOf("de")) { calls++; complete(it) })
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun aDetailRowOfTheFirstFormatIsIgnored() = runTest {
+        // Version 1 stored the whole completed place.
+        val old = stephansplatz.copy(text = Text("alt", "de"), image = Image(url = "https://commons.example/stale.jpg", file = "Old.jpg"))
+        val json = kotlinx.serialization.json.Json.encodeToString(Poi.serializer(), old)
+        database.dao().upsertDetail(DetailRow("osm:node/1|de", json, now))
+        var calls = 0
+        val shown = repository.details(stephansplatz, listOf("de")) { calls++; complete(it) }
+        assertEquals(1, calls)
+        assertEquals("Ein Baumstamm voller Nägel.", shown.text?.value)
+        // A row that is no JSON at all, too.
+        database.dao().upsertDetail(DetailRow("osm:node/1|en", "oops", now))
+        repository.details(stephansplatz, listOf("en")) { calls++; complete(it) }
+        assertEquals(2, calls)
     }
 
     @Test

@@ -1,7 +1,9 @@
 package app.brokoli5191.umweg.core.data.cache
 
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 /**
  * A fixed grid of 0.01° cells (about 1.1 km north to south). The cache remembers per cell and
@@ -44,11 +46,19 @@ internal object Cells {
     data class Block(val box: BoundingBox, val cells: List<Long>)
 
     /** [block] cut in half both ways: up to four blocks, each at least one cell. */
-    fun quarters(block: Block): List<Block> {
+    fun quarters(block: Block): List<Block> = split(block, 4)
+
+    /**
+     * [block] cut into at least [parts] blocks of about the same number of cells, as far as it
+     * has cells: a grid of ceil(sqrt([parts])) rows and columns, fewer along a side that is
+     * shorter. Never fewer than the quarters.
+     */
+    fun split(block: Block, parts: Int): List<Block> {
         val rows = block.cells.map { it / COLUMNS }.distinct().sorted()
         val columns = block.cells.map { it % COLUMNS }.distinct().sorted()
-        return rows.chunked((rows.size + 1) / 2).flatMap { r ->
-            columns.chunked((columns.size + 1) / 2).map { c ->
+        val k = ceil(sqrt(parts.coerceAtLeast(4).toDouble())).toInt()
+        return rows.chunked(ceil(rows.size / k.toDouble()).toInt()).flatMap { r ->
+            columns.chunked(ceil(columns.size / k.toDouble()).toInt()).map { c ->
                 val all = r.flatMap { row -> c.map { column -> of(row, column) } }
                 Block(bounds(all), all)
             }

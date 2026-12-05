@@ -55,7 +55,9 @@ interface PlaceCatalog {
  *
  * @param cities read once, on first use.
  * @param global the sources that run everywhere (OpenStreetMap places, Wikipedia).
- * @param fallbackTrees street trees where no active pack has a tree inventory.
+ * @param fallbackTrees street trees for what no active pack's tree inventory covers: asked when
+ *   the area is not wholly inside the areas of the packs that have one, and only the trees
+ *   outside those areas are kept.
  * @param citySource the source for one entry of a pack's `sources`.
  * @param complete fills in what the detail sheet shows, for the given languages.
  */
@@ -82,11 +84,23 @@ class Places(
         val cities = loaded()
         val active = cities.assets.packs.active(box = box)
         val languages = languages(appLanguage, active)
+        val treePacks = active.filter(CityPack::hasTrees)
         val sources = global +
             active.flatMap { cities.sources[it.id].orEmpty() } +
-            listOfNotNull(fallbackTrees.takeIf { active.none(CityPack::hasTrees) })
+            listOfNotNull(fallbackTrees.takeIf { treePacks.none { it.area.covers(box) } })
         val results = coroutineScope {
-            sources.map { source -> async { source.id to repository.load(source, box, languages) } }.awaitAll()
+            sources.map { source ->
+                async {
+                    // An inventory is better than OpenStreetMap's trees where there is one: they are
+                    // not asked for there, and no tree twice.
+                    if (source === fallbackTrees) {
+                        val loaded = repository.load(source, box, languages) { cell -> treePacks.any { it.area.covers(cell) } }
+                        source.id to loaded.withoutTreesIn(treePacks)
+                    } else {
+                        source.id to repository.load(source, box, languages)
+                    }
+                }
+            }.awaitAll()
         }
         val handPicked = (listOf(cities.assets.global) + active.mapNotNull { cities.assets.curated[it.id] })
             .flatMap { it.inside(box, languages) }
@@ -98,6 +112,9 @@ class Places(
             treeCredits = sources.mapNotNull { source -> source.treeCredit(languages)?.let { source.id to it } }.toMap(),
         )
     }
+
+    private fun PoiRepository.Loaded.withoutTreesIn(packs: List<CityPack>) =
+        if (packs.isEmpty()) this else copy(batch = batch.copy(trees = batch.trees.filter { tree -> packs.none { tree.position in it.area } }))
 
     /** Cached like the places. */
     override suspend fun details(poi: Poi, languages: List<String>): Poi = repository.details(poi, languages) { complete(it, languages) }

@@ -54,4 +54,29 @@ class AreaTest {
         assertFalse(LatLon(3.0, 3.0) in islands)
         assertFalse(islands.intersects(BoundingBox(2.0, 2.0, 4.0, 4.0)))
     }
+
+    @Test
+    fun boxesThatLieWhollyInside() {
+        assertTrue(square.covers(BoundingBox(1.0, 1.0, 2.0, 2.0)))
+        assertFalse("overlapping a corner", square.covers(BoundingBox(9.0, 9.0, 12.0, 12.0)))
+        assertFalse("around it", square.covers(BoundingBox(-5.0, -5.0, 15.0, 15.0)))
+        assertFalse("crossing both sides", square.covers(BoundingBox(2.0, -1.0, 3.0, 11.0)))
+        assertFalse("beside it", square.covers(BoundingBox(11.0, 11.0, 12.0, 12.0)))
+        assertFalse("touching the hole", square.covers(BoundingBox(3.0, 3.0, 5.0, 5.0)))
+        assertFalse("around the hole", square.covers(BoundingBox(3.0, 3.0, 7.0, 7.0)))
+        assertTrue("beside the hole", square.covers(BoundingBox(1.0, 1.0, 3.0, 9.0)))
+    }
+
+    @Test
+    fun aNotchInTheBoundaryMeansTheBoxIsNotInside() {
+        // A U: the square (0, 0)-(10, 10) without the notch from longitude 3 to 7, latitude 4 to 10.
+        val u = Json.decodeFromString(
+            Area.serializer(),
+            """{"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [7, 10], [7, 4], [3, 4], [3, 10], [0, 10], [0, 0]]]}""",
+        )
+        assertTrue("the left arm", u.covers(BoundingBox(1.0, 1.0, 9.0, 2.0)))
+        // All four corners are inside the U, but the notch cuts through the box.
+        assertFalse(u.covers(BoundingBox(1.0, 1.0, 9.0, 9.0)))
+        assertTrue(LatLon(1.0, 1.0) in u && LatLon(9.0, 1.0) in u && LatLon(1.0, 9.0) in u && LatLon(9.0, 9.0) in u)
+    }
 }

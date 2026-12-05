@@ -1,13 +1,19 @@
 package app.brokoli5191.umweg.core.data.cache
 
 import app.brokoli5191.umweg.core.data.net.QueryTooBigException
+import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Article
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -16,7 +22,9 @@ import kotlin.time.Duration
  * Answers from the cache where it is fresh and asks the source for the rest. Each request
  * covers a grid-aligned block of cells, so panning a little or changing the detour mostly hits
  * the cache. Where a source has more than it returns at once (a dense city center), the block
- * is asked for again in smaller parts, so every part of the area gets its share.
+ * is asked for again in smaller parts, so every part of the area gets its share. A source that
+ * says how many features the block holds is asked in enough parts at once, not in quarters again
+ * and again.
  */
 class PoiRepository internal constructor(
     private val dao: PoiDao,
@@ -32,13 +40,16 @@ class PoiRepository internal constructor(
      * answer of a load makes that block be asked again in quarters, and every later block of
      * the load is asked in quarters straight away. A quarter, a part or a single cell that is
      * too big fails the load. So a load waits for at most two too-big answers.
+     *
+     * @param skip true for the box of a cell that need not be asked for (another source has it
+     *   all); a block holds such a cell only when it has others to ask for. Not for whole sources.
      */
-    suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>): Loaded {
+    suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>, skip: (BoundingBox) -> Boolean = { false }): Loaded {
         val key = "${source.id}|${languages.joinToString(",")}"
         val now = clock()
         val freshSince = now - source.ttl.inWholeMilliseconds
         val failed = try {
-            if (source.whole) refreshWhole(source, key, languages, now, freshSince) else refreshCells(source, key, box, languages, now, freshSince)
+            if (source.whole) refreshWhole(source, key, languages, now, freshSince) else refreshCells(source, key, box, languages, now, freshSince, skip)
             false
         } catch (e: CancellationException) {
             throw e
@@ -55,8 +66,8 @@ class PoiRepository internal constructor(
         dao.replaceAll(key, placeRows(key, batch.places, now), treeRows(key, batch.trees, now), CoverageRow(key, Cells.WHOLE, now))
     }
 
-    private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long) {
-        val cells = Cells.covering(box)
+    private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long, skip: (BoundingBox) -> Boolean) {
+        val cells = Cells.covering(box).filterNot { skip(Cells.bounds(listOf(it))) }
         val fresh = freshCells(key, cells, freshSince)
         val tooBig = TooBig()
         for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now, tooBig)
@@ -71,7 +82,8 @@ class PoiRepository internal constructor(
 
     /**
      * Asks for [block]; an answer cut off at the source's limit is asked for again in quarters,
-     * down to single cells. So is a query the server found too big, but only the first of the
+     * or, where the source said how many features the block holds, in as many equal parts as
+     * that takes at the size of the answer, down to single cells. So is a query the server found too big, but only the first of the
      * load ([tooBig]): after that, a block of more than one cell asked with [retry] is asked in
      * quarters at once, without waiting for the server to refuse it whole. A quarter, a part
      * asked without [retry], or a single cell that is too big fails the load, so that an
@@ -82,16 +94,17 @@ class PoiRepository internal constructor(
             for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry = false)
             return
         }
-        val batch = try {
-            source.fetch(block.box, languages)
+        val counted = try {
+            source.fetchCounted(block.box, languages)
         } catch (e: QueryTooBigException) {
             if (!retry || block.cells.size == 1) throw e
             tooBig.seen = true
             for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry = false)
             return
         }
+        val batch = counted.batch
         if (batch.truncated && block.cells.size > 1) {
-            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry)
+            for (part in Cells.split(block, partsFor(counted))) fetch(source, key, part, languages, now, tooBig, retry)
             return
         }
         val b = block.box
@@ -103,18 +116,33 @@ class PoiRepository internal constructor(
         )
     }
 
+    /** How many parts of equal size hold what a cut-off answer left out; four without a count to go by. */
+    private fun partsFor(counted: Counted): Int {
+        val returned = counted.batch.places.size + counted.batch.trees.size
+        val matched = counted.matched ?: return 4
+        if (returned == 0) return 4
+        return ((matched + returned - 1) / returned).coerceAtLeast(4)
+    }
+
     private suspend fun read(key: String, box: BoundingBox): PoiBatch = PoiBatch(
         places = dao.places(key, box.south, box.west, box.north, box.east).mapNotNull { decode(it) },
         trees = dao.trees(key, box.south, box.west, box.north, box.east).map { TreePoint(it.id, LatLon(it.lat, it.lon), it.species) },
     )
 
-    /** [poi] as [complete] fills it in for [languages], cached for [ttl] unless the result is not [Details.final]. */
+    /**
+     * [poi] as [complete] fills it in for [languages], cached for [ttl] unless the result is not [Details.final].
+     * Only what [complete] added is cached (see [Completion]) and applied to the [poi] passed in,
+     * so a place merged anew in the meantime keeps its new fields. If the cached completion was
+     * made from another article, item or picture than [poi] has now, it is asked for again.
+     */
     suspend fun details(poi: Poi, languages: List<String>, ttl: Duration = PoiSource.POI_TTL, complete: suspend (Poi) -> Details): Poi {
         val now = clock()
         val key = "${poi.id}|${languages.joinToString(",")}"
-        dao.detail(key, now - ttl.inWholeMilliseconds)?.let { cached -> decode(cached)?.let { return it } }
+        dao.detail(key, now - ttl.inWholeMilliseconds)?.let { cached ->
+            decodeCompletion(cached)?.takeIf { it.madeFrom(poi) }?.let { return it.applyTo(poi) }
+        }
         val (completed, final) = complete(poi)
-        if (final) dao.upsertDetail(DetailRow(key, json.encodeToString(Poi.serializer(), completed), now))
+        if (final) dao.upsertDetail(DetailRow(key, json.encodeToString(Completion.serializer(), Completion.of(poi, completed)), now))
         return completed
     }
 
@@ -132,6 +160,10 @@ class PoiRepository internal constructor(
     /** A row written by an older app version may not decode any more; it is then skipped. */
     private fun decode(payload: String): Poi? = runCatching { json.decodeFromString(Poi.serializer(), payload) }.getOrNull()
 
+    /** A detail row written by an older app version (a whole place) or by a newer one does not decode: it counts as missing. */
+    private fun decodeCompletion(payload: String): Completion? =
+        runCatching { json.decodeFromString(Completion.serializer(), payload) }.getOrNull()
+
     /** What a source returned for an area, and whether asking it failed. */
     data class Loaded(val batch: PoiBatch, val failed: Boolean)
 
@@ -145,5 +177,52 @@ class PoiRepository internal constructor(
         private val WORLD = BoundingBox(-90.0, -180.0, 90.0, 180.0)
 
         private val json = Json { ignoreUnknownKeys = true }
+    }
+}
+
+/**
+ * What completing a place added to it, with what it was made from: the fields [Poi.article],
+ * [Poi.text], [Poi.image] and [Poi.attribution] where completion changed them. The rest of the
+ * place is the caller's own. [version] has no default on purpose: a row of the first format, a
+ * whole [Poi], lacks it and does not decode.
+ */
+@Serializable
+internal class Completion(
+    val version: Int,
+    val fromWikidata: String? = null,
+    val fromArticle: Article? = null,
+    val fromImage: String? = null,
+    val article: Article? = null,
+    val text: Text? = null,
+    val image: Image? = null,
+    val attribution: Attribution? = null,
+) {
+    /** Whether [poi] has the item, article and picture this was made from. */
+    fun madeFrom(poi: Poi): Boolean =
+        version == VERSION && fromWikidata == poi.wikidata && fromArticle == poi.article && fromImage == imageKey(poi.image)
+
+    fun applyTo(poi: Poi): Poi = poi.copy(
+        article = article ?: poi.article,
+        text = text ?: poi.text,
+        image = image ?: poi.image,
+        attribution = attribution ?: poi.attribution,
+    )
+
+    companion object {
+        const val VERSION = 2
+
+        fun of(poi: Poi, completed: Poi) = Completion(
+            version = VERSION,
+            fromWikidata = poi.wikidata,
+            fromArticle = poi.article,
+            fromImage = imageKey(poi.image),
+            article = completed.article.takeIf { it != poi.article },
+            text = completed.text.takeIf { it != poi.text },
+            image = completed.image.takeIf { it != poi.image },
+            attribution = completed.attribution.takeIf { it != poi.attribution },
+        )
+
+        /** Which picture: its Commons file, else its address. */
+        private fun imageKey(image: Image?): String? = image?.let { it.file ?: it.url }
     }
 }

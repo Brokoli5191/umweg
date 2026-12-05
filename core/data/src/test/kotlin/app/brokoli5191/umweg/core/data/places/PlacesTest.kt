@@ -54,6 +54,23 @@ class PlacesTest {
         override fun treeCredit(languages: List<String>) = Attribution(SourceKind.CityData, name = "$id, ${languages.first()}")
     }
 
+    /** A walk from Vienna into Lower Austria: the city's border runs through it at about 16.566. */
+    private val acrossBorder = BoundingBox(south = 48.20, west = 16.55, north = 48.21, east = 16.60)
+
+    /** OpenStreetMap's trees: two in Vienna, one outside, wherever it is asked. */
+    private inner class FakeTrees(override val id: String) : PoiSource {
+        private val trees = listOf(
+            TreePoint("$id:vienna-1", LatLon(48.205, 16.555)),
+            TreePoint("$id:vienna-2", LatLon(48.205, 16.56)),
+            TreePoint("$id:outside", LatLon(48.205, 16.59)),
+        )
+
+        override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+            asked += id to languages
+            return PoiBatch(trees = trees.filter { it.position in box })
+        }
+    }
+
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -63,7 +80,7 @@ class PlacesTest {
             cities = { CityAssets.read(list = { root.resolve(it).list()?.toList().orEmpty() }, open = { root.resolve(it).takeIf(File::isFile)?.readText() }) },
             repository = PoiRepository(database),
             global = listOf(Fake("osm"), Fake("wikipedia")),
-            fallbackTrees = Fake("osm-trees"),
+            fallbackTrees = FakeTrees("osm-trees"),
             citySource = { pack, spec -> Fake("${pack.id}/${spec.id}") },
             complete = { poi, languages -> Details(poi.copy(text = Text("in ${languages.first()}", languages.first()))) },
         )
@@ -94,6 +111,22 @@ class PlacesTest {
         assertEquals(listOf("de", "en"), found.languages)
         assertEquals(setOf("osm", "wikipedia", "osm-trees"), asked.map { it.first }.toSet())
         assertTrue(found.batch.places.none { it.curated })
+    }
+
+    @Test
+    fun aWalkOverTheBorderGetsOpenStreetMapTreesOutsideTheInventory() = runTest {
+        val found = places.find(acrossBorder, appLanguage = "de")
+        assertEquals(listOf("wien"), found.packs.map { it.id })
+        // Part of the box lies outside the inventory's area: OpenStreetMap's trees are asked for ...
+        assertTrue("osm-trees" in asked.map { it.first })
+        // ... and only those outside the area are kept: no tree twice.
+        assertEquals(listOf("osm-trees:outside"), found.batch.trees.map { it.id })
+    }
+
+    @Test
+    fun aWalkInsideTheInventoryAreaDoesNotAskForOpenStreetMapTrees() = runTest {
+        places.find(inPack, appLanguage = "de")
+        assertTrue("osm-trees" !in asked.map { it.first })
     }
 
     @Test

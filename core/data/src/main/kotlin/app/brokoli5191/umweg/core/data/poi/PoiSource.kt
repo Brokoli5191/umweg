@@ -30,6 +30,12 @@ interface PoiSource {
     suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch
 
     /**
+     * [fetch] with how many features the box holds in all, if the source says so. When an answer
+     * is [PoiBatch.truncated], the cache uses that to cut the box into enough parts at once.
+     */
+    suspend fun fetchCounted(box: BoundingBox, languages: List<String>): Counted = Counted(fetch(box, languages))
+
+    /**
      * Whom to credit for the street trees [fetch] returns, named in the first of [languages]
      * the source has: a tree-lined stretch made of them is shown with it. Null if the source
      * has no trees.
@@ -41,6 +47,9 @@ interface PoiSource {
         val POI_TTL: Duration = 7.days
     }
 }
+
+/** What a source found, and how many features the area holds in all ([matched]) where the source knows. */
+data class Counted(val batch: PoiBatch, val matched: Int? = null)
 
 /**
  * A place as the detail sheet shows it. [final] is false when a lookup it depends on failed and

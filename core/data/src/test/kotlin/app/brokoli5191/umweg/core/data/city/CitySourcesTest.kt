@@ -181,4 +181,36 @@ class CitySourcesTest {
         assertEquals("1", records[0]["n"])
         assertNull(records[1].position)
     }
+
+    @Test
+    fun aCutOffAnswerSaysHowManyFeaturesTheAreaHolds() = runTest {
+        val features = (1..3).joinToString(",") { """{"type":"Feature","id":"T.$it","geometry":{"type":"Point","coordinates":[16.37,48.2]},"properties":{"BAUM_ID":$it,"GATTUNG_ART":"Tilia"}}""" }
+        fun answer(total: String) = ok("""{"type":"FeatureCollection","features":[$features],"totalFeatures":$total,"numberMatched":$total}""")
+        val source = pack.sources.single { it.id == "baumkataster" }.let { spec ->
+            citySource(pack, spec.copy(url = server.url("/daten/geo").toString(), limit = 3), client)
+        }
+        server.enqueue(answer("40"))
+        server.enqueue(answer("\"unknown\""))
+        val cutOff = source.fetchCounted(box, listOf("de"))
+        assertTrue(cutOff.batch.truncated)
+        assertEquals(40, cutOff.matched)
+        // A server that does not say how many match leaves the count open.
+        assertEquals(null, source.fetchCounted(box, listOf("de")).matched)
+    }
+
+    @Test
+    fun theMatchedCountIsReadFromWfsAnswers() {
+        fun count(json: String) = matchedCount(kotlinx.serialization.json.Json.parseToJsonElement(json))
+        assertEquals(1799, count("""{"features":[],"totalFeatures":1799,"numberMatched":1799}"""))
+        assertEquals(12, count("""{"features":[],"numberMatched":12}"""))
+        assertEquals(null, count("""{"features":[],"numberMatched":"unknown"}"""))
+        assertEquals(null, count("""{"features":[]}"""))
+        assertEquals(null, count("""{"features":[],"numberMatched":-1}"""))
+    }
+
+    @Test
+    fun theTreeInventoryAsksForUpToTwelveThousandAtOnce() {
+        val spec = pack.sources.single { it.id == "baumkataster" }
+        assertEquals("12000", requestUrl(spec, box).queryParameter("maxFeatures"))
+    }
 }

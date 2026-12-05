@@ -148,7 +148,10 @@ What the keys mean:
   field is fine. Values that are no species at all, such as a placeholder for a tree still to
   be planted, belong in `skip`.
 - `limit` caps a request (default 5000). If an answer reaches it, Umweg asks again for
-  smaller parts of the area, so dense centers are not cut off on one side.
+  smaller parts of the area, so dense centers are not cut off on one side. A WFS that says
+  how many features match (`numberMatched` or `totalFeatures`) is asked in enough parts at
+  once. For a dense inventory a higher limit saves requests: Vienna's trees use 12000, about
+  3 MB an answer.
 - `categoryWeights` overrides the default weight of a category in this city (0 to 10).
   `circuity` overrides how much longer a walk through the streets is than the straight line
   (default 1.25), for cities with unusually winding or unusually regular streets.
