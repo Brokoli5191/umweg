@@ -50,19 +50,25 @@ internal object Cells {
 
     /**
      * [block] cut into at least [parts] blocks of about the same number of cells, as far as it
-     * has cells: a grid of ceil(sqrt([parts])) rows and columns, fewer along a side that is
-     * shorter. Never fewer than the quarters.
+     * has cells: each side is cut into ceil(sqrt([parts])) runs of rows or columns (at most one
+     * per row or column), so the blocks form a grid. Never fewer than the quarters.
      */
     fun split(block: Block, parts: Int): List<Block> {
         val rows = block.cells.map { it / COLUMNS }.distinct().sorted()
         val columns = block.cells.map { it % COLUMNS }.distinct().sorted()
         val k = ceil(sqrt(parts.coerceAtLeast(4).toDouble())).toInt()
-        return rows.chunked(ceil(rows.size / k.toDouble()).toInt()).flatMap { r ->
-            columns.chunked(ceil(columns.size / k.toDouble()).toInt()).map { c ->
+        return runs(rows, k).flatMap { r ->
+            runs(columns, k).map { c ->
                 val all = r.flatMap { row -> c.map { column -> of(row, column) } }
                 Block(bounds(all), all)
             }
         }
+    }
+
+    /** [lines] cut into min([k], size) runs of about the same length: line `i` goes to run `i * k / size`. */
+    private fun runs(lines: List<Long>, k: Int): List<List<Long>> {
+        val count = minOf(k, lines.size)
+        return lines.withIndex().groupBy({ it.index * count / lines.size }, { it.value }).values.toList()
     }
 
     /**

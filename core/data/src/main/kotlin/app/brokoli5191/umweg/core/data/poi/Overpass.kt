@@ -190,7 +190,7 @@ internal fun Element.toPoi(language: String?): Poi? {
     val name = language?.let { tags.filled("name:$it") } ?: tags.filled("name")
     val description = tags.written("description", language)
         // A memorial's inscription says what it commemorates; a description, where there is one, says it better.
-        ?: if (tags["historic"] == "memorial" || "memorial" in tags) tags.written("inscription", language) else null
+        ?: if (tags["historic"] == "memorial" || "memorial" in tags) tags.written("inscription", language, ::lineBreaks)?.copy(inscription = true) else null
     return Poi(
         id = "osm:$type/$id",
         category = category,
@@ -212,25 +212,48 @@ internal fun Element.toPoi(language: String?): Poi? {
 }
 
 /** The text of [key] in [language] if the map has one, else the plain one. */
-private fun Map<String, String>.written(key: String, language: String?): Text? =
-    language?.let { lang -> filled("$key:$lang")?.let { Text(it, lang) } } ?: filled(key)?.let { Text(it) }
+private fun Map<String, String>.written(key: String, language: String?, clean: (String) -> String = { it }): Text? =
+    language?.let { lang -> filled("$key:$lang")?.let(clean)?.ifBlank { null }?.let { Text(it, lang) } }
+        ?: filled(key)?.let(clean)?.ifBlank { null }?.let { Text(it) }
 
-/** Where tags put an address, the first that has a street and a number wins. */
+/**
+ * An inscription with its line breaks (wiki.openstreetmap.org/wiki/Key:inscription): `|` is a
+ * line break and `||` a paragraph break, which becomes an empty line. The spaces around a break
+ * go, and no line is empty at the start or the end.
+ */
+internal fun lineBreaks(inscription: String): String =
+    inscription.split("||").map { paragraph -> paragraph.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n") }
+        .filter { it.isNotEmpty() }.joinToString("\n\n")
+
+/** Where tags put an address as a street and a number, the first that has both wins. */
 private val ADDRESS_TAGS = listOf("object", "addr", "memorial:addr")
 
 /**
  * The key that puts the stumbling stones of one address together (see [bundle]): the street and
  * the house number, lowercase and without the spacing, after [STONE_GROUP]; just [STONE_GROUP]
- * for a stone without an address.
+ * for a stone without an address. After the street and number pairs, `memorial:addr` is read:
+ * the whole address in one value ("Grindelallee 132", the common tag). Split into a street and
+ * a number it gives the same key as the pairs, so stones tagged either way at one house meet;
+ * a value without a number at the end is used whole.
  */
 internal fun stoneGroup(tags: Map<String, String>): String {
     for (prefix in ADDRESS_TAGS) {
-        val street = tags.filled("$prefix:street")?.trim()?.lowercase(Locale.ROOT)?.replace(WHITESPACE, " ") ?: continue
-        val number = tags.filled("$prefix:housenumber")?.lowercase(Locale.ROOT)?.replace(WHITESPACE, "") ?: continue
-        return "$STONE_GROUP|$street|$number"
+        val street = tags.filled("$prefix:street") ?: continue
+        val number = tags.filled("$prefix:housenumber") ?: continue
+        return addressKey(street, number)
     }
-    return STONE_GROUP
+    val address = tags.filled("memorial:addr") ?: return STONE_GROUP
+    val (street, number) = ADDRESS.matchEntire(address.trim())?.destructured ?: return "$STONE_GROUP|${address.normalized()}"
+    return addressKey(street, number)
 }
+
+private fun addressKey(street: String, number: String) =
+    "$STONE_GROUP|${street.normalized()}|${number.lowercase(Locale.ROOT).replace(WHITESPACE, "")}"
+
+private fun String.normalized() = trim().lowercase(Locale.ROOT).replace(WHITESPACE, " ")
+
+/** "<street> <number>": the number is the last word and starts with a digit (44, 44a, 3-5, 12/3). */
+private val ADDRESS = Regex("(.+?)\\s+(\\d\\S*)")
 
 private val WHITESPACE = Regex("\\s+")
 

@@ -254,6 +254,31 @@ class OverpassTest {
     }
 
     @Test
+    fun theWholeAddressOfMemorialAddMeetsTheStreetAndNumberPairs() {
+        val pairs = stone("object:street" to "Grindelallee", "object:housenumber" to "132").group
+        assertEquals("stolperstein|grindelallee|132", pairs)
+        assertEquals(pairs, stone("memorial:addr" to "Grindelallee 132").group)
+        assertEquals(pairs, stone("memorial:addr" to "  Grindelallee   132 ").group)
+        assertEquals("stolperstein|marktstrasse|44a", stone("memorial:addr" to "Marktstrasse 44a").group)
+        assertEquals("stolperstein|x|3-5", stone("memorial:addr" to "X 3-5").group)
+        assertEquals("stolperstein|x|12/3", stone("memorial:addr" to "X 12/3").group)
+        assertEquals("stolperstein|straße des 17. juni|5", stone("memorial:addr" to "Straße des 17. Juni 5").group)
+        // The street and number tags come first; memorial:addr is the last resort.
+        assertEquals(pairs, stone("memorial:addr" to "Other 1", "object:street" to "Grindelallee", "object:housenumber" to "132").group)
+        assertEquals("stolperstein|b|2", stone("memorial:addr" to "Other 1", "addr:street" to "B", "addr:housenumber" to "2").group)
+        // A street without a usable number in the pairs falls through to it.
+        assertEquals(pairs, stone("object:street" to "Zeile", "memorial:addr" to "Grindelallee 132").group)
+    }
+
+    @Test
+    fun aMemorialAddrWithoutANumberGroupsAsAWhole() {
+        assertEquals("stolperstein|dorfplatz", stone("memorial:addr" to " Dorfplatz ").group)
+        assertEquals(stone("memorial:addr" to "Dorfplatz").group, stone("memorial:addr" to "dorfplatz").group)
+        assertEquals("stolperstein|straße des 17. juni", stone("memorial:addr" to "Straße des 17. Juni").group)
+        assertEquals("stolperstein", stone("memorial:addr" to "  ").group)
+    }
+
+    @Test
     fun theAddressKeyIgnoresCaseAndSpacing() {
         val spaced = stone("object:street" to "  Kleine   Stadtgutgasse ", "object:housenumber" to " 12 A ")
         val plain = stone("object:street" to "kleine stadtgutgasse", "object:housenumber" to "12a")
@@ -287,16 +312,28 @@ class OverpassTest {
     @Test
     fun aMemorialsInscriptionIsItsTextUnlessItHasADescription() {
         val inscription = arrayOf("inscription" to "Hier wohnte\nAnna", "inscription:en" to "Here lived\nAnna")
-        assertEquals(Text("Hier wohnte\nAnna"), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("de")?.text)
-        assertEquals(Text("Here lived\nAnna", "en"), node(1, 48.2, 16.37, "historic" to "memorial", *inscription).toPoi("en")?.text)
+        assertEquals(Text("Hier wohnte\nAnna", inscription = true), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("de")?.text)
+        assertEquals(Text("Here lived\nAnna", "en", inscription = true), node(1, 48.2, 16.37, "historic" to "memorial", *inscription).toPoi("en")?.text)
         // A language the map lacks falls back to the plain tag, as with the description.
-        assertEquals(Text("Hier wohnte\nAnna"), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("fr")?.text)
+        assertEquals(Text("Hier wohnte\nAnna", inscription = true), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("fr")?.text)
         assertEquals(Text("Anna Roth lived here."), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription, "description" to "Anna Roth lived here.").toPoi("de")?.text)
         assertEquals(Text("Desc.", "en"), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription, "description:en" to "Desc.").toPoi("en")?.text)
         // A blank one is none.
         assertNull(node(1, 48.2, 16.37, "memorial" to "plaque", "inscription" to " ").toPoi("de")?.text)
         // Only memorials: the inscription of a church bell is not an extract.
         assertNull(node(1, 48.2, 16.37, "historic" to "yes", *inscription).toPoi("de")?.text)
+    }
+
+    @Test
+    fun anInscriptionsPipesAreLineBreaks() {
+        fun text(inscription: String) = node(1, 48.2, 16.37, "memorial" to "plaque", "inscription" to inscription).toPoi("de")?.text
+        assertEquals(Text("Hier wohnte\nMeta Wagner\nJg. 1897\nermordet", inscription = true), text("Hier wohnte|Meta Wagner|Jg. 1897|ermordet"))
+        // `||` is a paragraph break; spaces around a break and breaks at the ends go.
+        assertEquals(Text("Hier wohnte\nAnna\n\nErmordet", inscription = true), text("|Hier wohnte | Anna || Ermordet|"))
+        assertNull(text("|| | |"))
+        // The language version too; the description is left as written.
+        assertEquals(Text("Here lived\nAnna", "en", inscription = true), node(1, 48.2, 16.37, "memorial" to "plaque", "inscription:en" to "Here lived|Anna").toPoi("en")?.text)
+        assertEquals(Text("A|B"), node(1, 48.2, 16.37, "memorial" to "plaque", "description" to "A|B", "inscription" to "x|y").toPoi("de")?.text)
     }
 
     @Test

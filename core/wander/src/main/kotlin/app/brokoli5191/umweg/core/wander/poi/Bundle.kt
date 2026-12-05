@@ -33,7 +33,10 @@ fun bundle(places: List<Poi>): List<Poi> {
     return others + groups.map(::one).sortedWith(BY_ID)
 }
 
-/** The group key of a stumbling stone without an address; one with an address adds `|street|number`. */
+/**
+ * The group key of a stumbling stone without an address; one with an address adds `|street|number`,
+ * or `|address` for a written address that does not end in a house number.
+ */
 const val STONE_GROUP = "stolperstein"
 
 /** A stone this close to the first stone of an address is at that address, not at a street of the same name elsewhere. */

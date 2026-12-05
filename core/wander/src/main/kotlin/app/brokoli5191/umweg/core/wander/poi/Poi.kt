@@ -65,10 +65,16 @@ data class Member(val id: String, val name: String? = null)
 /**
  * Text in a known language (an ISO 639 code), or in an unknown one when [language] is null.
  * [credit] names its source when that is not the place's own (a Wikipedia extract for an
- * OpenStreetMap place).
+ * OpenStreetMap place). [inscription] marks the words written on a memorial, as against a
+ * description of it: in a merge a description is the better text.
  */
 @Serializable
-data class Text(val value: String, val language: String? = null, val credit: Attribution? = null)
+data class Text(
+    val value: String,
+    val language: String? = null,
+    val credit: Attribution? = null,
+    val inscription: Boolean = false,
+)
 
 /** A Wikipedia article: the wiki's language code and the page title. */
 @Serializable

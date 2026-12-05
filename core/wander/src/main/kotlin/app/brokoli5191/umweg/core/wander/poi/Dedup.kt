@@ -6,7 +6,8 @@ import java.text.Normalizer
 /**
  * Near-duplicates across sources (docs/SPEC.md, section 5): two places are the same if they
  * share a Wikidata item and lie within [itemRadiusMeters], or have similar names and lie within
- * [nameRadiusMeters]. The one with the higher [score], taken without its article, stays; it
+ * [nameRadiusMeters]. Two stumbling stones never merge by name: each stands for one person, and
+ * stones of people with the same or a similar name at one address stay apart. The one with the higher [score], taken without its article, stays; it
  * takes over what it lacks from the others (name, item, picture, text), each with its own
  * credit, and of two articles the one with which it scores higher. A record that is
  * [Poi.enrichOnly] never stays as the base and is dropped unless it merges into a place.
@@ -25,7 +26,7 @@ fun dedupe(
         val index = kept.indexOfFirst { other ->
             val distance = other.position.distanceTo(place.position)
             (place.wikidata != null && place.wikidata == other.wikidata && distance <= itemRadiusMeters) ||
-                (key != null && distance <= nameRadiusMeters && similar(key, nameKey(other.name)))
+                (key != null && distance <= nameRadiusMeters && !(place.group != null && other.group != null) && similar(key, nameKey(other.name)))
         }
         if (index < 0) kept += place else kept[index] = kept[index].absorb(place, score)
     }
@@ -46,9 +47,18 @@ private fun Poi.absorb(other: Poi, score: (Poi) -> Double): Poi = copy(
     wikidata = wikidata ?: other.wikidata,
     article = betterArticle(other, score),
     image = image ?: other.image,
-    text = text ?: other.text?.let { it.copy(credit = it.credit ?: other.attribution) },
+    text = betterText(other),
     year = year ?: other.year,
 )
+
+/**
+ * This place's text, or the other's if this place has none or only an inscription and the other
+ * has a description (the other's credit is its source).
+ */
+private fun Poi.betterText(other: Poi): Text? {
+    val theirs = other.text?.let { it.copy(credit = it.credit ?: other.attribution) } ?: return text
+    return if (text == null || (text.inscription && !theirs.inscription)) theirs else text
+}
 
 /**
  * Of the two articles, the one with which the place scores higher; on a tie, this place's own.
