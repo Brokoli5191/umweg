@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.core.data.geocode
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -46,13 +47,16 @@ class PhotonGeocoder(
             .addQueryParameter("lang", lang)
             .apply {
                 if (near != null) {
-                    addQueryParameter("lat", near.lat.toString())
-                    addQueryParameter("lon", near.lon.toString())
+                    addQueryParameter("lat", bias(near.lat))
+                    addQueryParameter("lon", bias(near.lon))
                 }
             }
             .build()
         return Request.Builder().url(url).get().build()
     }
+
+    /** The walker's position goes to a third party: three decimals (about 100 m) are plenty for a bias. */
+    private fun bias(degrees: Double): String = String.format(Locale.ROOT, "%.3f", degrees)
 
     private companion object {
         const val SOURCE = "Photon"
