@@ -101,6 +101,11 @@ android {
         }
         release {
             signingConfig = signingConfigs.findByName("release")
+            // MapLibre ships its native library for four ABIs; phones run the two ARM ones.
+            // Debug keeps all four, for emulators.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
         }
     }
 }
