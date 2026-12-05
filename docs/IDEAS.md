@@ -101,3 +101,10 @@ the owner decides.
 - **Clear the arrival note once seen.** The arrival notification stays until "Done" even when
   the walker opens the app from the launcher and sees the arrival screen. It could go as soon as
   the screen shows.
+- **Place names in their own language.** A place's name has no language in the data, so a name
+  with a word too long for its line (at a large font) is hyphenated by the UI language's rules,
+  and TalkBack reads it in the UI language's voice. A language per name (from OSM's `name:xx`
+  tags or the Wikipedia edition) would set both, as it already does for the description.
+- **The language of a city's notice.** A city pack gives the notice its license asks for (Vienna's
+  is German) without saying its language, so TalkBack reads it in the voice of the UI language. A
+  `language` field next to the notice in the pack would let the app mark it.
