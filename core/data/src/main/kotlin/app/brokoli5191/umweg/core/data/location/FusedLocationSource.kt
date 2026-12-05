@@ -64,7 +64,9 @@ class FusedLocationSource internal constructor(
             val fresh = withTimeoutOrNull(timeoutMs) {
                 val cancellation = CancellationTokenSource()
                 // The duration is how long Play services may wait for a fix; the max update age is
-                // how old a cached position may be to count as the answer.
+                // how old a cached position may be to count as the answer. Age 0 means only a
+                // freshly derived one: the balanced updates of the plan screen keep a rough fix
+                // cached, and a young one would answer the precise ask before GPS starts.
                 val request = CurrentLocationRequest.Builder()
                     .setPriority(if (precise) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY)
                     .setDurationMillis(timeoutMs)
@@ -110,8 +112,8 @@ class FusedLocationSource internal constructor(
         /** How long a GPS fix may take (a cold start can need this long). Below PlanViewModel's limit for it. */
         const val PRECISE_TIMEOUT_MS = 15_000L
 
-        /** A precise ask takes only a position this young: an older one may be the rough fix. */
-        const val PRECISE_MAX_AGE_MS = 5_000L
+        /** A precise ask takes no cached position at all: a cached one may be the rough fix. */
+        const val PRECISE_MAX_AGE_MS = 0L
 
         /** A cached position this young is as good as a fresh one for balanced accuracy. */
         const val FRESH_MAX_AGE_MS = 60_000L

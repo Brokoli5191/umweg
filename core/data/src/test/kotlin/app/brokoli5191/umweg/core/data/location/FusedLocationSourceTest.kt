@@ -145,7 +145,7 @@ class FusedLocationSourceTest {
         } as FusedLocationProviderClient
 
     @Test
-    fun aPreciseAskIsHighAccuracyWithAShortCacheAndItsOwnDuration() = runTest {
+    fun aPreciseAskIsHighAccuracyWithNoCachedPositionAndItsOwnDuration() = runTest {
         val requests = mutableListOf<CurrentLocationRequest>()
         val source = FusedLocationSource(app, preciseClient(requests, location(48.3)))
         val fix = source.current(precise = true)
@@ -153,7 +153,7 @@ class FusedLocationSourceTest {
         val request = requests.single()
         assertEquals(com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, request.priority)
         assertEquals(FusedLocationSource.PRECISE_TIMEOUT_MS, request.durationMillis)
-        assertTrue(request.maxUpdateAgeMillis in 0..10_000L)
+        assertEquals(0L, request.maxUpdateAgeMillis)
     }
 
     @Test

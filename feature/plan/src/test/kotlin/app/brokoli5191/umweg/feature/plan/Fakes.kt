@@ -70,6 +70,13 @@ internal class FakeLocationSource : LocationSource {
     var preciseCurrent: Fix? = null
     var preciseFailure: Exception? = null
 
+    var readiness = app.brokoli5191.umweg.core.data.location.LocationReadiness.Ready
+
+    /** A balanced ask that never answers (Play services hangs). */
+    var hangs = false
+
+    override fun readiness() = readiness
+
     /** The balanced asks of [current]. */
     var currentCalls = 0
 
@@ -82,6 +89,7 @@ internal class FakeLocationSource : LocationSource {
             return preciseFailure?.let { throw it } ?: preciseCurrent
         }
         currentCalls++
+        if (hangs) delay(Long.MAX_VALUE)
         return failure?.let { throw it } ?: current
     }
 

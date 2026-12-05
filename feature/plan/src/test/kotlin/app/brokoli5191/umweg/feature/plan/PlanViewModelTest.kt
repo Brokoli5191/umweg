@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.feature.plan
 import androidx.lifecycle.SavedStateHandle
 import app.brokoli5191.umweg.core.city.CityPacks
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
@@ -1381,6 +1382,44 @@ class PlanViewModelTest {
         pickFairground(denied)
         answered(denied, LocationAccess.NotGranted)
         assertEquals(0, location.preciseCalls)
+    }
+
+    @Test
+    fun withLocationOffThereIsNoStartAtOnceAndNoAsk() = runTest(dispatcher) {
+        location.readiness = LocationReadiness.LocationOff
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertEquals(0, location.currentCalls)
+        assertEquals(0, location.preciseCalls)
+    }
+
+    @Test
+    fun aBalancedAskThatTimesOutIsNotFollowedByAPreciseAsk() = runTest(dispatcher) {
+        location.hangs = true
+        location.preciseCurrent = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertEquals(0, location.preciseCalls)
+        assertEquals(PlanViewModel.LOCATE_TIMEOUT_MS, testScheduler.currentTime)
+    }
+
+    @Test
+    fun aRoughUpdateFarFromTheKeptPreciseFixReplacesIt() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        location.fixes.emit(gps)
+        runCurrent()
+        assertEquals(gps, vm.state.value.position)
+        // 900 m accuracy, 1.3 km away: the precise fix is outside that circle.
+        now += 110_000
+        location.fixes.emit(Fix(LatLon(Here.lat + 0.0117, Here.lon), bearing = null, accuracyMeters = 900f))
+        runCurrent()
+        assertNull(vm.state.value.position)
     }
 
     @Test

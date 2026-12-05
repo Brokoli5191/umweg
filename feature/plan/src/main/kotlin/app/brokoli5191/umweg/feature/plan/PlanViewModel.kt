@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.data.geocode.Geocoder
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.visit.RecentVisits
@@ -16,6 +17,7 @@ import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
@@ -153,9 +155,10 @@ class PlanViewModel(
 
     private fun remember(fix: Fix) {
         // A rough fix from the balanced subscription does not replace a recent precise one:
-        // the start and the dot would flip back.
+        // the start and the dot would flip back. Unless the precise one lies outside the rough
+        // fix's accuracy circle: then the walker has moved on and the old spot is wrong.
         val kept = recentFix()
-        if (kept != null && kept.isPrecise() && !fix.isPrecise()) return
+        if (kept != null && kept.isPrecise() && !fix.isPrecise() && kept.position.distanceTo(fix.position) <= (fix.accuracyMeters ?: 0f)) return
         lastFix = fix
         lastFixAt = elapsedRealtime()
     }
@@ -550,7 +553,9 @@ class PlanViewModel(
      * and a fix within [START_ACCURACY_METERS]. Without the permission, or with the approximate
      * one, asks once (the system then offers precise) and returns null; the answer plans again.
      * With the precise permission, a balanced fix that is missing or rough is followed by one
-     * precise ask. Without a position, or with a rough one, the start field opens.
+     * precise ask, unless the balanced ask ran out of time (Play services is not answering).
+     * Without a position, or with a rough one, the start field opens. If the phone's location
+     * is off or Play services is missing, the start field opens at once, without asking.
      */
     private suspend fun locate(): LatLon? {
         val access = local.value.locationAccess
@@ -564,10 +569,15 @@ class PlanViewModel(
         }
         // A recent rough fix is no reason to give up: a fresh one may be better.
         recentFix()?.takeIf { it.isPrecise() }?.let { return it.position }
+        if (locationSource.readiness() != LocationReadiness.Ready) {
+            noStart()
+            return null
+        }
         local.update { it.copy(route = RouteState.Locating) }
-        val balanced = askFor(precise = false)
+        val balancedAsk = askFor(precise = false)
+        val balanced = balancedAsk.fix
         // Balanced accuracy is cell-level where no Wi-Fi is near: one GPS fix may still find the start.
-        val precise = if (balanced == null || !balanced.isPrecise()) askFor(precise = true) else null
+        val precise = if (!balancedAsk.timedOut && (balanced == null || !balanced.isPrecise())) askFor(precise = true).fix else null
         // The better of the two: a high-accuracy ask can answer with a network fix too.
         val fix = listOfNotNull(precise, balanced).minByOrNull { it.accuracyMeters ?: 0f }
         if (fix == null) {
@@ -582,14 +592,19 @@ class PlanViewModel(
         return fix.position
     }
 
-    /** One position from the source within its time limit; null when there is none or the source fails. */
-    private suspend fun askFor(precise: Boolean): Fix? = try {
-        withTimeoutOrNull(if (precise) PRECISE_LOCATE_TIMEOUT_MS else LOCATE_TIMEOUT_MS) { locationSource.current(precise) }
+    /** What [askFor] got: a fix or none, and whether the source ran out of time. */
+    private class Answer(val fix: Fix?, val timedOut: Boolean = false)
+
+    /** One position from the source within its time limit; none when there is none or the source fails. */
+    private suspend fun askFor(precise: Boolean): Answer = try {
+        // The block answers with a fix or null; no answer at all is the time limit.
+        val answered = withTimeoutOrNull(if (precise) PRECISE_LOCATE_TIMEOUT_MS else LOCATE_TIMEOUT_MS) { Answer(locationSource.current(precise)) }
+        answered ?: Answer(null, timedOut = true)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         // Whatever the source throws, the walker has no position from it.
-        null
+        Answer(null)
     }
 
     /** A fix without an accuracy counts as good. */
