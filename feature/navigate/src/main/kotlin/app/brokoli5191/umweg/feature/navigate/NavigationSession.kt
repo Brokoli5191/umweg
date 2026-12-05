@@ -91,7 +91,8 @@ sealed interface NavigationEvent {
  * (they count as visited), plans again from where the walker is after [OffRouteDetector.HOLD_MILLIS]
  * off the route, and ends at the destination.
  *
- * @param scope runs the walk; one thread (the main one), so nothing here needs locking.
+ * @param scope runs the walk on one thread (the main one); all its state changes there, so nothing
+ *   here needs locking.
  * @param elapsedMillis a clock that does not jump, for the time off the route.
  * @param compute where a new route is planned (the ordering and fitting of the stops is real work, and
  *   the walk's state and the screen's map are on the main thread); the plan comes back to [scope].
