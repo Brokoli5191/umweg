@@ -33,8 +33,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Two quick taps on start, or on "continue", while a permission question is open. The system
- * (Activity.requestPermissions) answers the second request at once with nothing, and the real
- * answer is then lost: [PhoneRegistry] does the same.
+ * (Activity.requestPermissions) answers the second request at once with nothing, and the walk
+ * would be decided on that before the real answer comes: [PhoneRegistry] does the same.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

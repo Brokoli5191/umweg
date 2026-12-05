@@ -5,13 +5,13 @@
     <string name="nav_channel_along">Am Weg</string>
     <string name="nav_channel_along_description">Die Orte, an denen du vorbeikommst, und wann du angekommen bist.</string>
     <string name="nav_end">Weg beenden</string>
-    <string name="nav_passing_notification">Du gehst gerade vorbei an</string>
+    <string name="nav_passing_notification">Gleich neben dir</string>
     <string name="nav_arrived_notification">Angekommen. Schön war\'s.</string>
     <string name="nav_notification_left">noch %1$s · %2$s</string>
     <string name="nav_in">in %1$s</string>
     <string name="nav_rerouting">Ich suche einen neuen Weg von hier...</string>
     <string name="nav_waiting">Ich warte auf deinen Standort...</string>
-    <string name="nav_passing">du gehst gerade vorbei an</string>
+    <string name="nav_passing">gleich neben dir</string>
     <string name="nav_open_stop">Details zeigen</string>
     <string name="nav_arrived">angekommen. schön war\'s.</string>
     <plurals name="nav_arrived_stops">
@@ -20,10 +20,10 @@
     </plurals>
     <string name="nav_done">fertig</string>
     <string name="nav_remaining">%1$s · %2$s</string>
-    <string name="nav_arrival">Ankunft %1$s</string>
+    <string name="nav_arrival">Ankunft&#160;%1$s</string>
     <string name="nav_detour">Umweg</string>
     <string name="nav_extra">+%1$s</string>
-    <string name="nav_extra_direct">direkt</string>
+    <string name="nav_extra_direct">kein Umweg</string>
     <string name="nav_extra_done">geschafft</string>
     <string name="nav_others">Andere Orte</string>
     <string name="nav_recenter">Zurück zu meinem Standort</string>
@@ -34,7 +34,7 @@
     <string name="nav_not_now">nicht jetzt</string>
     <string name="nav_needs_precise_location">Um dich zu Fuß zu führen, brauche ich deinen genauen Standort. Du kannst ihn in den App-Einstellungen erlauben.</string>
     <string name="nav_open_settings">Einstellungen</string>
-    <string name="nav_needs_location_on">Der Standort ist ausgeschaltet. Um dich zu Fuß zu führen, muss er eingeschaltet sein.</string>
-    <string name="nav_needs_play_services">Um dich zu Fuß zu führen, brauche ich die Google Play-Dienste, und auf diesem Handy fehlen sie, sind ausgeschaltet, veraltet oder werden gerade aktualisiert. Einen Weg von einer Adresse aus planen kannst du trotzdem.</string>
+    <string name="nav_needs_location_on">Der Standort ist ausgeschaltet. Schalte ihn ein, damit ich dich zu Fuß führen kann.</string>
+    <string name="nav_needs_play_services">Um dich zu Fuß zu führen, brauche ich die Google Play-Dienste, und auf diesem Handy fehlen sie, sind ausgeschaltet, veraltet oder funktionieren gerade nicht. Einen Weg von einer Adresse aus planen kannst du trotzdem.</string>
     <string name="nav_ok">OK</string>
 </resources>

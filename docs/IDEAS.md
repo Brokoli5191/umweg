@@ -95,7 +95,7 @@ the owner decides.
 - **The number of stops in the summary.** The route summary gives the length, the time and the
   extra minutes; "3 stops" would tell what the detour holds before one looks at the map.
 - **Plan again after a walk that outlived the screen.** When the app is closed during a walk
-  (with Back, or swiped away from the recent apps) and the walk is ended later, the plan screen
+  (swiped away from the recent apps, or with Back on Android 11 and older) and the walk is ended later, the plan screen
   opens empty: the plan that started the walk went with the screen. Keeping the last picks with
   the walk would bring it back.
 - **Find the position again at Start.** A plan keeps the start it was made with. Started an hour

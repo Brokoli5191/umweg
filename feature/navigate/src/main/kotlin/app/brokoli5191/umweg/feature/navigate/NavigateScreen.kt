@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -276,7 +278,7 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyLarge,
                     color = content,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -387,8 +389,8 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
         Thumbnail(stop)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.nav_passing), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
-            HandTitle(stop.title(), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text(stringResource(R.string.nav_passing), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
+            HandTitle(stop.title(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
             if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
@@ -424,7 +426,7 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
     val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current))
     val numbers = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR)
     Panel(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Text(
                     text = Formats.duration(state.remainingSeconds, locale),
@@ -436,19 +438,23 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
                     text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale), stringResource(R.string.nav_arrival, arrival)),
                     style = numbers.copy(fontSize = 14.sp, lineHeight = 20.sp),
                     color = colors.inkMuted,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            // A hairline between the two: side by side, "41 min" and "walked" would read as one phrase.
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).width(1.dp).fillMaxHeight().background(colors.hairline))
             Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
                 val extra = when (val extra = state.extra) {
                     ExtraTime.Direct -> stringResource(R.string.nav_extra_direct)
                     ExtraTime.Done -> stringResource(R.string.nav_extra_done)
                     is ExtraTime.Left -> stringResource(R.string.nav_extra, Formats.duration(extra.seconds, locale))
                 }
-                Text(extra, style = numbers.copy(fontSize = 18.sp, lineHeight = 24.sp), color = colors.ink, maxLines = 1)
-                Text(stringResource(R.string.nav_detour), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
+                Text(extra, style = numbers.copy(fontSize = 18.sp, lineHeight = 24.sp), color = colors.ink, maxLines = 2)
+                // "no detour" reads on its own; under "detour" it would say "direct detour".
+                if (state.extra != ExtraTime.Direct) {
+                    Text(stringResource(R.string.nav_detour), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
+                }
             }
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onEnd) {

@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -89,8 +91,9 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
     }
 
     // A second request while one is open is answered by the system at once, with nothing, and the
-    // real answer is then lost. So a tap while a request is open does nothing. Not saved: after a
-    // recreation the answer still comes, to the new callback, which clears it.
+    // walk is decided on that empty answer before the real one comes. So a tap while a request is
+    // open does nothing. Not saved: after a recreation the answer still comes, to the new
+    // callback, which clears it.
     var notificationsOpen by remember { mutableStateOf(false) }
     var locationOpen by remember { mutableStateOf(false) }
 
@@ -220,7 +223,8 @@ private fun StartDialogBox(
         } else {
             null
         },
-        text = { Text(stringResource(text), style = MaterialTheme.typography.bodyLarge) },
+        // The dialog does not scroll its text: at a large font on a small phone it would be cut.
+        text = { Text(stringResource(text), Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyLarge) },
         modifier = Modifier.border(1.dp, colors.hairline, shape),
         shape = shape,
         containerColor = colors.paperRaised,

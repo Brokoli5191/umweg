@@ -3,6 +3,9 @@ package app.brokoli5191.umweg.feature.navigate
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -133,6 +136,16 @@ class WalkStarterTest {
         compose.onNodeWithText(text(R.string.nav_needs_location_on)).assertIsDisplayed()
         assertNoWalk()
         assertTrue(shadowOf(context as Application).nextStartedService == null)
+    }
+
+    @Test
+    fun theTextOfADialogScrollsSoALongOneIsNotCutAtALargeFont() {
+        notificationsAsked()
+        location.readiness = LocationReadiness.NoPlayServices
+        start()
+
+        compose.onNodeWithText(text(R.string.nav_needs_play_services))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
     }
 
     private fun assertNoWalkYet() = assertEquals(NavigationState.Idle, session.state.value)
