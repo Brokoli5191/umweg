@@ -82,6 +82,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.design.component.InkButton
 import app.brokoli5191.umweg.core.design.component.WebPicture
 import app.brokoli5191.umweg.core.design.format.Formats
+import app.brokoli5191.umweg.core.design.format.UnitSystem
+import app.brokoli5191.umweg.core.design.format.rememberSystemLocale
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.map.MapOverlay
@@ -234,6 +236,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
 private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
+    val units = UnitSystem.forDevice(locale, rememberSystemLocale())
     val shape = MaterialTheme.shapes.large
     val surface = if (colors.isDark) colors.paperRaised else colors.ink
     val content = if (colors.isDark) colors.ink else colors.paper
@@ -262,7 +265,7 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
                 )
             } else {
                 Text(
-                    text = Formats.distance(next.distanceMeters, locale),
+                    text = Formats.distance(next.distanceMeters, locale, units),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 28.sp,
                         lineHeight = 34.sp,
@@ -423,7 +426,8 @@ private fun Thumbnail(stop: Poi) {
 private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
-    val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current))
+    val system = rememberSystemLocale()
+    val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current, system))
     val numbers = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR)
     Panel(modifier) {
         Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
@@ -435,7 +439,7 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
                     maxLines = 1,
                 )
                 Text(
-                    text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale), stringResource(R.string.nav_arrival, arrival)),
+                    text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival)),
                     style = numbers.copy(fontSize = 14.sp, lineHeight = 20.sp),
                     color = colors.inkMuted,
                     maxLines = 2,

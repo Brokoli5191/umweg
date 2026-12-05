@@ -1,7 +1,6 @@
 package app.brokoli5191.umweg.core.design.format
 
 import android.content.Context
-import android.content.res.Resources
 import android.icu.text.MeasureFormat
 import android.icu.text.NumberFormat
 import android.icu.text.SimpleDateFormat
@@ -12,14 +11,33 @@ import android.icu.util.TimeZone
 import android.icu.util.ULocale
 import android.provider.Settings
 import android.text.format.DateFormat
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.LocaleManagerCompat
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** The locale the system is set to; per-app languages do not change it. */
-private fun systemLocale(): Locale = Resources.getSystem().configuration.locales[0]
+/**
+ * The locale the system is set to, which the app's own language does not change. On Android 13
+ * and up the in-process configuration, [android.content.res.Resources.getSystem] included, carries
+ * the per-app language instead (see [LocaleManagerCompat.getSystemLocales]); below, there is no
+ * per-app language and the configuration is the system's.
+ */
+fun systemLocale(context: Context): Locale =
+    LocaleManagerCompat.getSystemLocales(context).get(0) ?: Locale.getDefault()
+
+/** [systemLocale] for a screen, read again when the configuration changes. */
+@Composable
+fun rememberSystemLocale(): Locale {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration) { systemLocale(context) }
+}
 
 /**
  * How distances are written. It follows the region; there is no setting (docs/SPEC.md, flow D).
@@ -45,11 +63,11 @@ enum class UnitSystem {
         }
 
         /**
-         * The system for the device: the one of the region the system is set to ([system], by default
-         * the first system locale, which the per-app language does not change). A system locale
-         * without a region says nothing about units; then [appLocale] decides.
+         * The system for the device: the one of the region the system is set to ([system], see
+         * [systemLocale]). A system locale without a region says nothing about units; then
+         * [appLocale] decides.
          */
-        fun forDevice(appLocale: Locale, system: Locale = systemLocale()): UnitSystem =
+        fun forDevice(appLocale: Locale, system: Locale): UnitSystem =
             of(if (system.country.isEmpty()) appLocale else system)
     }
 }
@@ -62,8 +80,10 @@ object Formats {
     /**
      * A walking distance: "850 m", "3.4 km"; "390 ft", "2.1 mi" in the US. The numbers are written
      * for [locale] (the app's language); the units are the region's, see [UnitSystem.forDevice].
+     * Written with no-break spaces, like every value here: a line does not end between the number
+     * and its unit.
      */
-    fun distance(meters: Double, locale: Locale, units: UnitSystem = UnitSystem.forDevice(locale)): String {
+    fun distance(meters: Double, locale: Locale, units: UnitSystem): String {
         val m = meters.coerceAtLeast(0.0)
         return when (units) {
             UnitSystem.Metric -> distance(m, locale, MeasureUnit.METER, 1.0, MeasureUnit.KILOMETER, 1_000.0, switchAt = 1_000.0)
@@ -82,7 +102,7 @@ object Formats {
             hours == 0 -> format.format(Measure(minutes, MeasureUnit.MINUTE))
             rest == 0 -> format.format(Measure(hours, MeasureUnit.HOUR))
             else -> format.formatMeasures(Measure(hours, MeasureUnit.HOUR), Measure(rest, MeasureUnit.MINUTE))
-        }
+        }.unbreakable()
     }
 
     /**
@@ -92,15 +112,15 @@ object Formats {
      */
     fun timeOfDay(millis: Long, locale: Locale, is24Hour: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
         val pattern = DateFormat.getBestDateTimePattern(locale, if (is24Hour) "Hm" else "hm")
-        return SimpleDateFormat(pattern, ULocale.forLocale(locale)).apply { timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(zone).id) }.format(Date(millis))
+        return SimpleDateFormat(pattern, ULocale.forLocale(locale)).apply { timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(zone).id) }.format(Date(millis)).unbreakable()
     }
 
     /**
      * Whether the clock is 24 hours: what the user chose in the system's date and time settings
-     * ([Settings.System.TIME_12_24]), else the default of the system's region ([system]; the app's
-     * language says nothing about it).
+     * ([Settings.System.TIME_12_24]), else the default of the system's region ([system], see
+     * [systemLocale]; the app's language says nothing about it).
      */
-    fun is24Hour(context: Context, system: Locale = systemLocale()): Boolean {
+    fun is24Hour(context: Context, system: Locale): Boolean {
         val chosen = try {
             Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
         } catch (_: RuntimeException) {
@@ -140,8 +160,14 @@ object Formats {
             minimumFractionDigits = 0
             maximumFractionDigits = decimals
         }
-        return MeasureFormat.getInstance(uLocale, MeasureFormat.FormatWidth.SHORT, number).format(measure)
+        return MeasureFormat.getInstance(uLocale, MeasureFormat.FormatWidth.SHORT, number).format(measure).unbreakable()
     }
+
+    /**
+     * Plain spaces become no-break spaces, so that a value does not split over two lines ("53" on
+     * one, "Min." on the next). The narrow no-break spaces ICU writes itself stay as they are.
+     */
+    private fun String.unbreakable() = replace(' ', '\u00A0')
 
     private const val METERS_PER_FOOT = 0.3048
     private const val METERS_PER_YARD = 0.9144

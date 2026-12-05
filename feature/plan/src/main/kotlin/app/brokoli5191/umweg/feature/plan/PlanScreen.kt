@@ -15,24 +15,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldState
@@ -63,6 +67,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -70,7 +75,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -80,6 +87,8 @@ import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.design.component.InkButton
 import app.brokoli5191.umweg.core.design.component.InkTextField
 import app.brokoli5191.umweg.core.design.format.Formats
+import app.brokoli5191.umweg.core.design.format.UnitSystem
+import app.brokoli5191.umweg.core.design.format.rememberSystemLocale
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.map.MapOverlay
@@ -172,7 +181,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
     val contentPadding = with(density) {
         PaddingValues(top = headerHeight.toDp(), bottom = if (panelShown) panelHeight.toDp() else 0.dp)
     }
-    Box(modifier.fillMaxSize().background(colors.paper)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(colors.paper)) {
         UmwegMap(
             Modifier.fillMaxSize(),
             state = mapState,
@@ -180,6 +189,9 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             contentPadding = contentPadding,
             onStopClick = actions::onStopClick,
         )
+        // The suggestions end above the map's attribution, which stays readable (docs/SPEC.md, section 3).
+        val bottomBar = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
+        val suggestionsRoom = max(maxHeight - with(density) { headerHeight.toDp() } - bottomBar - AttributionClearance, MinSuggestionsHeight)
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             PlanHeader(state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height })
             if (state.editing != null) {
@@ -189,6 +201,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                         actions.onPlacePicked(place)
                         focusManager.clearFocus()
                     },
+                    maxHeight = suggestionsRoom,
                     // The header's side insets, so the list clears a cutout and the navigation bar in landscape too.
                     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 12.dp),
                 )
@@ -200,7 +213,8 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
-            PlanPanel(state, actions, onStart, Modifier.onSizeChanged { panelHeight = it.height })
+            // At most half the window: with large text the rest scrolls, and the map stays in view.
+            PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = maxHeight / 2)
         }
     }
     state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss) }
@@ -347,7 +361,7 @@ private fun PlaceField(
 
 /** Places for the field being edited, or what the search has to say. */
 @Composable
-private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, modifier: Modifier = Modifier) {
+private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: Dp, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val status = when (state.search) {
         SearchStatus.Searching -> R.string.plan_searching.takeIf { state.suggestions.isEmpty() }
@@ -359,7 +373,9 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, modifier: M
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier
+            .testTag(SuggestionsTag)
             .fillMaxWidth()
+            .heightIn(max = maxHeight)
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape),
@@ -374,7 +390,7 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, modifier: M
                 color = colors.inkMuted,
             )
         }
-        LazyColumn(Modifier.heightIn(max = 340.dp)) {
+        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp)) {
             items(state.suggestions, key = { it.id }) { place ->
                 SuggestionRow(place, onClick = { onPick(place) })
             }
@@ -393,7 +409,8 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(place.name, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Two lines: with a large font the first words alone may be the same for several places.
+        Text(place.name, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (place.address.isNotEmpty()) {
             Text(
                 text = place.address.joinToString(", "),
@@ -406,29 +423,28 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
     }
 }
 
-/** The bottom panel: the detour question, the detour control, the route summary and the start button. */
+/**
+ * The bottom panel: the detour question, the detour control, the route summary and the start
+ * button. It is at most [maxHeight] tall; what does not fit, with a large font, scrolls.
+ */
 @Composable
-internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Column(
         modifier
             .fillMaxWidth()
+            .heightIn(max = maxHeight)
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
     ) {
-        HandTitle(stringResource(R.string.plan_detour_heading))
-        DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RouteSummary(state.route, state.replanning, canRetry(state), actions::onRetry, Modifier.weight(1f))
-            if (state.route is RouteState.Ready) {
-                Spacer(Modifier.width(12.dp))
-                // The walk being planned again is not the one the button would start.
-                InkButton(stringResource(R.string.plan_start), onClick = onStart, seed = START_SEED, enabled = !state.replanning)
-            }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp)) {
+            HandTitle(stringResource(R.string.plan_detour_heading))
+            DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
+            // The walk being planned again is not the one the start button would start.
+            RouteSummary(state.route, state.replanning, canRetry(state), actions::onRetry, onStart, Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -441,55 +457,74 @@ internal fun canRetry(state: PlanUiState): Boolean {
 }
 
 /**
- * "3,4 km · 41 Min. · direkt", with a note below when a detour has no stops, or what keeps the
- * route from being there. While [replanning], the last plan's numbers stay, faded.
+ * "3,4 km · 41 Min. · direkt" and the start button, with a note below, in the full width, when a
+ * detour has no stops, or what keeps the route from being there. While [replanning], the last
+ * plan's numbers stay, faded.
  */
 @Composable
-private fun RouteSummary(route: RouteState, replanning: Boolean, canRetry: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun RouteSummary(
+    route: RouteState,
+    replanning: Boolean,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
+    val units = UnitSystem.forDevice(locale, rememberSystemLocale())
     val style = MaterialTheme.typography.bodyLarge
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when (route) {
-            RouteState.Idle -> Unit
-            RouteState.Locating -> Text(stringResource(R.string.plan_locating), style = style, color = colors.inkMuted)
-            RouteState.Planning -> Text(stringResource(R.string.plan_planning), style = style, color = colors.inkMuted)
-            is RouteState.Ready -> {
-                val extra = if (route.extraSeconds < DIRECT_BELOW_SECONDS) {
-                    stringResource(R.string.detour_direct)
-                } else {
-                    stringResource(R.string.plan_extra, Formats.duration(route.extraSeconds, locale))
-                }
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(
-                        text = stringResource(
-                            R.string.plan_summary,
-                            Formats.distance(route.route.lengthMeters, locale),
-                            Formats.duration(route.route.durationSeconds, locale),
-                            extra,
-                        ),
-                        style = style,
-                        color = if (replanning) colors.inkMuted else colors.ink,
-                    )
-                    route.note?.let { note ->
-                        Text(stringResource(note.message), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
-                        if (note == RouteNote.PlacesFailed) {
-                            InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED, modifier = Modifier.padding(top = 8.dp), enabled = !replanning)
+    Column(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (route) {
+                    RouteState.Idle -> Unit
+                    RouteState.Locating -> Text(stringResource(R.string.plan_locating), style = style, color = colors.inkMuted)
+                    RouteState.Planning -> Text(stringResource(R.string.plan_planning), style = style, color = colors.inkMuted)
+                    is RouteState.Ready -> {
+                        val extra = if (route.extraSeconds < DIRECT_BELOW_SECONDS) {
+                            stringResource(R.string.detour_direct)
+                        } else {
+                            stringResource(R.string.plan_extra, Formats.duration(route.extraSeconds, locale))
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.plan_summary,
+                                Formats.distance(route.route.lengthMeters, locale, units),
+                                Formats.duration(route.route.durationSeconds, locale),
+                                extra,
+                            ),
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            style = style,
+                            color = if (replanning) colors.inkMuted else colors.ink,
+                        )
+                    }
+                    is RouteState.Failed -> {
+                        Text(stringResource(route.reason.message), Modifier.weight(1f), style = style, color = colors.ink)
+                        if (canRetry) {
+                            Spacer(Modifier.width(12.dp))
+                            InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED)
                         }
                     }
                 }
             }
-            is RouteState.Failed -> {
-                Text(stringResource(route.reason.message), Modifier.weight(1f), style = style, color = colors.ink)
-                if (canRetry) {
-                    Spacer(Modifier.width(12.dp))
-                    InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED)
+            if (route is RouteState.Ready) {
+                Spacer(Modifier.width(12.dp))
+                InkButton(stringResource(R.string.plan_start), onClick = onStart, seed = START_SEED, enabled = !replanning)
+            }
+        }
+        val note = (route as? RouteState.Ready)?.note
+        if (note != null) {
+            Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text(stringResource(note.message), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+                if (note == RouteNote.PlacesFailed) {
+                    InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED, modifier = Modifier.padding(top = 8.dp), enabled = !replanning)
                 }
             }
         }
@@ -518,6 +553,19 @@ private const val DIRECT_BELOW_SECONDS = 30.0
 private const val RETRY_SEED = 11
 private const val START_SEED = 5
 private val FieldGlyphSize = 24.dp
+
+/**
+ * What the suggestions leave free at the bottom for the map's attribution: two lines at the largest
+ * size it takes, the gap it keeps from the edge, and some air. The navigation bar comes on top.
+ */
+private val AttributionClearance = 64.dp
+
+/** Test tags of the suggestions' card and of the bottom panel. */
+internal const val SuggestionsTag = "plan-suggestions"
+internal const val PanelTag = "plan-panel"
+
+/** The suggestions are at least this tall, even where the screen leaves them less. */
+private val MinSuggestionsHeight = 56.dp
 
 private val LocationPermissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 

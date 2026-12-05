@@ -81,18 +81,39 @@ class FormatsTest {
     }
 
     @Test
-    @Config(qualifiers = "de-rAT")
-    fun theDefaultUnitsOfDistanceFollowTheSystemsRegion() {
-        assertEquals("850 m", Formats.distance(851.0, Locale.forLanguageTag("en")).normalized())
-        assertEquals("3.4 km", Formats.distance(3_412.0, Locale.forLanguageTag("en")).normalized())
+    @Config(sdk = [34], qualifiers = "de-rAT")
+    fun theSystemLocaleIsReadWithTheLocaleManagerOnAndroid13AndUp() {
+        // Robolectric's LocaleManager answers with the system configuration, so this cannot tell it
+        // from the app's per-app language; it checks that the call works and reads the region.
+        assertEquals(austria, systemLocale(context))
+        val system = systemLocale(context)
+        assertEquals("850 m", Formats.distance(851.0, Locale.forLanguageTag("en"), UnitSystem.forDevice(Locale.forLanguageTag("en"), system)).normalized())
     }
 
     @Test
-    @Config(qualifiers = "en-rUS")
-    fun inTheUsTheDefaultIsMiles() {
-        assertEquals("2.1 mi", Formats.distance(3_412.0, Locale.forLanguageTag("en")).normalized())
+    @Config(sdk = [28], qualifiers = "en-rUS")
+    fun theSystemLocaleBelowAndroid13IsTheConfigurationsFirstLocale() {
+        assertEquals(us, systemLocale(context))
+        val english = Locale.forLanguageTag("en")
+        assertEquals("2.1 mi", Formats.distance(3_412.0, english, UnitSystem.forDevice(english, systemLocale(context))).normalized())
         // A German-speaking user in the US still gets what the region uses.
-        assertEquals("2,1 mi", Formats.distance(3_412.0, austria).normalized())
+        assertEquals("2,1 mi", Formats.distance(3_412.0, austria, UnitSystem.forDevice(austria, systemLocale(context))).normalized())
+    }
+
+    @Test
+    fun aValueIsNotBrokenOverTwoLines() {
+        // ICU separates number and unit by a plain space in some languages: a line must not end there.
+        for (locale in listOf(austria, us, uk, Locale.forLanguageTag("de"), Locale.forLanguageTag("fr-FR"))) {
+            val values = listOf(
+                Formats.distance(851.0, locale, UnitSystem.Metric),
+                Formats.distance(3_412.0, locale, UnitSystem.Us),
+                Formats.duration(2_478.5, locale),
+                Formats.duration(3_900.0, locale),
+                Formats.duration(7_200.0, locale),
+                Formats.timeOfDay(noon, locale, is24Hour = false, zone = ZoneOffset.UTC),
+            )
+            for (value in values) assertFalse("\"$value\" ($locale) has a breakable space", ' ' in value)
+        }
     }
 
     private val noon = ZonedDateTime.of(2026, 3, 1, 14, 35, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()

@@ -14,6 +14,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.brokoli5191.umweg.core.design.format.Formats
+import app.brokoli5191.umweg.core.design.format.UnitSystem
+import app.brokoli5191.umweg.core.design.format.systemLocale
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.label
@@ -126,15 +128,16 @@ internal class NavigationNotifications(private val context: Context, private val
     private fun content(state: NavigationState.Walking?): Content {
         val localized = texts
         val locale = localized.resources.configuration.locales[0]
+        val units = UnitSystem.forDevice(locale, systemLocale(context))
         val progress = state?.progress
         val next = if (state == null) null else progress?.shownOn(state.route)
         val sub = progress?.let {
-            localized.getString(R.string.nav_notification_left, Formats.duration(it.remainingSeconds, locale), Formats.distance(it.remainingMeters, locale))
+            localized.getString(R.string.nav_notification_left, Formats.duration(it.remainingSeconds, locale), Formats.distance(it.remainingMeters, locale, units))
         }
         return when {
             state?.rerouting == true -> Content(localized.getString(R.string.nav_rerouting), null, sub)
             next == null -> Content(localized.getString(R.string.nav_waiting), null, sub)
-            else -> Content(next.maneuver.instruction, localized.getString(R.string.nav_in, Formats.distance(next.distanceMeters, locale)), sub)
+            else -> Content(next.maneuver.instruction, localized.getString(R.string.nav_in, Formats.distance(next.distanceMeters, locale, units)), sub)
         }
     }
 

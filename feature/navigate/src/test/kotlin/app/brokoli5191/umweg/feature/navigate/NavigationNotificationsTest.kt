@@ -73,11 +73,12 @@ class NavigationNotificationsTest {
         val sub = notification.extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty()
         assertTrue(sub, sub.startsWith("noch "))
         // 1800 m: the German decimal comma, which the English number format does not use.
-        assertTrue(sub, sub.contains("1,8 km"))
+        // The value is written with a no-break space.
+        assertTrue(sub, sub.replace('\u00A0', ' ').contains("1,8 km"))
         val english = NavigationNotifications(context, Host("en")).walk(state).extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty()
         assertFalse(english, english.contains("1,8"))
         // English in Austria: kilometers, not miles.
-        assertTrue(english, english.contains("1.8 km"))
+        assertTrue(english, english.replace('\u00A0', ' ').contains("1.8 km"))
     }
 
     private fun titleAt(along: Double, next: Int): String? {

@@ -1226,6 +1226,21 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun theFirstStateOfARestoredPlanHasItsPlacesBeforeAnyoneCollects() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        Picks(place("Fairground"), place("Station", Here), detourStop = 3, startFieldShown = true).saveTo(saved)
+        // No collector: all the screen has, when it is first composed, is the state's current value,
+        // and the place fields are made from that. They must not start out empty.
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = dispatcher, saved = saved, elapsedRealtime = { now })
+        val first = vm.state.value
+        assertEquals("Fairground", first.destinationQuery)
+        assertEquals("Station", first.startQuery)
+        assertEquals(place("Fairground"), first.destination)
+        assertTrue(first.startFieldShown)
+        assertEquals(3, first.detourStop)
+    }
+
+    @Test
     fun aRestoredPlanWithoutAStartWaitsForThePermissionCheck() = runTest(dispatcher) {
         val saved = SavedStateHandle()
         Picks(place("Fairground"), start = null, detourStop = 1, startFieldShown = false).saveTo(saved)

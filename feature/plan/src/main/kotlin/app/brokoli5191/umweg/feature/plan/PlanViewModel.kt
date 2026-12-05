@@ -122,8 +122,10 @@ class PlanViewModel(
         .onStart { emit(null) }
 
     // A position is shown while it is recent: the newest fix may be old by the time anything else changes.
+    // Before the first collector there is only the initial value, and that is what the screen
+    // builds its fields from: a restored plan's places, not an empty plan.
     val state: StateFlow<PlanUiState> = combine(local, positions) { state, _ -> state.copy(position = recentFix().takeIf { state.locationAccess == LocationAccess.Granted }) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), PlanUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value)
 
     init {
         viewModelScope.launch {
