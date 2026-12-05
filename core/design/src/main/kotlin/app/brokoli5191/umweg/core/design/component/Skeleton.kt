@@ -40,18 +40,19 @@ import kotlinx.coroutines.delay
 /**
  * Whether a skeleton should stand in for content that is [loading]: only once the load has
  * taken [SKELETON_DELAY_MILLIS], so a fast load shows the content without a flash of grey
- * first, and never once it is done. Previews and the gallery show it at once.
+ * first, and never once it is done. [immediate] shows it at once, for content that takes the
+ * place of a skeleton already shown; previews and the gallery show it at once too.
  */
 @Composable
-fun rememberSkeletonShown(loading: Boolean): Boolean {
-    val inspection = LocalInspectionMode.current
-    var shown by remember { mutableStateOf(loading && inspection) }
-    LaunchedEffect(loading, inspection) {
+fun rememberSkeletonShown(loading: Boolean, immediate: Boolean = false): Boolean {
+    val atOnce = immediate || LocalInspectionMode.current
+    var shown by remember { mutableStateOf(loading && atOnce) }
+    LaunchedEffect(loading, atOnce) {
         if (!loading) {
             shown = false
             return@LaunchedEffect
         }
-        if (!inspection) delay(SKELETON_DELAY_MILLIS)
+        if (!atOnce) delay(SKELETON_DELAY_MILLIS)
         shown = true
     }
     return shown && loading

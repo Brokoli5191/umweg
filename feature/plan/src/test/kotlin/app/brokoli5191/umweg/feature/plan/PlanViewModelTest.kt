@@ -640,6 +640,26 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun aStopTappedAgainWhileLoadingKeepsLoadingOnAnImmediateMainDispatcher() = runTest(dispatcher) {
+        // viewModelScope runs on Dispatchers.Main.immediate: a lookup that is cancelled there can
+        // end inside cancel(), before the new one has started. An unconfined dispatcher does the same.
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
+        places.detailsMillis = 1_000
+        val vm = viewModel()
+        planned(vm)
+
+        vm.onStopClick("osm:statue")
+        advanceTimeBy(500)
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+        assertEquals("More about Statue.", vm.state.value.selected?.text?.value)
+    }
+
+    @Test
     fun detailsThatFailInAnyWayLeaveTheSheetAsItIs() = runTest(dispatcher) {
         places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
         places.detailsFailure = IllegalStateException("unexpected")

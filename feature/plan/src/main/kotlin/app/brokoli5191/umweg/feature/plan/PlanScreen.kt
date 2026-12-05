@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,7 +33,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -87,6 +89,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -447,15 +450,26 @@ private fun PlaceField(
 @Composable
 private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: Dp, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
+    val searching = state.search == SearchStatus.Searching && state.suggestions.isEmpty()
     // A first search draws rows to come, a little after it starts; a search with places already
     // listed keeps them until the new ones are there.
-    val skeleton = rememberSkeletonShown(state.search == SearchStatus.Searching && state.suggestions.isEmpty())
-    val status = when (state.search) {
+    val skeleton = rememberSkeletonShown(searching)
+    val result = when (state.search) {
         SearchStatus.NoResults -> R.string.plan_search_nothing
         SearchStatus.Failed -> R.string.plan_search_failed
         SearchStatus.Searching, SearchStatus.Idle -> null
     }
-    if (state.suggestions.isEmpty() && status == null && !skeleton) return
+    // What the last search said stays while the next one starts, until its rows to come appear:
+    // the panel does not blink out between "Nothing found" and the next answer.
+    var lastResult by remember { mutableStateOf<Int?>(null) }
+    SideEffect { if (result != null || !searching) lastResult = result }
+    val status = when {
+        skeleton -> R.string.plan_searching
+        result != null -> result
+        searching -> lastResult
+        else -> null
+    }
+    if (state.suggestions.isEmpty() && status == null) return
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier
@@ -466,17 +480,22 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: 
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape),
     ) {
-        if (skeleton) {
-            SuggestionSkeleton(stringResource(R.string.plan_searching))
-        } else if (status != null) {
-            Text(
-                text = stringResource(status),
-                modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.inkMuted,
-            )
+        if (status != null) {
+            // One status node, whether it shows rows to come or a text: what it says changes in
+            // place, which a screen reader announces as a change of the live region.
+            val text = stringResource(status)
+            Box(Modifier.fillMaxWidth().skeletonStatus(text)) {
+                if (skeleton) {
+                    SuggestionSkeleton()
+                } else {
+                    Text(
+                        text = text,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.inkMuted,
+                    )
+                }
+            }
         }
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp)) {
             items(state.suggestions, key = { it.id }) { place ->
@@ -486,10 +505,10 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: 
     }
 }
 
-/** Rows shaped like suggestions, while the first ones are on their way; [status] is read out. */
+/** Rows shaped like suggestions, while the first ones are on their way. */
 @Composable
-private fun SuggestionSkeleton(status: String) {
-    Column(Modifier.fillMaxWidth().skeletonStatus(status)) {
+private fun SuggestionSkeleton() {
+    Column(Modifier.fillMaxWidth()) {
         for ((first, second) in SkeletonRows) {
             Column(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -681,8 +700,12 @@ private fun RouteSummary(
         if (route is RouteState.Ready) {
             InkButton(stringResource(R.string.plan_start), onClick = onStart, seed = START_SEED, enabled = !replanning)
         } else if (planningSkeleton) {
-            // Where the start button comes, so nothing moves when the plan is there.
-            SkeletonBlock(Modifier.size(StartSkeletonWidth, 48.dp), CircleShape)
+            // Where the start button comes, as large as it will be, so nothing moves when the plan
+            // is there: the button itself, unseen and silent, sizes it.
+            Box(Modifier.clearAndSetSemantics {}) {
+                InkButton(stringResource(R.string.plan_start), onClick = {}, seed = START_SEED, modifier = Modifier.alpha(0f), enabled = false)
+                SkeletonBlock(Modifier.matchParentSize(), CircleShape)
+            }
         } else if (route is RouteState.Failed && canRetry) {
             InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED)
         }
@@ -714,7 +737,6 @@ private val FieldGlyphSize = 24.dp
 private val PanelPadding = 20.dp
 private const val SummaryMinEms = 8f
 private const val SummarySkeletonWidth = 0.6f
-private val StartSkeletonWidth = 88.dp
 
 /** A window on its side, wider than tall, shorter than this, puts the header and the panel in a column at its start. */
 private val CompactHeight = 480.dp

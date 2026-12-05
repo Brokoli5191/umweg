@@ -270,8 +270,10 @@ class PlanViewModel(
     override fun onStopClick(id: String) {
         val stop = local.value.stops.firstOrNull { it.id == id } ?: return
         local.update { it.copy(selected = stop, selectedLoading = true) }
-        detailsJob?.cancel()
+        // Counted before the old lookup is cancelled: on the immediate main dispatcher its end
+        // can run inside cancel(), and must then see that it was replaced.
         val request = ++detailsRequest
+        detailsJob?.cancel()
         detailsJob = viewModelScope.launch {
             try {
                 val complete = try {

@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.brokoli5191.umweg.core.design.map.showMapAttributionAgain
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.feature.navigate.NavigateRoute
 import app.brokoli5191.umweg.feature.navigate.NavigateViewModel
@@ -47,7 +48,12 @@ class MainActivity : AppCompatActivity() {
         // Not in Application.onCreate: below Android 13 AppCompat applies the stored app language
         // when the first activity attaches, so only now do the channels get names in that language.
         app.createNotificationChannels(app)
-        if (savedInstanceState == null) takeStop(intent)
+        if (savedInstanceState == null) {
+            takeStop(intent)
+            // A new start, not a restore: the map's attribution text shows again, also in a
+            // process that lived on (cached by the system, or kept by a walk's service).
+            showMapAttributionAgain()
+        }
         setContent {
             UmwegTheme {
                 val plan = viewModel {

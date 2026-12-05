@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -52,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -86,8 +89,8 @@ import org.maplibre.android.maps.Style
 /**
  * The full-screen basemap: MapLibre with the paper or night style, following the theme live
  * while keeping the camera, labels in the app language, and the attribution above
- * [contentPadding]: its text over the first maps of the process until they have been on screen
- * for five seconds or are first touched (see [AttributionFold]), its "i" always. Draws
+ * [contentPadding]: its text over the first maps of each start of the app until they have been
+ * seen for five seconds or are first touched (see [AttributionFold]), its "i" always. Draws
  * [overlay] as map layers; [state] moves the camera.
  *
  * Screen readers reach the map after the controls laid over it, and open its stops through
@@ -102,6 +105,7 @@ import org.maplibre.android.maps.Style
  *   for controls laid over the map there. The icon's touch target is 48 dp and reaches
  *   up to 13.5 dp further out than the icon, over this room, but not past the screen's edge.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UmwegMap(
     modifier: Modifier = Modifier,
@@ -247,11 +251,13 @@ fun UmwegMap(
             current.setStops(stops)
         }
     }
-    // The attribution text counts its five seconds while the map is drawn and resumed.
+    // The attribution text counts its five seconds while it can be seen: the map drawn and
+    // resumed, its window focused (no sheet or dialog over it), the keyboard closed (the text
+    // stays at the bottom of the screen, under an open keyboard).
     val fold = AttributionFold.process
-    val drawn = layers != null
-    LaunchedEffect(lifecycle, drawn) {
-        if (!drawn || fold.folded) return@LaunchedEffect
+    val visible = layers != null && LocalWindowInfo.current.isWindowFocused && !WindowInsets.isImeVisible
+    LaunchedEffect(lifecycle, visible) {
+        if (!visible || fold.folded) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             fold.resume()
             try {

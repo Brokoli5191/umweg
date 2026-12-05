@@ -61,9 +61,22 @@ class SkeletonTest {
             }
         }
         compose.mainClock.advanceTimeBy(80)
+        // Still loading, and nothing drawn for it yet.
+        compose.onNodeWithTag("skeleton").assertDoesNotExist()
         loading = false
         compose.mainClock.advanceTimeBy(SKELETON_DELAY_MILLIS * 2)
         compose.onNodeWithTag("skeleton").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSkeletonThatTakesThePlaceOfAnotherShowsAtOnce() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            UmwegTheme {
+                if (rememberSkeletonShown(loading = true, immediate = true)) Box(Modifier.size(40.dp).testTag("skeleton"))
+            }
+        }
+        compose.onNodeWithTag("skeleton").assertExists()
     }
 
     @Test

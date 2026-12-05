@@ -33,7 +33,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -174,6 +179,9 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         val title = stop.title()
         HandTitle(title, style = MaterialTheme.typography.headlineSmall)
         val image = stop.image?.takeIf { it.license != null }
+        // A picture that comes in where its skeleton stood keeps one while it loads, so the box
+        // does not go blank in between.
+        var pictureSkeletonShown by remember(stop.id) { mutableStateOf(false) }
         if (image != null) {
             val description = stringResource(R.string.stop_picture_of, title)
             Box(
@@ -184,7 +192,13 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
                     .background(colors.paper),
             ) {
                 if (!LocalInspectionMode.current) {
-                    WebPicture(image.url, contentDescription = description, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                    WebPicture(
+                        image.url,
+                        contentDescription = description,
+                        modifier = Modifier.matchParentSize(),
+                        contentScale = ContentScale.Crop,
+                        skeletonAtOnce = pictureSkeletonShown,
+                    )
                 }
             }
         }
@@ -195,7 +209,10 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         if (rememberSkeletonShown(loading && (pictureToCome || textToCome))) {
             val status = stringResource(R.string.stop_loading)
             Column(Modifier.fillMaxWidth().skeletonStatus(status), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (pictureToCome) SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(PictureRatio), PictureShape)
+                if (pictureToCome) {
+                    SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(PictureRatio), PictureShape)
+                    SideEffect { pictureSkeletonShown = true }
+                }
                 if (textToCome) {
                     val style = MaterialTheme.typography.bodyLarge
                     Column {

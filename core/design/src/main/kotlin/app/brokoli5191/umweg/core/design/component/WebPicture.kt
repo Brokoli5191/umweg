@@ -20,10 +20,17 @@ import coil3.request.crossfade
  * A picture from the web that fades in once it is there, unless the system's animations are
  * off (docs/SPEC.md, section 2, "Motion"). Coil fades on a clock of its own, which the
  * system's animation scale does not reach, so the fade is decided here, per picture. While it
- * loads, a skeleton fills its box; a picture that fails to load leaves the box empty.
+ * loads, a skeleton fills its box, at once with [skeletonAtOnce] (the picture takes the place of
+ * a skeleton already shown); a picture that fails to load leaves the box empty.
  */
 @Composable
-fun WebPicture(url: String, contentDescription: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
+fun WebPicture(
+    url: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    skeletonAtOnce: Boolean = false,
+) {
     val context = LocalContext.current
     val fade = ValueAnimator.areAnimatorsEnabled()
     val request = remember(context, url, fade) { ImageRequest.Builder(context).data(url).crossfade(fade).build() }
@@ -36,6 +43,6 @@ fun WebPicture(url: String, contentDescription: String?, modifier: Modifier = Mo
             onState = { loading = it is AsyncImagePainter.State.Loading || it is AsyncImagePainter.State.Empty },
             contentScale = contentScale,
         )
-        if (rememberSkeletonShown(loading)) SkeletonBlock(Modifier.matchParentSize())
+        if (rememberSkeletonShown(loading, immediate = skeletonAtOnce)) SkeletonBlock(Modifier.matchParentSize())
     }
 }

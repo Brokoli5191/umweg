@@ -67,6 +67,23 @@ class AttributionFoldTest {
     }
 
     @Test
+    fun aNewStartOfTheAppShowsItAgainForItsWholeTime() {
+        fold.resume()
+        now += 5_000
+        fold.check()
+        assertTrue(fold.folded)
+        fold.reset()
+        assertFalse(fold.folded)
+        assertEquals(5_000L, fold.remainingMillis())
+        now += 4_000
+        fold.check()
+        assertFalse(fold.folded)
+        now += 1_000
+        fold.check()
+        assertTrue(fold.folded)
+    }
+
+    @Test
     fun onceFoldedItStaysFoldedForLaterMaps() {
         fold.touch()
         fold.resume()

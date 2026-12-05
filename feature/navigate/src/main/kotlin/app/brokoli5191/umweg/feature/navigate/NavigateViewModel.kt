@@ -84,6 +84,8 @@ class NavigateViewModel(
         val known = walking?.stops.orEmpty() + walking?.behind.orEmpty() + walk.plan.stops
         val poi = (known.map { it.poi } + walk.others).firstOrNull { it.id == id } ?: return
         local.update { it.copy(selected = it.complete[id] ?: poi, selectedLoading = id !in it.complete) }
+        // Counted before the old lookup is cancelled: on the immediate main dispatcher its end
+        // can run inside cancel(), and must then see that it was replaced.
         val request = ++detailsRequest
         if (id in local.value.complete) return
         detailsJob?.cancel()
