@@ -26,7 +26,7 @@
     <string name="nav_extra_direct">kein Umweg</string>
     <string name="nav_extra_done">geschafft</string>
     <string name="nav_others">Andere Orte</string>
-    <string name="nav_recenter">Zurück zu meinem Standort</string>
+    <string name="nav_recenter">Zurück zu deinem Standort</string>
     <string name="nav_progress">Fortschritt des Wegs</string>
     <plurals name="nav_progress_state">
         <item quantity="one">an %1$d von %2$d Ort vorbei</item>

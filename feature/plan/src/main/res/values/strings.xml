@@ -12,7 +12,7 @@
     <!-- Plan screen: placeholder of the destination field. Shown in the hand font, lowercase. -->
     <string name="plan_where_to">Where to?</string>
     <!-- Plan screen: placeholder of the start field. Left empty, the walk starts at the current position. Shown in the hand font, lowercase. -->
-    <string name="plan_from_my_location">from my location</string>
+    <string name="plan_from_my_location">from your location</string>
     <!-- Plan screen: link under the destination field; opens the start field. -->
     <string name="plan_from_here">from here</string>
     <!-- Accessibility: what tapping the link "from here" does. -->

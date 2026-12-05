@@ -6,7 +6,7 @@
     <string name="detour_more">+%1$s</string>
 
     <string name="plan_where_to">Wohin?</string>
-    <string name="plan_from_my_location">von meinem Standort</string>
+    <string name="plan_from_my_location">von deinem Standort</string>
     <string name="plan_from_here">von hier aus</string>
     <string name="plan_change_start">Start ändern</string>
     <string name="plan_new">Neuer Plan</string>

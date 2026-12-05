@@ -19,7 +19,7 @@
     <!-- Banner while a new route is planned after the walker left the old one. -->
     <string name="nav_rerouting">Finding a new way from here...</string>
     <!-- Banner before the first position comes in. -->
-    <string name="nav_waiting">Waiting for your position...</string>
+    <string name="nav_waiting">Waiting for your location...</string>
     <!-- Card that slides up near a stop, above the stop's name, which stands on its own line (it can be a bundle's plural title, so keep this free of cases). -->
     <string name="nav_passing">you\'re passing</string>
     <!-- Accessibility: what tapping the card does. -->
@@ -48,7 +48,7 @@
     <!-- Accessibility: name of the switch that shows the places off the route on the map. -->
     <string name="nav_others">Other places</string>
     <!-- Accessibility: the button that brings the map back to the walker after it was moved by hand. -->
-    <string name="nav_recenter">Back to my position</string>
+    <string name="nav_recenter">Back to your location</string>
     <!-- Accessibility: the progress rail at the edge of the screen. -->
     <string name="nav_progress">Progress of the walk</string>
     <!-- Accessibility: the state of the progress rail, read out when it changes: %1$d places passed of %2$d on the walk. Changes only when a place is passed, not with every step. -->
