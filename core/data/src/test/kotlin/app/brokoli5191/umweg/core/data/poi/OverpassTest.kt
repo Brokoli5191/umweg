@@ -9,6 +9,7 @@ import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.poi.Text
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -186,5 +187,46 @@ class OverpassTest {
         assertTrue(parse("{\"elements\": []}").isEmpty())
         assertEquals(39, parse(fixture("overpass/overpass_places_stephansplatz.json")).size)
         assertTrue(parse(fixture("overpass/overpass_trees_neubau.json")).isNotEmpty())
+    }
+
+    private fun node(id: Long, lat: Double, lon: Double, vararg tags: Pair<String, String>) =
+        Element(type = "node", id = id, lat = lat, lon = lon, tags = mapOf(*tags))
+
+    @Test
+    fun aBlankLocalizedNameFallsBackToTheName() {
+        val tags = arrayOf("tourism" to "artwork", "name" to "Brunnen", "description" to "Ein Brunnen.")
+        assertEquals("Brunnen", node(1, 48.2, 16.37, *tags, "name:de" to "").toPoi("de")?.name)
+        assertEquals("Brunnen", node(1, 48.2, 16.37, *tags, "name:de" to "  ").toPoi("de")?.name)
+        assertEquals("Fountain", node(1, 48.2, 16.37, *tags, "name:de" to "Fountain").toPoi("de")?.name)
+        // The same for the description, and a blank name stays no name.
+        val described = node(1, 48.2, 16.37, *tags, "description:de" to " ").toPoi("de")
+        assertEquals(Text("Ein Brunnen."), described?.text)
+        assertNull(node(1, 48.2, 16.37, "tourism" to "artwork", "name" to " ", "name:de" to "").toPoi("de")?.name)
+    }
+
+    @Test
+    fun severalCommonsFilesTakeTheFirst() {
+        assertEquals("A.jpg", commonsImage("File:A.jpg;File:B.jpg")?.file)
+        assertEquals("A_b.jpg", commonsImage("File:A b.jpg; File:B.jpg")?.file)
+        assertEquals("B.jpg", commonsImage("Category:Stuff;File:B.jpg")?.file)
+        assertNull(commonsImage("Category:Stuff"))
+        assertNull(commonsImage("File:;"))
+        assertEquals(Article("de", "Stephansdom"), article("de:Stephansdom;en:St. Stephen's"))
+    }
+
+    @Test
+    fun treesOfARowAlsoMappedAsNodesAreNotCountedTwice() {
+        // A 100 m row going north from 48.0, and the trees at its 0, 20, 40, ... m mapped as nodes too.
+        val line = listOf(Point(48.0, 16.0), Point(48.0009, 16.0))
+        val row = Element(type = "way", id = 7, geometry = line, tags = mapOf("natural" to "tree_row"))
+        val mapped = (0..5).map { i -> node(100L + i, 48.0 + i * 0.00018, 16.0, "natural" to "tree") }
+        val trees = treesOf(listOf(row) + mapped)
+        // The six nodes, and of the row's ten points the ones not within 5 m of a node.
+        val rowTrees = trees.filter { it.id.startsWith("osm-trees:way/") }
+        assertEquals(6, trees.count { it.id.startsWith("osm-trees:node/") })
+        assertTrue(rowTrees.isNotEmpty() && rowTrees.size < 11)
+        assertTrue(trees.all { a -> trees.none { b -> a !== b && a.position.distanceTo(b.position) < OverpassTreeSource.ROW_SPACING_METERS / 2 - 0.01 } })
+        // A row without nodes keeps all its trees.
+        assertEquals(11, treesOf(listOf(row)).size)
     }
 }

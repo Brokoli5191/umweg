@@ -22,6 +22,7 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.util.Locale
+import kotlin.math.floor
 
 /**
  * OpenStreetMap places through the Overpass API (docs/DATA_SOURCES.md): one bounded query per
@@ -52,7 +53,7 @@ class OverpassTreeSource(private val client: Call.Factory, baseUrl: String, priv
     override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
         val body = client.fetch(post(endpoint, treesQuery(box, limit))).successBody(SOURCE)
         val elements = parse(body)
-        return PoiBatch(trees = elements.flatMap { it.toTrees() }, truncated = elements.size >= limit)
+        return PoiBatch(trees = treesOf(elements), truncated = elements.size >= limit)
     }
 
     /** Stretches are made of many trees: the credit links the license, not one element. */
@@ -184,9 +185,10 @@ private val CURIOSITIES = setOf("boundary_stone", "milestone", "highwater_mark")
 internal fun Element.toPoi(language: String?): Poi? {
     val position = position() ?: return null
     val category = categoryOf(tags) ?: return null
-    val name = language?.let { tags["name:$it"] } ?: tags["name"]
-    val description = language?.let { lang -> tags["description:$lang"]?.let { Text(it, lang) } }
-        ?: tags["description"]?.let { Text(it) }
+    // A blank `name:<lang>` is as good as none.
+    val name = language?.let { tags.filled("name:$it") } ?: tags.filled("name")
+    val description = language?.let { lang -> tags.filled("description:$lang")?.let { Text(it, lang) } }
+        ?: tags.filled("description")?.let { Text(it) }
     return Poi(
         id = "osm:$type/$id",
         category = category,
@@ -197,7 +199,7 @@ internal fun Element.toPoi(language: String?): Poi? {
             link = "https://www.openstreetmap.org/$type/$id",
             notice = "© OpenStreetMap contributors",
         ),
-        name = name?.takeIf { it.isNotBlank() },
+        name = name,
         wikidata = tags["wikidata"]?.takeIf { WIKIDATA.matches(it) },
         article = tags["wikipedia"]?.let(::article),
         text = description,
@@ -208,21 +210,62 @@ internal fun Element.toPoi(language: String?): Poi? {
 
 private val WIKIDATA = Regex("Q[1-9][0-9]*")
 
-/** `de:Title` → the article "Title" in the German Wikipedia; a `#Section` is dropped. */
+/** The tag's value if it has one that is not blank. */
+private fun Map<String, String>.filled(key: String): String? = this[key]?.takeIf { it.isNotBlank() }
+
+/** `de:Title` → the article "Title" in the German Wikipedia; a `#Section` is dropped, and so is all but the first of several `;` values. */
 internal fun article(tag: String): Article? {
-    val (language, rawTitle) = tag.split(':', limit = 2).takeIf { it.size == 2 } ?: return null
+    val (language, rawTitle) = tag.substringBefore(';').split(':', limit = 2).takeIf { it.size == 2 } ?: return null
     val title = rawTitle.substringBefore('#').trim()
     return if (language.matches(Regex("[a-z]{2,3}(-[a-z]+)?")) && title.isNotBlank()) Article(language, title) else null
 }
 
-/** `File:Name.jpg` on Wikimedia Commons; the license is looked up when the place is opened. */
+/**
+ * `File:Name.jpg` on Wikimedia Commons; the license is looked up when the place is opened. The
+ * tag may hold several files separated by `;`: the first one is taken.
+ */
 internal fun commonsImage(tag: String): Image? {
-    val file = tag.removePrefix("File:").takeIf { it != tag && it.isNotBlank() }?.replace(' ', '_') ?: return null
+    val file = tag.split(';').firstNotNullOfOrNull { value ->
+        value.trim().removePrefix("File:").takeIf { it != value.trim() && it.isNotBlank() }?.trim()
+    }?.replace(' ', '_') ?: return null
     // The page is opened, never shown as text, so percent-encoding costs nothing.
     val page = "https://commons.wikimedia.org/wiki/".toHttpUrl().newBuilder().addPathSegment("File:$file").build().toString()
     val url = "https://commons.wikimedia.org/wiki/Special:FilePath/".toHttpUrl().newBuilder()
         .addPathSegment(file).addQueryParameter("width", "960").build().toString()
     return Image(url = url, file = file, page = page)
+}
+
+/**
+ * The trees of [elements]: tree nodes, and the trees along tree rows. Where the trees of a row
+ * are also mapped as nodes (common), a point along the row that is within half a spacing of a
+ * node is left out, so the tree is not counted twice.
+ */
+internal fun treesOf(elements: List<Element>): List<TreePoint> {
+    val nodes = elements.filter { it.type == "node" }.flatMap { it.toTrees() }
+    val known = TreeGrid(nodes.map { it.position })
+    val rows = elements.filter { it.type == "way" }.flatMap { row ->
+        row.toTrees().filterNot { known.near(it.position, OverpassTreeSource.ROW_SPACING_METERS / 2) }
+    }
+    return nodes + rows
+}
+
+/** Points in a grid of 0.0003° (at least 5 m wide up to 80° latitude), to find near ones without comparing all pairs. */
+private class TreeGrid(points: List<LatLon>) {
+    private val cells = points.groupBy { cell(it.lat) to cell(it.lon) }
+
+    fun near(point: LatLon, meters: Double): Boolean {
+        val lat = cell(point.lat)
+        val lon = cell(point.lon)
+        return (lat - 1..lat + 1).any { r ->
+            (lon - 1..lon + 1).any { c -> cells[r to c].orEmpty().any { it.distanceTo(point) <= meters } }
+        }
+    }
+
+    private fun cell(degrees: Double): Long = floor(degrees / CELL_DEGREES).toLong()
+
+    private companion object {
+        const val CELL_DEGREES = 0.0003
+    }
 }
 
 private fun Element.toTrees(): List<TreePoint> {

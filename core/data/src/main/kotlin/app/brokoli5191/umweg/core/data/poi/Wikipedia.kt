@@ -189,8 +189,8 @@ class WikipediaDetails(
                 image.copy(
                     url = filePage.thumburl ?: image.url,
                     page = filePage.descriptionurl ?: image.page,
-                    license = filePage.extmetadata?.licenseShortName?.value?.let(::plain),
-                    credit = filePage.extmetadata?.artist?.value?.let(::plain),
+                    license = filePage.extmetadata?.licenseShortName?.value?.let(::plain)?.takeIf { it.isNotEmpty() },
+                    credit = filePage.extmetadata?.artist?.value?.let(::plain)?.takeIf { it.isNotEmpty() },
                 )
             }
         }
@@ -323,7 +323,7 @@ private fun Page.toPoi(language: String, coordinate: Coordinate): Poi? {
         wikidata = pageprops?.wikibaseItem,
         article = Article(language, title),
         // Drawings (logos, maps, flags) come as SVG; a place's picture is a photo.
-        image = pageprops?.pageImageFree?.takeUnless { it.endsWith(".svg", ignoreCase = true) }?.let { file ->
+        image = pageprops?.pageImageFree?.takeUnless { it.isBlank() || it.endsWith(".svg", ignoreCase = true) }?.let { file ->
             val url = "${base}Special:FilePath/".toHttpUrl().newBuilder()
                 .addPathSegment(file).addQueryParameter("width", "960").build().toString()
             Image(url = url, file = file)
