@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maplibre_mapActionDescription">Karte</string>
+    <string name="maplibre_attributionsIconContentDescription">Kartenquellen</string>
+    <string name="maplibre_attributionsDialogTitle">Kartenquellen</string>
+</resources>

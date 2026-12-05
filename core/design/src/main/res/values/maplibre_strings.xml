@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- MapLibre ships English only. These replace the three of its public strings that people
+         meet: the German ones are in values-de. UmwegMap sets the map's own description
+         (map_content_description) once it is shown. -->
+    <string name="maplibre_mapActionDescription">map</string>
+    <!-- The "i" at the corner of the map: it opens a list of where the map comes from. -->
+    <string name="maplibre_attributionsIconContentDescription">map sources</string>
+    <!-- Title of that list. -->
+    <string name="maplibre_attributionsDialogTitle">map sources</string>
+</resources>

@@ -50,9 +50,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -91,8 +89,9 @@ import org.maplibre.android.maps.Style
  *   target out from under them, and the attribution sits above the bottom part and after the
  *   start part. It is at most 1.3 times larger than the default text, whatever the font scale.
  * @param onStopClick a stop of [overlay] was tapped, or opened by a screen reader; gets its id.
- * @param attributionEndInset room kept free at the end edge for the attribution's "i" button,
- *   for controls laid over the map there.
+ * @param attributionEndInset room kept free at the end edge for the attribution's "i" icon,
+ *   for controls laid over the map there. The icon's touch target is 48 dp and reaches
+ *   up to 13.5 dp further out than the icon, over this room, but not past the screen's edge.
  */
 @Composable
 fun UmwegMap(
@@ -110,12 +109,14 @@ fun UmwegMap(
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
-    // The text wraps before the "i" button at the other end, on the same row, however large the font.
+    // The text wraps before the "i" button at the other end, on the same row, however large the font:
+    // it keeps clear of the icon itself, not of the empty part of its 48 dp target.
     // At the start it keeps clear of what the screen lays over the map there (the walk's rail,
     // which itself sits inside the insets).
+    val attributionIconMargin = insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap
     val attributionPadding = PaddingValues(
         start = insets.calculateStartPadding(layoutDirection) + contentPadding.calculateStartPadding(layoutDirection) + 12.dp,
-        end = insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap * 2 + AttributionButtonWidth,
+        end = AttributionTarget.iconInnerEdge(attributionIconMargin) + AttributionGap,
         bottom = attributionBottom + 10.dp,
     )
     val context = LocalContext.current
@@ -145,7 +146,7 @@ fun UmwegMap(
         val options = MapLibreMapOptions.createFromAttributes(context)
             .foregroundLoadColor(colors.paper.toArgb())
             .logoEnabled(false)
-        MapView(context, options).also { it.onCreate(null) }
+        UmwegMapView(context, options).also { it.onCreate(null) }
     }
     DisposableEffect(lifecycle, mapView) {
         val bridge = MapViewLifecycle(mapView)
@@ -236,9 +237,12 @@ fun UmwegMap(
         }
     }
     val currentOnStopClick by rememberUpdatedState(onStopClick)
-    // Compose throws for a node with 32 custom actions or more (one resource id per action), and
-    // the other places of a walk can be hundreds: the first stops in the list, the route's, get one.
-    val stopActions = overlay.stops.take(MAX_STOP_ACTIONS).map { stop -> stop.id to stringResource(R.string.map_open_stop, stop.label) }
+    // androidx.core has 32 resource ids for custom actions, and the other places of a walk can be
+    // hundreds: the first stops in the list, the route's, get one (see MapAccessibility).
+    val stopActions = overlay.stops.take(MapAccessibility.MAX_STOP_ACTIONS).map { stop ->
+        MapAccessibility.StopAction(stop.id, stringResource(R.string.map_open_stop, stop.label))
+    }
+    val mapAccessibility = remember(mapView) { MapAccessibility(mapView) }
     val hitRadius = with(density) { StopHitRadius.toPx() }
     DisposableEffect(map) {
         val m = map ?: return@DisposableEffect onDispose {}
@@ -256,12 +260,14 @@ fun UmwegMap(
     // MapLibre's attribution control ("i", opens the source list) sits at the bottom end. Its
     // left and right margins are start and end (the MapView takes Compose's layout direction),
     // so the safe-area insets and the inset for the controls go by direction, not by side.
+    // The control is a 48 dp target around the 21 dp icon: its margins are smaller by the
+    // difference, so the icon stays where it was (see AttributionTarget.margin).
     val margin = with(density) {
         intArrayOf(
             (insets.calculateStartPadding(layoutDirection) + AttributionGap).roundToPx(),
             0,
-            (insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap).roundToPx(),
-            (attributionBottom + AttributionGap).roundToPx(),
+            AttributionTarget.margin(attributionIconMargin).roundToPx(),
+            AttributionTarget.margin(attributionBottom + AttributionGap).roundToPx(),
         )
     }
     val attributionTint = MapAttributionColors.text(colors).toArgb()
@@ -284,15 +290,9 @@ fun UmwegMap(
     ) {
         AndroidView(
             factory = { mapView },
-            modifier = Modifier.fillMaxSize().semantics {
-                contentDescription = description
-                customActions = stopActions.map { (id, label) ->
-                    CustomAccessibilityAction(label) {
-                        currentOnStopClick(id)
-                        true
-                    }
-                }
-            },
+            modifier = Modifier.fillMaxSize(),
+            // On the view itself: semantics set on this modifier do not reach TalkBack.
+            update = { mapAccessibility.update(description, stopActions) { id -> currentOnStopClick(id) } },
         )
         MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
     }
@@ -319,18 +319,12 @@ private const val PopStaggerLimit = 12
 /** After the controls over the map, which keep the default of 0. */
 private const val MAP_TRAVERSAL_INDEX = 1f
 
-/** Below the 32 custom accessibility actions Compose gives a node at most. */
-private const val MAX_STOP_ACTIONS = 31
-
 /** Half the side of the square a tap searches for a stop in: a 48 dp target. */
 private val StopHitRadius: Dp = 24.dp
 
 /** Room around a route when the camera fits it. */
 private val CameraMargin: Dp = 40.dp
 private val AttributionGap: Dp = 8.dp
-
-/** The width of MapLibre's attribution "i" button. */
-private val AttributionButtonWidth: Dp = 21.dp
 
 /** The basemap attribution, always visible (docs/SPEC.md, section 3). */
 @Composable
