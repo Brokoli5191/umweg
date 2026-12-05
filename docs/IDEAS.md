@@ -25,14 +25,6 @@ the owner decides.
   third of the OSM places in a block (659 of 2000 in a 6x6-cell block, 2026-12-05), several per
   house and often with a picture, so they can fill the stops of a walk along one street.
   Showing those at one address as one stop, or a switch for them, would leave room for others.
-- **Which duplicate is the base.** When a Wikipedia record and a mapped object describe the
-  same place, the one with the higher score stays and gives the stop its position, glyph and
-  credit (docs/SPEC.md, section 5: keep the higher score). The ranking leaves the article out,
-  since it moves over anyway, but a picture still counts: a Notable record with a lead image
-  (0.9 x 1.25) beats an Art or Historic object without one (1.0), and a fountain or tree
-  (0.8) or a park (0.7) without a picture loses to Notable. Ranking mapped objects first, or
-  leaving pictures and texts out of the ranking as well, would keep the object's position and
-  glyph; it changes the spec's rule, so the owner decides.
 - **Say why a detour is the direct walk.** With nothing to visit in the corridor (no data
   there, or every source offline and nothing cached), the plan is the direct walk and the
   summary reads "direct". A short note would tell that apart from a deliberate 0 %.

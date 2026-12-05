@@ -240,7 +240,7 @@ Pure Kotlin, no Android dependencies, in its own module `:core:wander`. It knows
 
 - GitHub Actions:
   - `ci.yml` on push/PR: `assembleDebug`, `testDebugUnitTest`, `lintDebug` (including the font-coverage, city-schema and contrast tests).
-  - `release.yml` on tag `v*`: build a signed release APK. The keystore comes from repo secrets (`SIGNING_KEY_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`). Create a GitHub Release with the APK and auto-generated notes. If the secrets are missing, build unsigned and say so in the release notes.
+  - `release.yml` on tag `v*`: build a signed release APK. The keystore comes from the repository's secrets. Create a GitHub Release with the APK and auto-generated notes. If the secrets are missing, build unsigned and say so in the release notes.
 - README in English: a hero screenshot placeholder, badges (CI, latest release, license, min Android version), features, how the detour works (one short paragraph and a diagram), supported cities, data sources and licenses, links to `ADDING_A_CITY.md` and `TRANSLATING.md`, build instructions.
 - License: GPL-3.0 for the code. Glyphs and app icon CC BY-SA 4.0 (owner's art; note this in `design/LICENSE`). The font is © the owner; its license file goes to `licenses/` once the owner has chosen one (ask before the first release if it is still missing).
 - Conventional Commits, one commit per finished step, push after each milestone.
