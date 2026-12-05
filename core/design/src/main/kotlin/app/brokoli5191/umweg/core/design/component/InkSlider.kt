@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,6 +106,9 @@ fun InkSlider(
             Modifier
                 .fillMaxWidth()
                 .height(InkSliderDefaults.Height)
+                // The thumb at either end is close to the screen edge: a drag from there must not
+                // become the back gesture. Does nothing below Android 10, which has no such API.
+                .systemGestureExclusion()
                 .semantics {
                     this.contentDescription = contentDescription
                     stateDescription = stopLabel(current)
