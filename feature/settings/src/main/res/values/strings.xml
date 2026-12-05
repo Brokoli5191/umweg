@@ -22,7 +22,7 @@
     <!-- Launcher icon options, written in the hand font. -->
     <string name="settings_icon_hand_drawn">hand-drawn</string>
     <string name="settings_icon_material">material</string>
-    <string name="settings_icon_note">Your launcher may take a moment to show the new icon.</string>
+    <string name="settings_icon_note">It can take a moment to show on your home screen.</string>
 
     <!-- Section title over the kinds of places walks may pass, each switched on or off. -->
     <string name="settings_categories">worth a detour</string>
@@ -31,13 +31,17 @@
     <string name="settings_more">where it all comes from</string>
     <!-- Page and link title: the city packs the app ships. -->
     <string name="settings_cities">cities</string>
+    <!-- The same as a link in the settings, in sentence case: it is set in the body font. -->
+    <string name="settings_cities_link">Cities</string>
     <string name="settings_no_cities">No city packs yet. Walks use the open data that is there everywhere.</string>
     <!-- Page and link title: every source and license. -->
     <string name="settings_attribution">data and attribution</string>
+    <string name="settings_attribution_link">Data and attribution</string>
     <!-- The app's version, e.g. "Version 1.0.0". -->
     <string name="settings_version">Version %1$s</string>
     <!-- Page and link title: the licenses of the libraries and the font the app is built with. -->
     <string name="settings_licenses">open-source licenses</string>
+    <string name="settings_licenses_link">Open-source licenses</string>
     <string name="settings_licenses_detail">The libraries the app is built on, and its font, each with its license</string>
 
     <!-- Open-source licenses: how many parts of the app, libraries or the font, are under one. -->
@@ -60,7 +64,7 @@
 
     <!-- The credit lines write "Copyright", not the sign: the hand font has no ©, and every
          string has to be in it (FontCoverageTest). -->
-    <string name="credits_openstreetmap_detail">Map data, places, search and walking routes. Copyright OpenStreetMap contributors, ODbL 1.0</string>
+    <string name="credits_openstreetmap_detail">Map data, places, search and walking routes. Copyright OpenStreetMap contributors, ODbL&#160;1.0</string>
     <string name="credits_openfreemap" translatable="false">OpenFreeMap</string>
     <string name="credits_openfreemap_detail">Map tiles. Copyright OpenMapTiles</string>
     <string name="credits_photon" translatable="false">Photon</string>
@@ -69,19 +73,19 @@
     <string name="credits_fossgis_detail">Runs the servers for walking routes (Valhalla) and places (Overpass API)</string>
     <string name="credits_fix_the_map">Something wrong on the map?</string>
     <string name="credits_fix_the_map_detail">Tell OpenStreetMap, and the map gets better for everyone</string>
-    <string name="credits_wikipedia_detail">Texts about places. CC BY-SA 4.0</string>
+    <string name="credits_wikipedia_detail">Texts about places. CC&#160;BY-SA&#160;4.0</string>
     <string name="credits_commons" translatable="false">Wikimedia Commons</string>
     <string name="credits_commons_detail">Pictures, each under the license shown with it</string>
     <string name="credits_wikidata" translatable="false">Wikidata</string>
-    <string name="credits_wikidata_detail">Links between the sources. CC0 1.0</string>
+    <string name="credits_wikidata_detail">Links between the sources. CC0&#160;1.0</string>
     <string name="credits_code">Source code</string>
     <string name="credits_code_detail">Free software under the GPL-3.0</string>
     <string name="credits_artwork">Glyphs and app icon</string>
     <!-- %1$s is the app's name. -->
-    <string name="credits_artwork_detail">Drawn by hand for %1$s. CC BY-SA 4.0</string>
+    <string name="credits_artwork_detail">Drawn by hand for %1$s. CC&#160;BY-SA&#160;4.0</string>
     <string name="credits_font" translatable="false">Umweg Hand</string>
     <!-- %1$s is the app's name. -->
-    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s. SIL Open Font License 1.1</string>
+    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s. SIL Open Font License&#160;1.1</string>
 
     <!-- Pages the source lines open. -->
     <string name="credits_link_openstreetmap" translatable="false">https://www.openstreetmap.org/copyright</string>

@@ -188,12 +188,12 @@ fun SettingsScreen(
         }
         Section(R.string.settings_more) {
             PageLink(
-                title = stringResource(R.string.settings_cities),
+                title = stringResource(R.string.settings_cities_link),
                 detail = cityNames(state.cities),
                 onClick = { onOpen(SettingsPage.Cities) },
             )
             PageLink(
-                title = stringResource(R.string.settings_attribution),
+                title = stringResource(R.string.settings_attribution_link),
                 detail = stringResource(R.string.settings_version, state.version),
                 onClick = { onOpen(SettingsPage.Attribution) },
             )
@@ -208,7 +208,7 @@ fun CitiesScreen(state: SettingsUiState, onBack: () -> Unit, modifier: Modifier 
         if (state.cities.isEmpty()) {
             Text(
                 stringResource(R.string.settings_no_cities),
-                modifier = Modifier.padding(horizontal = PageMargin),
+                modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = SectionGap),
                 style = MaterialTheme.typography.bodyLarge,
                 color = UmwegTheme.colors.inkMuted,
             )
@@ -257,7 +257,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
                 ),
             )
             PageLink(
-                title = stringResource(R.string.settings_licenses),
+                title = stringResource(R.string.settings_licenses_link),
                 detail = stringResource(R.string.settings_licenses_detail),
                 onClick = onLicenses,
             )
@@ -271,20 +271,24 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
     }
 }
 
-/** A pack's name, its own attribution lines and its data sets, each linked where it can be. */
+/**
+ * A pack's name, its data sets and then its own attribution lines, each linked where it can be.
+ * A source's notice is left out where an attribution line says the same.
+ */
 @Composable
-private fun CityCredits(pack: CityPack) {
+internal fun CityCredits(pack: CityPack) {
     val languages = uiLanguages(pack)
     Column(Modifier.fillMaxWidth().padding(top = SectionGap)) {
         HandTitle(
             pack.name(languages),
-            modifier = Modifier.padding(horizontal = PageMargin),
+            modifier = Modifier.padding(horizontal = PageMargin, vertical = 4.dp),
             style = MaterialTheme.typography.titleMedium,
+            color = UmwegTheme.colors.inkMuted,
         )
-        Spacer(Modifier.height(4.dp))
         for (source in pack.sources) {
             val name = source.names.inLanguage(languages)
-            val license = source.notice?.let { stringResource(DesignR.string.stop_source_license, source.license, it) } ?: source.license
+            val license = source.shownNotice(pack)
+                ?.let { stringResource(DesignR.string.stop_source_license, it, source.license) } ?: source.license
             CreditLine(Credit(name, license, source.link))
         }
         for (line in pack.attribution) {
@@ -295,7 +299,7 @@ private fun CityCredits(pack: CityPack) {
 
 /**
  * A page of the settings: the back button and the handwritten title, which wraps over up to
- * [TITLE_LINES] lines (it is wide in the hand font, and wider with a large font), over
+ * [titleLines] lines (it is wide in the hand font, and wider with a large font), over
  * [body], on paper, clear of the system bars at the top and the sides.
  */
 @Composable
@@ -303,6 +307,7 @@ internal fun SettingsPageFrame(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier,
+    titleLines: Int = TITLE_LINES,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = UmwegTheme.colors
@@ -316,13 +321,16 @@ internal fun SettingsPageFrame(
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = PageMargin, top = 4.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
             IconButton(onClick = onBack) {
                 GlyphIcon(Glyph.UiBack, contentDescription = stringResource(R.string.settings_back))
             }
             Spacer(Modifier.width(4.dp))
-            HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = TITLE_LINES)
+            // A one-line title is centred on the button, a longer one starts level with it.
+            Box(Modifier.heightIn(min = TitleRowHeight), contentAlignment = Alignment.CenterStart) {
+                HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = titleLines)
+            }
         }
         body()
     }
@@ -443,8 +451,9 @@ private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolea
     ) {
         GlyphIcon(category.glyph, contentDescription = null, tint = if (shown) colors.pen else colors.inkMuted)
         Spacer(Modifier.width(16.dp))
+        val locale = LocalConfiguration.current.locales[0]
         Text(
-            stringResource(category.label),
+            stringResource(category.label).replaceFirstChar { it.titlecase(locale) },
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.ink,
@@ -545,6 +554,9 @@ private val LauncherIcon.label: Int
 internal val PageMargin = 24.dp
 internal val SectionGap = 20.dp
 private val RowMinHeight = 56.dp
+
+/** The height of the back button, which a one-line title is centred on. */
+private val TitleRowHeight = 48.dp
 private val ChoicePadding = 16.dp
 private const val CHOICE_SEED = 41
 

@@ -3,6 +3,8 @@ package app.brokoli5191.umweg.feature.settings
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import app.brokoli5191.umweg.core.city.CityPack
+import app.brokoli5191.umweg.core.city.SourceSpec
 import app.brokoli5191.umweg.core.design.R as DesignR
 
 /** A line on the data and attribution page: a source, what it gives and its license, linked. */
@@ -30,3 +32,10 @@ internal val WikimediaCredits = listOf(
     CreditText(R.string.credits_commons, R.string.credits_commons_detail, R.string.credits_link_commons),
     CreditText(R.string.credits_wikidata, R.string.credits_wikidata_detail, R.string.credits_link_wikidata),
 )
+
+/**
+ * The source's notice, or null where the pack's attribution lines already say it: city packs
+ * often give the same text as a source's notice and as an attribution line.
+ */
+internal fun SourceSpec.shownNotice(pack: CityPack): String? =
+    notice?.takeIf { notice -> pack.attribution.none { it.text == notice } }

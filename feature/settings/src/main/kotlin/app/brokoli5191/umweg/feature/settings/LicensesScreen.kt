@@ -24,6 +24,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
@@ -57,7 +58,7 @@ fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier
     val paragraphs = remember(notice, locale) { notice?.let { shownParagraphs(it, ListFormatter.getInstance(locale)) }.orEmpty() }
     val title = notice?.let { noticeName(it) } ?: stringResource(R.string.settings_licenses)
     val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-    SettingsPageFrame(title, onBack, modifier) {
+    SettingsPageFrame(title, onBack, modifier, titleLines = Int.MAX_VALUE) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = bottom + SectionGap)) {
             if (notice == null) return@LazyColumn
             item(key = "parts") {
@@ -108,7 +109,8 @@ private fun LicenseParagraphText(paragraph: LicenseParagraph) {
             modifier = Modifier
                 .padding(start = PageMargin, end = PageMargin, top = 16.dp, bottom = 4.dp)
                 .semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
+            // The licence's own headings are text, in sans: the app's are in the hand font.
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             color = colors.ink,
         )
         is LicenseParagraph.Body -> Text(

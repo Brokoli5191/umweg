@@ -46,4 +46,23 @@ class PageTitleTest {
         assertTrue("wraps: ${layout.lineCount} line(s)", layout.lineCount > 1)
         assertFalse("ellipsized", (0 until layout.lineCount).any(layout::isLineEllipsized))
     }
+
+    @Test
+    fun aTitleWithNoLimitShowsAllOfIt() {
+        RuntimeEnvironment.setFontScale(2f)
+        val title = "Android Software Development Kit License and its many long and winding parts"
+        compose.setContent {
+            UmwegTheme {
+                Box(Modifier.width(360.dp)) {
+                    SettingsPageFrame(title, onBack = {}, modifier = Modifier, titleLines = Int.MAX_VALUE) {}
+                }
+            }
+        }
+        val result = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(title, ignoreCase = true).fetchSemanticsNode().config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(result)
+        val layout = result.single()
+        assertTrue("more than the usual 3 lines: ${layout.lineCount}", layout.lineCount > 3)
+        assertFalse("ellipsized", (0 until layout.lineCount).any(layout::isLineEllipsized))
+    }
 }
