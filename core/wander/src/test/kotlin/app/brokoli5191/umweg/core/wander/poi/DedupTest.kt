@@ -35,6 +35,24 @@ class DedupTest {
     }
 
     @Test
+    fun anArticleDoesNotMakeAWikipediaRecordBeatTheObjectItDescribes() {
+        val osm = Poi("osm:node/9", Category.Art, here, Attribution(SourceKind.OpenStreetMap, "x"), name = "Stephansdom", wikidata = "Q5943")
+        val article = Article("de", "Stephansdom")
+        val wiki = Poi(
+            "wikipedia:de:9", Category.Notable, north(200.0), Attribution(SourceKind.Wikipedia, "x"),
+            name = "Stephansdom", wikidata = "Q5943", article = article,
+        )
+        // Art 1.0, Notable 0.9, and a bonus for an article.
+        val score: (Poi) -> Double = { (if (it.category == Category.Art) 1.0 else 0.9) * (if (it.article != null) 1.25 else 1.0) }
+        val kept = dedupe(listOf(wiki, osm), score).single()
+        assertEquals("osm:node/9", kept.id)
+        assertEquals(Category.Art, kept.category)
+        assertEquals(here, kept.position)
+        assertEquals(SourceKind.OpenStreetMap, kept.attribution.source)
+        assertEquals(article, kept.article)
+    }
+
+    @Test
     fun similarNamesMergeOnlyClose() {
         val city = place("wien/kunstwerke:1", "Leopoldsbrunnen", source = SourceKind.CityData)
         val osm = place("osm:way/2", "Der Leopoldsbrunnen", at = north(20.0))
