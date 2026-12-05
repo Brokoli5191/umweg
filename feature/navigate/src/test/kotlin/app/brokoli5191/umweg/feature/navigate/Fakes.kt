@@ -125,10 +125,10 @@ internal object TestWalk {
         baseline = Route(listOf(start, end), lengthMeters = 800.0, durationSeconds = 640.0 - extraSeconds, maneuvers = emptyList()),
     )
 
-    fun walk(extraSeconds: Double = 160.0) = Walk(
+    fun walk(extraSeconds: Double = 160.0, detour: Double = 0.3) = Walk(
         plan = plan(extraSeconds),
         end = end,
-        detour = 0.3,
+        detour = detour,
         score = { 1.0 },
         others = listOf(fountain, statue, bench),
         languages = listOf("de", "en"),

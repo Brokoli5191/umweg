@@ -265,8 +265,41 @@ class NavigateViewModelTest {
         walkTo(200.0, 0.0)
         val left = vm.state.value.extra as ExtraTime.Left
         assertTrue(left.seconds < 160.0)
-        for (x in listOf(400.0, 600.0, 700.0)) walkTo(x, 0.0)
+        // Past the fountain (20 m off the street) and the statue (15 m): both are reached.
+        for (x in listOf(300.0, 400.0, 600.0, 700.0)) walkTo(x, 0.0)
         assertEquals(ExtraTime.Done, vm.state.value.extra)
+    }
+
+    @Test
+    fun aRerouteThatDropsTheStopsLeftIsDirectNotWalked() = runTest(dispatcher) {
+        // A detour so tight that the re-route from off the street cannot keep the statue.
+        val (session, vm) = walking(TestWalk.walk(detour = 0.02))
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+        // On the new route, straight to the destination: no extra time is left.
+        walkTo(500.0, 67.5)
+        val walking = session.state.value as NavigationState.Walking
+        assertEquals(listOf(TestWalk.fountain), walking.behind.map { it.poi })
+        assertTrue(walking.stops.none { it.poi.id == TestWalk.statue.id })
+        assertTrue(walking.extraSeconds < 30.0) // under the half minute that reads as direct
+        assertEquals(ExtraTime.Direct, vm.state.value.extra)
+    }
+
+    @Test
+    fun aStopStillAheadAfterARerouteIsNotWalked() = runTest(dispatcher) {
+        // The re-route keeps the statue at little extra time: the walk is not done before it.
+        val (session, vm) = walking()
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+        // On the new route's first leg, towards the statue.
+        walkTo(500.0, 37.5)
+        val walking = session.state.value as NavigationState.Walking
+        assertTrue(walking.stops.any { it.poi.id == TestWalk.statue.id })
+        assertTrue(TestWalk.statue.id !in walking.reached)
+        assertTrue(walking.extraSeconds < 30.0) // under the half minute that reads as direct
+        assertEquals(ExtraTime.Direct, vm.state.value.extra)
     }
 
     @Test

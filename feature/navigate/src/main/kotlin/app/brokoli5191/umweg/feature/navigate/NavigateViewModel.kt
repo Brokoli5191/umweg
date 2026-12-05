@@ -136,8 +136,10 @@ class NavigateViewModel(
                 arrivalMillis = wallClock() + (remainingSeconds * 1_000).roundToLong(),
                 extra = when {
                     navigation.walk.plan.extraSeconds < DIRECT_BELOW_SECONDS -> ExtraTime.Direct
-                    navigation.extraSeconds < DIRECT_BELOW_SECONDS -> ExtraTime.Done
-                    else -> ExtraTime.Left(navigation.extraSeconds)
+                    navigation.extraSeconds >= DIRECT_BELOW_SECONDS -> ExtraTime.Left(navigation.extraSeconds)
+                    // Walked only when every stop was: a re-route may have dropped the ones left.
+                    navigation.walk.plan.stops.all { it.poi.id in navigation.reached } -> ExtraTime.Done
+                    else -> ExtraTime.Direct
                 },
                 passing = navigation.near.firstOrNull()?.poi?.let { local.complete[it.id] ?: it },
                 others = if (local.showOthers) navigation.walk.others.filter { it.id !in onRoute } else emptyList(),
