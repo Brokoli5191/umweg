@@ -61,8 +61,10 @@ class WanderPlanner(private val router: Router) {
         val budgetMeters = baseline.lengthMeters * (1 + detour)
         val corridor = Corridor.forBudget(start, end, budgetMeters, circuity)
         val estimator = Estimator(start, end, baseline.lengthMeters, circuity)
+        // A place worth nothing (a category weight of 0) is never a stop.
         val inside = candidates.filter { candidate ->
-            candidate.poi.position in corridor &&
+            score(candidate.poi) > 0.0 &&
+                candidate.poi.position in corridor &&
                 candidate.poi.position.distanceTo(start) > END_CLEARANCE_METERS &&
                 candidate.poi.position.distanceTo(end) > END_CLEARANCE_METERS
         }
@@ -84,7 +86,7 @@ class WanderPlanner(private val router: Router) {
                 .filter { it.added <= left }
                 .maxWithOrNull(
                     compareBy<Estimator.Insertion> { valueRatio(score(it.visit.candidate.poi), it.added, floor) }
-                        .thenBy { it.added }
+                        .thenBy { estimator.reach(it.visit.candidate.poi.position) }
                         .thenByDescending { it.visit.candidate.poi.id },
                 )
             if (more != null) {
@@ -135,7 +137,9 @@ class WanderPlanner(private val router: Router) {
      * many as its own length says it must: the router's walk is longer than the estimate, so
      * only the detour part of the estimate is scaled up to what the router returned (never
      * down), and stops go until that fits [budgetMeters], the same budget in meters. The
-     * dropped candidates are added to [dropped].
+     * dropped candidates are added to [dropped]. One round never drops the last stop that is
+     * left: the router judges at least that one before the plan gives up (a round that starts
+     * with one stop drops it, so the rounds end).
      */
     private suspend fun fit(
         start: LatLon,
@@ -167,7 +171,7 @@ class WanderPlanner(private val router: Router) {
                 )
                 dropped += current[worst].candidate
                 current = current.filterIndexed { i, _ -> i != worst }
-            } while (walked != null && current.isNotEmpty() && estimator.baselineMeters + scale * (estimator.total(current) - noStops) > budgetMeters)
+            } while (walked != null && current.size > 1 && estimator.baselineMeters + scale * (estimator.total(current) - noStops) > budgetMeters)
             drops++
         }
         return null
@@ -229,13 +233,15 @@ class WanderPlanner(private val router: Router) {
          * The direct walk with the places it passes within [ON_THE_WAY_METERS] (docs/SPEC.md,
          * section 5, step 7), the best [MAX_STOPS] of them. As in [plan], places within
          * [END_CLEARANCE_METERS] of [start] or [end] are no stops; null for an end that has
-         * none (a reroute keeps the stops of the walk it was on, whatever their distance).
+         * none (a reroute keeps the stops of the walk it was on, whatever their distance). A
+         * place with a score of 0 or less is no stop.
          */
         fun onTheWay(baseline: Route, candidates: List<Candidate>, score: (Poi) -> Double, start: LatLon?, end: LatLon?): WanderPlan {
             val near = baseline.path.boundsWidenedBy(ON_THE_WAY_METERS) ?: return WanderPlan(baseline, emptyList(), baseline)
             val passed = candidates
                 .filter { it.poi.position in near && baseline.path.distanceTo(it.poi.position) <= ON_THE_WAY_METERS }
                 .filter { c -> listOfNotNull(start, end).all { c.poi.position.distanceTo(it) > END_CLEARANCE_METERS } }
+                .filter { score(it.poi) > 0.0 }
                 .sortedWith(compareByDescending<Candidate> { score(it.poi) }.thenBy { it.poi.id })
                 .take(MAX_STOPS)
                 .map { candidate -> PlannedStop(candidate, checkNotNull(baseline.path.locate(candidate.poi.position)).alongMeters) }

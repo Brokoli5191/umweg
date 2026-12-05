@@ -4,7 +4,9 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * A place the walk may visit: a point, or a stretch (a tree-lined street) that the walk
@@ -38,6 +40,21 @@ internal class Estimator(
     private val circuity: Double,
 ) {
     private val direct = start.distanceTo(end)
+    private val frame = LocalFrame(start)
+    private val axis = frame.point(end)
+
+    /**
+     * How far [place] lies to the side of the straight line from start to end, in meters; 0 for
+     * a place behind the start or past the destination, which is no place beside the way.
+     */
+    fun reach(place: LatLon): Double {
+        val length2 = axis dot axis
+        if (length2 == 0.0) return 0.0
+        val v = frame.point(place)
+        val along = (v dot axis) / length2
+        if (along < 0.0 || along > 1.0) return 0.0
+        return abs(axis cross v) / sqrt(length2)
+    }
 
     fun total(visits: List<Visit>): Double {
         var connectors = 0.0
@@ -85,9 +102,12 @@ internal class Estimator(
  * [budgetMeters], up to [maxStops] with [maxWaypoints] between them. A place within
  * [SAME_STOP_METERS] of a stop already chosen is passed there anyway and is not chosen. Equal
  * ratios are places of equal score that both cost less than their share of the allowance (see
- * [costFloor]); of those the one that reaches further out wins, so that a bigger allowance is
- * used, then the smaller id. (Taking the cheaper one instead gives the same eight places on
- * the way at every level of the slider wherever eight of the best score lie on the way.)
+ * [costFloor]); of those the one that lies farther to the side of the straight way
+ * ([Estimator.reach]) wins, so that a bigger allowance is used, then the smaller id. (Taking
+ * the cheaper one instead gives the same eight places on the way at every level of the slider
+ * wherever eight of the best score lie on the way. Taking the dearer one sends the walk back
+ * behind the start, past the destination and around the stops it has: per meter of offset
+ * those cost the most.) A place with a score of 0 or less is never chosen.
  */
 internal fun select(
     candidates: List<Candidate>,
@@ -107,11 +127,12 @@ internal fun select(
         var bestRatio = 0.0
         for (candidate in remaining) {
             if (waypoints + candidate.waypoints > maxWaypoints) continue
+            if (score(candidate.poi) <= 0.0) continue
             if (visits.any { it.candidate.isNear(candidate) }) continue
             val insertion = estimator.cheapestInsertion(visits, candidate)
             if (total + insertion.added > budgetMeters) continue
             val ratio = valueRatio(score(candidate.poi), insertion.added, floor)
-            if (best == null || ratio > bestRatio || (ratio == bestRatio && insertion.added > best.added)) {
+            if (best == null || ratio > bestRatio || (ratio == bestRatio && estimator.reach(candidate.poi.position) > estimator.reach(best.visit.candidate.poi.position))) {
                 best = insertion
                 bestRatio = ratio
             }

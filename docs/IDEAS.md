@@ -17,6 +17,11 @@ the owner decides.
   sheet could open the stones' inscriptions as a list.
 - **Name mixed avenues by their genus.** A stretch is named by its species only when its
   trees are of one kind. Rows of three kinds of lime could still read "Tilia".
+- **Find the stop that makes a walk too long.** When the router's walk is longer than the
+  estimate, the planner scales the estimate and drops the stops of the lowest worth until it fits.
+  One stop across a river or behind a railway, where the router's way is far longer than the
+  straight line, can so cost the walk most of its stops. Valhalla's legs give the length between
+  each pair of stops: comparing them with the estimate would name the stop to drop.
 - **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct
   walk, at one request a second. A one-off matrix request for the candidates, or a
   self-hosted Valhalla without the rate limit, would make replanning on the slider quicker.

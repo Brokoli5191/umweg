@@ -53,11 +53,12 @@ class SelectionTest {
 
     @Test
     fun aStretchTakesTwoOfTheWaypoints() {
-        val points = (1..6).map { point("p$it", it * 100.0 + 50.0, 5.0) }
+        val points = (1..6).map { point("p$it", it * 100.0 + 50.0, 10.0) }
+        // The points lie farther to the side, so they win the ties and the stretches fill what is left.
         val stretches = (1..4).map { i ->
             Candidate(
-                Poi("s$i", Category.Tree, at(i * 200.0, 10.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
-                ends = at(i * 200.0 - 25, 10.0) to at(i * 200.0 + 25, 10.0),
+                Poi("s$i", Category.Tree, at(i * 200.0, 5.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+                ends = at(i * 200.0 - 25, 5.0) to at(i * 200.0 + 25, 5.0),
             )
         }
         val picked = select(points + stretches, estimator, 5_000.0, { 1.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS)
@@ -97,6 +98,35 @@ class SelectionTest {
         assertEquals("b", best(closer, further))
         // The same place twice over: the id decides.
         assertEquals("c", best(point("d", 500.0, 5.0), point("c", 500.0, 5.0)))
+    }
+
+    @Test
+    fun onEqualRatiosAPlaceBehindTheStartOrPastTheDestinationLosesToOnesBesideTheWay() {
+        val onTheWay = (1..8).map { point("w$it", it * 100.0 + 50.0, 30.0) }
+        val behind = point("a-behind", -40.0, 5.0)
+        val past = point("b-past", 1_040.0, 5.0)
+        // 1,000 m extra allowed: a share of 125 m, so all of these cost less and tie. The two at
+        // the ends cost the most per meter of offset (about 100 m each), the old way of winning ties.
+        val picked = select(listOf(behind, past) + onTheWay, estimator, 2_250.0, { 1.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS)
+        assertEquals(onTheWay.map { it.poi.id }.toSet(), picked.map { it.candidate.poi.id }.toSet())
+    }
+
+    @Test
+    fun reachIsTheDistanceFromTheLineAndZeroBeyondItsEnds() {
+        assertEquals(30.0, estimator.reach(at(500.0, 30.0)), 0.1)
+        assertEquals(30.0, estimator.reach(at(500.0, -30.0)), 0.1)
+        assertEquals(0.0, estimator.reach(at(-31.0, 200.0)), 0.0)
+        assertEquals(0.0, estimator.reach(at(1_001.0, 200.0)), 0.0)
+    }
+
+    @Test
+    fun aPlaceWorthNothingIsNeverChosen() {
+        val worthless = (1..3).map { point("z$it", it * 200.0, 20.0) }
+        assertTrue(select(worthless, estimator, 2_250.0, { 0.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS).isEmpty())
+        assertTrue(select(worthless, estimator, 2_250.0, { -1.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS).isEmpty())
+        val good = point("good", 500.0, 20.0)
+        val picked = select(worthless + good, estimator, 2_250.0, { if (it.id == "good") 1.0 else 0.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS)
+        assertEquals(listOf(good), picked.map { it.candidate })
     }
 
     @Test

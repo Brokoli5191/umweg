@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.wander.plan
 
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.LocalFrame
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
 
 /**
  * The detour slider on the places of three real walks (`src/test/resources/live/walk*.json`:
@@ -93,7 +95,8 @@ class LiveWalksTest {
     }
 
     private fun checkSlider(name: String) = runTest {
-        val results = plans(load(name))
+        val walk = load(name)
+        val results = plans(walk)
         for (r in results) {
             assertTrue("$name +${r.percent} %: fell back to the direct walk", r.plan.isDetour)
             assertTrue("$name +${r.percent} %: over its budget", r.plan.route.durationSeconds <= r.budgetSeconds + 1e-6)
@@ -114,6 +117,17 @@ class LiveWalksTest {
             }
         }
         assertFalse(results.any { it.plan.stops.isEmpty() })
+        // The walk goes out to the side, not back behind the start or around the destination.
+        val frame = LocalFrame(walk.start)
+        val axis = frame.point(walk.end)
+        val length = sqrt(axis dot axis)
+        for (r in results) {
+            val outside = r.plan.stops.count { stop ->
+                val along = (frame.point(stop.poi.position) dot axis) / length
+                along < -SAME_STOP_METERS || along > length + SAME_STOP_METERS
+            }
+            assertTrue("$name +${r.percent} %: $outside stops behind the start or past the destination", outside <= MAX_OUTSIDE)
+        }
         assertEquals(LEVELS.size, results.size)
     }
 
@@ -129,5 +143,13 @@ class LiveWalksTest {
     private companion object {
         val LEVELS = listOf(15, 30, 50, 80)
         const val DETOUR_FACTOR = 1.07
+
+        /**
+         * Stops that may lie behind the start or past the destination (more than
+         * [SAME_STOP_METERS] along the line). On the third walk two places of a high score lie
+         * past the destination and are worth it at +80 %; the other stops of every level are
+         * beside the way. With the dearer place winning ties, up to six were out there.
+         */
+        const val MAX_OUTSIDE = 2
     }
 }

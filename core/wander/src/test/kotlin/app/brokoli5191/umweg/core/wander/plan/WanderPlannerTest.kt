@@ -194,17 +194,59 @@ class WanderPlannerTest {
         // Like Valhalla on the FOSSGIS servers, which answers error 150 past 10 locations.
         val most = 10
         router.failure = { if (it.size > most) RoutingException(RoutingException.Reason.Unavailable, "Exceeded max locations") else null }
-        val points = (1..6).map { place("p$it", it * 100.0 + 50.0, 5.0) }
+        val points = (1..6).map { place("p$it", it * 100.0 + 50.0, 10.0) }
         val stretches = (1..4).map { i ->
             Candidate(
-                Poi("s$i", Category.Tree, at(i * 200.0, 10.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
-                ends = at(i * 200.0 - 25, 10.0) to at(i * 200.0 + 25, 10.0),
+                Poi("s$i", Category.Tree, at(i * 200.0, 5.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+                ends = at(i * 200.0 - 25, 5.0) to at(i * 200.0 + 25, 5.0),
             )
         }
         // Six places and one stretch fill the eight waypoints; a second stretch would not fit.
         val plan = plan(0.8, *(points + stretches).toTypedArray())
         assertEquals(7, plan.stops.size)
         assertTrue(router.requests.all { it.size <= most })
+    }
+
+    @Test
+    fun oneRoundOfDropsLeavesTheRouterOneStopToJudge() = runTest {
+        val good = (1..7).map { place("g$it", it * 110.0, 30.0) }
+        // The stop of the lowest score is the worst; the router's walk to it is far over the estimate.
+        val river = place("river", 880.0, 30.0, score = 0.5)
+        router.extraMeters = { waypoints -> if (waypoints.any { it.position == river.poi.position }) 20_000.0 else 0.0 }
+        val plan = plan(0.8, *(good + river).toTypedArray())
+
+        // The scaled estimate wants all but one gone; the old loop dropped every stop and gave up unasked.
+        assertTrue(plan.isDetour)
+        assertEquals(1, plan.stops.size)
+        assertTrue(plan.route.durationSeconds <= 1_800.0)
+        assertEquals(2, router.requests.size)
+        assertTrue(router.requests.size <= WanderPlanner.MAX_DROPS + 1)
+    }
+
+    @Test
+    fun aSingleStopThatNeverFitsEndsInTheDirectWalkWithinTheDropLimit() = runTest {
+        val bad = place("bad", 500.0, 40.0)
+        router.extraMeters = { waypoints -> if (waypoints.size > 2) 20_000.0 else 0.0 }
+        val plan = plan(0.8, bad)
+        assertTrue(!plan.isDetour)
+        assertEquals(1, router.requests.size)
+    }
+
+    @Test
+    fun aPlaceWorthNothingIsNoStop() = runTest {
+        val worthless = place("worthless", 500.0, 40.0, score = 0.0)
+        val good = place("good", 300.0, 40.0)
+        assertEquals(listOf("good"), plan(0.8, worthless, good).stops.map { it.poi.id })
+        // Alone it is no reason to leave the direct walk.
+        router.requests.clear()
+        val alone = plan(0.8, worthless)
+        assertEquals(0, router.requests.size)
+        assertSame(baseline, alone.route)
+        assertTrue(alone.stops.isEmpty())
+        // Nor is it shown on a walk without a detour, even right on the way.
+        val onTheWay = place("on the way", 500.0, 5.0, score = 0.0)
+        assertTrue(plan(0.0, onTheWay).stops.isEmpty())
+        assertTrue(WanderPlanner.onTheWay(baseline, listOf(onTheWay), score, start, end).stops.isEmpty())
     }
 
     @Test
