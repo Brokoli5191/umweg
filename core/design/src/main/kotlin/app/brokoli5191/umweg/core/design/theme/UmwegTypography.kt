@@ -16,10 +16,13 @@ import app.brokoli5191.umweg.core.design.font.TitleFont
  * (labelLarge) use the title font (the hand font, or its per-script override); body text,
  * numbers and small labels use the system sans.
  *
- * Long words break at a hyphen, in the language of the text ([Hyphens.Auto]), instead of at any
- * letter. Android adds no automatic hyphens with the simple line breaking Compose uses by
- * default (LineBreak.Strategy.Simple), so titles break as [LineBreak.Heading] (balanced: no
- * single word on the last line) and body text as [LineBreak.Paragraph] (high quality).
+ * Body text hyphenates ([Hyphens.Auto], by the language the text is set in: the style's locale
+ * list, else the device's). Android's automatic hyphenation is eager: it also breaks a word where
+ * a break at a space would do. So titles and small labels, which are short, have no hyphens; a
+ * title that has a word wider than its line turns them on for itself (HandTitle). Android adds
+ * no automatic hyphens with the simple line breaking Compose uses by default
+ * (LineBreak.Strategy.Simple), so titles break as [LineBreak.Heading] (balanced: no single word
+ * on the last line) and body text as [LineBreak.Paragraph] (high quality).
  */
 internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Default): Typography {
     val scale = if (title.isHand) HandFont.SIZE_SCALE else 1f
@@ -32,10 +35,16 @@ internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Def
         lineHeight = (lineHeight * scale).sp,
         letterSpacing = 0.sp,
         lineBreak = LineBreak.Heading,
-        hyphens = Hyphens.Auto,
+        hyphens = Hyphens.None,
     )
 
-    fun bodyStyle(size: Float, lineHeight: Float, tracking: Float, weight: FontWeight = FontWeight.Normal) =
+    fun bodyStyle(
+        size: Float,
+        lineHeight: Float,
+        tracking: Float,
+        weight: FontWeight = FontWeight.Normal,
+        hyphens: Hyphens = Hyphens.Auto,
+    ) =
         TextStyle(
             fontFamily = body,
             fontWeight = weight,
@@ -43,7 +52,7 @@ internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Def
             lineHeight = lineHeight.sp,
             letterSpacing = tracking.sp,
             lineBreak = LineBreak.Paragraph,
-            hyphens = Hyphens.Auto,
+            hyphens = hyphens,
         )
 
     val displayLarge = titleStyle(57f, 64f)
@@ -56,8 +65,8 @@ internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Def
     val titleMedium = titleStyle(16f, 24f)
     val titleSmall = titleStyle(14f, 20f)
     val labelLarge = titleStyle(14f, 20f)
-    val labelMedium = bodyStyle(12f, 16f, 0.5f, FontWeight.Medium)
-    val labelSmall = bodyStyle(11f, 16f, 0.5f, FontWeight.Medium)
+    val labelMedium = bodyStyle(12f, 16f, 0.5f, FontWeight.Medium, Hyphens.None)
+    val labelSmall = bodyStyle(11f, 16f, 0.5f, FontWeight.Medium, Hyphens.None)
     val bodyLarge = bodyStyle(16f, 24f, 0.5f)
     val bodyMedium = bodyStyle(14f, 20f, 0.25f)
     val bodySmall = bodyStyle(12f, 16f, 0.4f)
