@@ -167,4 +167,18 @@ class RouteTrackerTest {
         assertEquals(ManeuverKind.Arrive, next.next?.maneuver?.kind)
         assertEquals(40.0, next.next!!.distanceMeters, 1.0)
     }
+
+    @Test
+    fun aGoodFixBesideTheEndIsNotKeptEither() {
+        val tracker = RouteTracker(denseRoute())
+        tracker.walkTo(650)
+        // 40 m beside the end: at the end but not on the route, so no arrival, and the walk stays where it was.
+        val beside = tracker.update(at(800.0, 40.0), mayArrive = true)
+        assertTrue(beside.atEnd)
+        assertFalse(beside.arrived)
+        val next = tracker.update(at(700.0, 0.0), allowJump = false)
+        assertEquals(700.0, next.alongMeters, 1.0)
+        assertEquals(ManeuverKind.Arrive, next.next?.maneuver?.kind)
+        assertEquals(100.0, next.next!!.distanceMeters, 1.0)
+    }
 }

@@ -3,6 +3,12 @@ package app.brokoli5191.umweg.feature.navigate
 import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.nav.OffRouteDetector
+import app.brokoli5191.umweg.core.wander.plan.Candidate
+import app.brokoli5191.umweg.core.wander.plan.PlannedStop
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.feature.navigate.TestWalk.at
@@ -270,11 +276,11 @@ class NavigationSessionTest {
     }
 
     /** The test walk on a path with a point every 25 m, so a fix near the end is not hidden by long segments. */
-    private fun denseWalk(): Walk {
+    private fun denseWalk(extraStops: List<PlannedStop> = emptyList()): Walk {
         val walk = TestWalk.walk()
         val route = walk.plan.route.copy(path = (0..32).map { at(it * 25.0, 0.0) }, maneuvers = TestWalk.route.maneuvers.dropLast(1) + TestWalk.route.maneuvers.last().copy(pathIndex = 32))
         return Walk(
-            plan = walk.plan.copy(route = route),
+            plan = walk.plan.copy(route = route, stops = walk.plan.stops + extraStops),
             end = walk.end,
             detour = walk.detour,
             score = walk.score,
@@ -453,5 +459,93 @@ class NavigationSessionTest {
         runCurrent()
         assertEquals(NavigationState.Idle, session.state.value)
         assertEquals(0, location.fixes.subscriptionCount.value)
+    }
+
+    private fun stop(id: String, x: Double, y: Double, alongMeters: Double) =
+        PlannedStop(Candidate(Poi(id, Category.Art, at(x, y), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = id)), alongMeters)
+
+    /** A fix at ([x], [y]) meters with [accuracy], a second after the last. */
+    private fun TestScope.fixTo(x: Double, y: Double, accuracy: Float) {
+        advanceTimeBy(1_000)
+        location.send(at(x, y), accuracyMeters = accuracy)
+        runCurrent()
+    }
+
+    @Test
+    fun aFixBesideTheEndThatCouldReachAStopDoesNotMoveTheWalk() = runTest(dispatcher) {
+        val session = session()
+        val events = events(session)
+        session.start(denseWalk())
+        runCurrent()
+        for (x in 25..650 step 25) walkTo(x.toDouble(), 0.0)
+        val before = session.walking
+        val announced = events.filterIsInstance<NavigationEvent.Announce>().size
+
+        // 40 m beside the end, accuracy 35 m: good enough to reach a stop, but no arrival.
+        fixTo(800.0, 40.0, 35f)
+        val after = session.walking
+        assertEquals(at(800.0, 40.0), after.fix?.position)
+        assertEquals(before.progress, after.progress)
+        assertEquals(before.extraSeconds, after.extraSeconds, 0.0)
+        assertEquals(announced, events.filterIsInstance<NavigationEvent.Announce>().size)
+
+        // The way in is still ahead: the turn-by-turn goes on and the arrival is announced.
+        walkTo(710.0, 0.0)
+        assertEquals(710.0, session.walking.progress!!.alongMeters, 1.0)
+        // The arrival is announced 100 m and 30 m before the end, the last one with the arrival itself.
+        assertEquals(announced + 1, events.filterIsInstance<NavigationEvent.Announce>().size)
+        walkTo(760.0, 0.0)
+        assertEquals(announced + 1, events.filterIsInstance<NavigationEvent.Announce>().size)
+        walkTo(790.0, 0.0)
+        assertTrue(session.state.value is NavigationState.Arrived)
+        val last = events.filterIsInstance<NavigationEvent.Announce>().last()
+        assertEquals(ManeuverKind.Arrive, last.announcement.maneuver.maneuver.kind)
+        assertEquals(30.0, last.announcement.thresholdMeters, 0.0)
+        assertEquals(announced + 2, events.filterIsInstance<NavigationEvent.Announce>().size)
+    }
+
+    @Test
+    fun aStopNearTheEndIsReachedByAFixBesideTheEnd() = runTest(dispatcher) {
+        val session = session()
+        val events = events(session)
+        val lookout = stop("lookout", 790.0, 20.0, alongMeters = 790.0)
+        session.start(denseWalk(listOf(lookout)))
+        runCurrent()
+        for (x in 25..650 step 25) walkTo(x.toDouble(), 0.0)
+        val before = session.walking
+
+        fixTo(800.0, 40.0, 35f)
+        val after = session.walking
+        assertEquals(setOf(TestWalk.fountain.id, TestWalk.statue.id, "lookout"), after.reached)
+        assertEquals(listOf("lookout"), after.near.map { it.poi.id })
+        assertEquals(listOf("lookout"), visits.recorded.map { it.id }.filter { it == "lookout" })
+        assertEquals(listOf("lookout"), events.filterIsInstance<NavigationEvent.Passing>().map { it.stop.id }.filter { it == "lookout" })
+        assertEquals(before.progress, after.progress)
+        assertEquals(before.extraSeconds, after.extraSeconds, 0.0)
+    }
+
+    @Test
+    fun aWalkerWhoOvershootsTheDestinationOnCoarseFixesIsRoutedAgainFromThere() = runTest(dispatcher) {
+        val session = session()
+        // One stop ahead of where the walker gets to, one behind that was never reached.
+        val ahead = stop("ahead", 700.0, 100.0, alongMeters = 700.0)
+        val behind = stop("behind", 500.0, 100.0, alongMeters = 500.0)
+        session.start(denseWalk(listOf(behind, ahead)))
+        runCurrent()
+        for (x in 25..650 step 25) walkTo(x.toDouble(), 0.0)
+        val kept = session.walking.progress
+
+        // Only coarse fixes, 150 m past the end, for longer than the off-route time.
+        repeat(OffRouteDetector.HOLD_MILLIS.toInt() / 1_000 + 2) { fixTo(950.0, 0.0, 60f) }
+
+        val walking = session.walking
+        assertTrue(router.requests.isNotEmpty())
+        // The first request is the direct walk from here; the next goes through the stop ahead, not the one behind.
+        assertEquals(listOf(at(950.0, 0.0), TestWalk.end), router.requests[0].map { it.position })
+        assertEquals(listOf(at(950.0, 0.0), ahead.candidate.poi.position, TestWalk.end), router.requests[1].map { it.position })
+        assertEquals(at(950.0, 0.0), walking.route.path.first())
+        // The rail goes on from the last progress kept, not from the end.
+        assertEquals(kept!!.alongMeters, walking.behindMeters, 1.0)
+        assertTrue(walking.behindMeters < 700.0)
     }
 }

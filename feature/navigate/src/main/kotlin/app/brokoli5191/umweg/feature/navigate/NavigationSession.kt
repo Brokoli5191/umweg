@@ -154,14 +154,13 @@ class NavigationSession(
         val current = mutableState.value as? NavigationState.Walking ?: return
         val course = course ?: return
         val accuracy = fix.accuracyMeters?.toDouble()
-        val progress = course.tracker.update(fix.position, allowJump = !OffRouteDetector.isPoor(accuracy), mayArrive = PassingDetector.canReach(accuracy))
-        // A fix too coarse to reach a stop that maps to the end, beside the route or on it, is no arrival:
-        // the tracker has not kept it either, so only the position changes and nothing is announced early.
-        if (progress.atEnd && !PassingDetector.canReach(accuracy)) {
-            mutableState.value = current.copy(fix = fix)
-            return
-        }
-        course.announcer.update(progress.next)?.let { mutableEvents.tryEmit(NavigationEvent.Announce(it)) }
+        val canReach = PassingDetector.canReach(accuracy)
+        val progress = course.tracker.update(fix.position, allowJump = !OffRouteDetector.isPoor(accuracy), mayArrive = canReach)
+        // A fix at the end that is no arrival (too coarse to reach a stop, or beside the route) does not
+        // move the walk: the tracker has not kept it, so progress, extra time and announcements stay as they
+        // were. It still counts for the stops passed and for leaving the route.
+        val endOnly = progress.atEnd && !(progress.arrived && canReach)
+        if (!endOnly) course.announcer.update(progress.next)?.let { mutableEvents.tryEmit(NavigationEvent.Announce(it)) }
         val passed = passing.update(fix.position, accuracy)
         if (passed.reached.isNotEmpty()) {
             val places = passed.reached.map { it.poi }
@@ -177,37 +176,41 @@ class NavigationSession(
             places.forEach { mutableEvents.tryEmit(NavigationEvent.Passing(it)) }
         }
         val reached = current.reached + passed.reached.map { it.poi.id }
-        if (progress.arrived) {
+        if (progress.arrived && !endOnly) {
             mutableState.value = NavigationState.Arrived(current.walk, reached)
             rerouting?.cancel()
             walking?.cancel()
             return
         }
+        val kept = if (endOnly) current.progress else progress
         mutableState.value = current.copy(
             fix = fix,
-            progress = progress,
-            extraSeconds = min(current.extraSeconds, course.countdown.update(fix.position, progress.remainingSeconds)),
+            progress = kept,
+            extraSeconds = if (endOnly) current.extraSeconds else min(current.extraSeconds, course.countdown.update(fix.position, progress.remainingSeconds)),
             reached = reached,
             near = passed.near,
         )
         // A re-route starts where the router snapped the walker onto a way, maybe far from them:
         // the off-route clock waits until they have been on it or have moved away from where it was planned
-        // (a poor fix does not count as moving away).
-        if (!course.engaged && (progress.onRoute || (!OffRouteDetector.isPoor(accuracy) && fix.position.distanceTo(course.origin) >= OffRouteDetector.ON_ROUTE_METERS))) {
+        // (a poor fix does not count as moving away). A fix at the end that is no arrival does not decide that.
+        if (!endOnly && !course.engaged && (progress.onRoute || (!OffRouteDetector.isPoor(accuracy) && fix.position.distanceTo(course.origin) >= OffRouteDetector.ON_ROUTE_METERS))) {
             course.engaged = true
         }
         val planning = rerouting?.isActive == true
         if (!planning && course.engaged && offRoute.update(progress.offMeters, accuracy, elapsedMillis())) {
-            reroute(fix.position, progress)
+            reroute(fix.position, kept)
         }
     }
 
-    /** Plans from [from] through the stops not yet reached that lie ahead of [progress]. */
-    private fun reroute(from: LatLon, progress: RouteProgress) {
+    /**
+     * Plans from [from] through the stops not yet reached that lie ahead of [progress], the last
+     * progress kept on this course; with none yet, through all of them.
+     */
+    private fun reroute(from: LatLon, progress: RouteProgress?) {
         val current = mutableState.value as? NavigationState.Walking ?: return
         val walk = current.walk
         val ahead = current.stops
-            .filter { it.alongMeters > progress.alongMeters && it.poi.id !in current.reached }
+            .filter { (progress == null || it.alongMeters > progress.alongMeters) && it.poi.id !in current.reached }
             .map { it.candidate }
         mutableState.value = current.copy(rerouting = true)
         rerouting = scope.launch {
@@ -229,7 +232,7 @@ class NavigationSession(
             this@NavigationSession.course = course
             passing.setStops(plan.stops.map { it.candidate })
             offRoute.reset()
-            val walked = now.progress?.alongMeters ?: progress.alongMeters
+            val walked = now.progress?.alongMeters ?: progress?.alongMeters ?: 0.0
             mutableState.value = now.copy(
                 route = plan.route,
                 pathMeters = course.tracker.pathMeters,

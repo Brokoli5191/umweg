@@ -69,8 +69,9 @@ class RouteTracker(val route: Route) {
 
     /**
      * With [allowJump] false (a poor fix), the route is only followed from where it was, never searched whole.
-     * With [mayArrive] false (a fix too coarse to reach the end), a fix that maps to the end, on the route
-     * or not, is reported as `atEnd` but not kept: the tracker stays where it was, as if the fix had not come.
+     * A fix that maps to the end of the route is kept only if it is an arrival (on the route) and [mayArrive]
+     * (the fix is good enough to reach the end); any other fix there is reported as `atEnd` but the tracker
+     * stays where it was, as if the fix had not come.
      */
     fun update(position: LatLon, allowJump: Boolean = true, mayArrive: Boolean = true): RouteProgress {
         val newHeading = measureHeading(position)
@@ -90,7 +91,7 @@ class RouteTracker(val route: Route) {
         val atEnd = pathMeters - matched.alongMeters <= ARRIVAL_METERS
         val arrived = atEnd && matched.offMeters <= ON_ROUTE_METERS
 
-        if (!atEnd || mayArrive) {
+        if (!atEnd || (arrived && mayArrive)) {
             newHeading?.let {
                 headingFrom = it.first
                 heading = it.second
