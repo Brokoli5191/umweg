@@ -27,13 +27,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
@@ -63,7 +63,7 @@ fun InkTextField(
     val colors = UmwegTheme.colors
     val interactions = interactionSource ?: remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = rememberUiLocale()
     var elided by remember { mutableStateOf(false) }
     BasicTextField(
         state = state,

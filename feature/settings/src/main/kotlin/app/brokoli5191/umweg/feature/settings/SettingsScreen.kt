@@ -72,6 +72,7 @@ import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.label
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Category
 import java.util.Locale
@@ -372,7 +373,7 @@ internal fun Section(@StringRes title: Int, content: @Composable ColumnScope.() 
 @Composable
 private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
     val colors = UmwegTheme.colors
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = rememberUiLocale()
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = PageMargin - ChoicePadding).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -451,7 +452,7 @@ private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolea
     ) {
         GlyphIcon(category.glyph, contentDescription = null, tint = if (shown) colors.pen else colors.inkMuted)
         Spacer(Modifier.width(16.dp))
-        val locale = LocalConfiguration.current.locales[0]
+        val locale = rememberUiLocale()
         Text(
             stringResource(category.label).replaceFirstChar { it.titlecase(locale) },
             modifier = Modifier.weight(1f),

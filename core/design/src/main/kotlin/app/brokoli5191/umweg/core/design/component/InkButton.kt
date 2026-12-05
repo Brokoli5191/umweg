@@ -11,11 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.shape.HandDrawnOutline
 import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
@@ -32,7 +32,7 @@ fun InkButton(
 ) {
     val colors = UmwegTheme.colors
     val shape = remember(seed) { HandDrawnOutline(seed) }
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = rememberUiLocale()
     val tint = if (enabled) colors.pen else colors.inkMuted
     Box(
         modifier

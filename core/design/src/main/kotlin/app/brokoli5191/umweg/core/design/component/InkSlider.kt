@@ -36,7 +36,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.shape.toSmoothPath
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlin.math.PI
 import kotlin.math.abs
@@ -186,8 +186,8 @@ fun InkSlider(
             drawCircle(surface, radius = 11.dp.toPx(), center = thumb)
             drawCircle(colors.pen, radius = 8.dp.toPx(), center = thumb)
         }
-        // Lowercase, as the hand font's buttons and titles are (the UI locale decides what that means).
-        val locale = LocalConfiguration.current.locales[0]
+        // Lowercase, as the hand font's buttons and titles are (the UI language decides what that means).
+        val locale = rememberUiLocale()
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(startLabel.lowercase(locale), style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
             // Takes what the start label leaves, less the gap: a long label wraps on its own side.
