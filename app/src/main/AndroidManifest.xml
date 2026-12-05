@@ -20,7 +20,8 @@
         <!-- Launched through one of the launcher aliases below. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true" />
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Launcher icons (docs/SPEC.md, section 2): exactly one alias is enabled. AppIcon.kt
              switches them; keep the two in sync (AppIconManifestTest). -->

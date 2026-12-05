@@ -13,6 +13,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,5 +82,13 @@ class PlanKeyboardTest {
         assertTrue("the suggestions end at $bottom dp", bottom <= 640f - 64f)
         // And they use the room: they are not squeezed as for a keyboard.
         assertTrue("the suggestions end at $bottom dp", bottom > 400f)
+    }
+
+    @Test
+    fun aSmallKeyboardInsetKeepsTheClosedReserveAndAFullOneTakesTheKeyboards() {
+        val closed = 64.dp
+        assertEquals(closed, suggestionsBottomReserve(keyboard = 0.dp, closed = closed))
+        assertEquals(closed, suggestionsBottomReserve(keyboard = 20.dp, closed = closed))
+        assertEquals(300.dp, suggestionsBottomReserve(keyboard = 300.dp, closed = closed))
     }
 }

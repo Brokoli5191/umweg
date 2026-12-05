@@ -213,14 +213,15 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             contentPadding = contentPadding,
             onStopClick = actions::onStopClick,
         )
-        // The suggestions end above the keyboard while it is open (the screen does not resize
-        // for it), else above the map's attribution, which stays readable (docs/SPEC.md, section 3).
+        // The suggestions end above the keyboard while it is open (the layout does not resize
+        // for it: the window only reports the keyboard as an inset), else above the map's
+        // attribution, which stays readable (docs/SPEC.md, section 3).
         // The attribution sits under the keyboard while that is open. The keyboard's inset
         // includes the navigation bar's height. In the column at the side the attribution is
         // beside the suggestions, not under them.
         val bottomBar = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-        val bottomReserve = if (keyboard > 0.dp) keyboard else bottomBar + if (compact) 0.dp else AttributionClearance
+        val bottomReserve = suggestionsBottomReserve(keyboard, bottomBar + if (compact) 0.dp else AttributionClearance)
         val suggestionsRoom = max(maxHeight - with(density) { headerHeight.toDp() } - bottomReserve, MinSuggestionsHeight)
         val onPick = { place: Place ->
             actions.onPlacePicked(place)
@@ -710,3 +711,10 @@ private fun Context.locationAccess(): LocationAccess = accessOf(
     fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
     coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
 )
+
+/**
+ * How much room the suggestions leave at the bottom: the keyboard's inset or the [closed] reserve,
+ * whichever is larger. While the keyboard animates in or out its inset is small at the ends, and
+ * the list would otherwise grow for a frame and shrink again.
+ */
+internal fun suggestionsBottomReserve(keyboard: Dp, closed: Dp): Dp = max(keyboard, closed)
