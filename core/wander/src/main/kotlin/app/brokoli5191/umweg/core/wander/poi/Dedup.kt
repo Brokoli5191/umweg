@@ -50,10 +50,15 @@ private fun Poi.absorb(other: Poi, score: (Poi) -> Double): Poi = copy(
     year = year ?: other.year,
 )
 
-/** Of the two articles, the one with which the place scores higher; on a tie, this place's own. */
+/**
+ * Of the two articles, the one with which the place scores higher; on a tie, this place's own.
+ * Its own stays when the two places have different Wikidata items, since the other article
+ * then describes something else.
+ */
 private fun Poi.betterArticle(other: Poi, score: (Poi) -> Double): Article? {
     val theirs = other.article ?: return article
     val own = article ?: return theirs
+    if (wikidata != null && other.wikidata != null && wikidata != other.wikidata) return own
     return if (score(copy(article = theirs)) > score(copy(article = own))) theirs else own
 }
 
