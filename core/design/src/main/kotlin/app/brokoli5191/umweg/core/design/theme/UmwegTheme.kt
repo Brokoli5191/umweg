@@ -7,10 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.res.stringResource
-import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.font.TitleFont
+import app.brokoli5191.umweg.core.design.text.uiScriptCode
 
 private val LocalUmwegColors = staticCompositionLocalOf { LightUmwegColors }
 private val LocalTitleFont = staticCompositionLocalOf { TitleFont(HandFont.family, isHand = true) }
@@ -25,7 +24,7 @@ fun UmwegTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkUmwegColors else LightUmwegColors
-    val titleFont = HandFont.forScript(stringResource(R.string.ui_script))
+    val titleFont = HandFont.forScript(uiScriptCode())
     val colorScheme = remember(colors) { colors.toColorScheme() }
     val typography = remember(titleFont) { umwegTypography(titleFont) }
     CompositionLocalProvider(

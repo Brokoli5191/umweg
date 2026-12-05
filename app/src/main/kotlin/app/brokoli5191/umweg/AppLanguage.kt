@@ -7,11 +7,13 @@ import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import app.brokoli5191.umweg.core.design.R as DesignR
+import app.brokoli5191.umweg.core.design.text.plainLanguageCode
 
 /**
  * The language the app's UI is shown in: `ui_language` from the resources Android picks for
  * the app's locales (the per-app language, or the system's). A system language without a
- * translation therefore yields English, like the UI. Search results, walking directions and
+ * translation therefore yields English, like the UI. A value that is no plain language code
+ * (the pseudo-locales of debug builds garble it) yields English too. Search results, walking directions and
  * map labels ask for this language.
  */
 class AppLanguage(context: Context) {
@@ -28,7 +30,7 @@ class AppLanguage(context: Context) {
         val configuration = Configuration(context.resources.configuration).apply {
             setLocales(LocaleList.forLanguageTags(tags))
         }
-        val language = context.createConfigurationContext(configuration).getString(DesignR.string.ui_language)
+        val language = plainLanguageCode(context.createConfigurationContext(configuration).getString(DesignR.string.ui_language))
         cached = tags to language
         return language
     }

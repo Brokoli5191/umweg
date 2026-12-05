@@ -59,11 +59,16 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.R
+import app.brokoli5191.umweg.core.design.component.LinkKind
 import app.brokoli5191.umweg.core.design.component.WebPicture
+import app.brokoli5191.umweg.core.design.component.linkClickLabel
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.plainLanguageCode
+import app.brokoli5191.umweg.core.design.text.unbreakable
+import app.brokoli5191.umweg.core.design.text.uiLanguageCode
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Poi
@@ -188,7 +193,7 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
             }
         }
         // Names: no hyphens, they are read as they are.
-        stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], stringResource(R.string.ui_language)), LocalContext.current.resources)?.let {
+        stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], uiLanguageCode()), LocalContext.current.resources)?.let {
             Text(it, style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None))
         }
         Spacer(Modifier.height(4.dp))
@@ -228,11 +233,10 @@ internal fun Poi.memberNames(locale: Locale, resources: Resources): String? {
  * `ui_language` resource), not the phone's, which can lack a translation. The region of the
  * [configured] locale is kept when its language is the same.
  */
-internal fun uiListLocale(configured: Locale, uiLanguage: String): Locale =
-    if (configured.language == uiLanguage) configured else Locale.forLanguageTag(uiLanguage)
-
-/** A license name that stays on one line: no-break spaces and hyphens ("CC BY-SA 4.0"). */
-internal fun String.unbreakable(): String = replace(' ', '\u00A0').replace('-', '\u2011')
+internal fun uiListLocale(configured: Locale, uiLanguage: String): Locale {
+    val language = plainLanguageCode(uiLanguage)
+    return if (configured.language == language) configured else Locale.forLanguageTag(language)
+}
 
 /** "from Wikipedia · CC BY-SA 4.0", or with [from] false just "Wikipedia · CC BY-SA 4.0". */
 @Composable
@@ -252,9 +256,9 @@ private fun sourceLine(attribution: Attribution, from: Boolean): String {
     return attribution.license?.let { stringResource(R.string.stop_source_license, source, it.unbreakable()) } ?: source
 }
 
-/** A source line; one with a [link] is a 48 dp row that opens it. */
+/** A source line; one with a [link] is a 48 dp row that opens the page at the source in the browser. */
 @Composable
-private fun SourceLine(text: String, link: String?) {
+internal fun SourceLine(text: String, link: String?) {
     val colors = UmwegTheme.colors
     if (link == null) {
         Text(text, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
@@ -265,7 +269,7 @@ private fun SourceLine(text: String, link: String?) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = LinkMinHeight)
-            .clickable(onClickLabel = stringResource(R.string.link_open), role = Role.Button) { open(link) },
+            .clickable(onClickLabel = linkClickLabel(LinkKind.Page), role = Role.Button) { open(link) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, Modifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.pen)

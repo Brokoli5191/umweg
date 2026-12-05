@@ -16,9 +16,14 @@
     <!-- Screen readers: an action on the map that opens a stop's details. %1$s is the place's
          name, its category for a place without one, or a bundle's title ("5 stumbling stones"). -->
     <string name="map_open_stop">Open %1$s</string>
-    <!-- Screen readers: what a tap on a source line does, "double tap to open". It opens the
-         source's web page. -->
-    <string name="link_open">open</string>
+    <!-- The same, for the second and later place with the same name or category, so each one
+         has an action of its own. %1$s as above, %2$d is its count in the list (2, 3, ...). -->
+    <string name="map_open_stop_numbered">Open %1$s (%2$d)</string>
+    <!-- Screen readers: what a tap on a link row does, "double tap to open in browser". It
+         opens a web page at a source or a site. -->
+    <string name="link_open_page">open in browser</string>
+    <!-- The same, for a row that opens the text of a license. -->
+    <string name="link_open_license">open the license</string>
 
     <!-- Category of a place, next to its glyph; also the title of a place without a name. -->
     <string name="category_art">art</string>

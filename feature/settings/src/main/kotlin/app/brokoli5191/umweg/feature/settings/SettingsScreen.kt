@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -65,6 +64,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.component.LinkKind
+import app.brokoli5191.umweg.core.design.component.linkClickLabel
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
@@ -73,7 +74,9 @@ import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
 import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
+import app.brokoli5191.umweg.core.design.text.uiLanguageCode
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Category
 import java.util.Locale
@@ -267,6 +270,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
                     name = stringResource(R.string.credits_artwork),
                     detail = stringResource(R.string.credits_artwork_detail, app, stringResource(R.string.credits_license_cc_by_sa).unbreakable()),
                     link = stringResource(R.string.credits_link_cc_by_sa),
+                    kind = LinkKind.License,
                 ),
             )
             CreditLine(
@@ -274,6 +278,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
                     name = stringResource(R.string.credits_font),
                     detail = stringResource(R.string.credits_font_detail, app, stringResource(R.string.credits_license_ofl).unbreakable()),
                     link = stringResource(R.string.credits_link_ofl),
+                    kind = LinkKind.License,
                 ),
             )
             PageLink(
@@ -515,7 +520,7 @@ internal fun CreditLine(credit: Credit) {
                     Modifier
                 } else {
                     Modifier.clickable(
-                        onClickLabel = stringResource(DesignR.string.link_open),
+                        onClickLabel = linkClickLabel(credit.kind),
                         role = Role.Button,
                         onClick = { open(link) },
                     )
@@ -540,9 +545,10 @@ internal fun CreditLine(credit: Credit) {
 
 /** The packs' names in the UI language, joined as the language joins a list. */
 @Composable
-private fun cityNames(cities: List<CityPack>): String {
-    val locale = LocalConfiguration.current.locales[0]
-    val language = stringResource(DesignR.string.ui_language)
+internal fun cityNames(cities: List<CityPack>): String {
+    // The UI's locale, not the phone's: a Turkish phone shows the English UI, and "Wien ve Graz" in it.
+    val locale = rememberUiLocale()
+    val language = uiLanguageCode()
     return remember(cities, locale, language) {
         ListFormatter.getInstance(locale).format(cities.map { it.name(listOf(language)) })
     }
@@ -551,7 +557,7 @@ private fun cityNames(cities: List<CityPack>): String {
 /** The UI language first, then the pack's own languages and English. */
 @Composable
 private fun uiLanguages(pack: CityPack): List<String> {
-    val language = stringResource(DesignR.string.ui_language)
+    val language = uiLanguageCode()
     return remember(pack, language) { (listOf(language) + pack.languages + ENGLISH).distinct() }
 }
 

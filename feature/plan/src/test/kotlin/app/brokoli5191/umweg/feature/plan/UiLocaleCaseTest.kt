@@ -51,7 +51,7 @@ class UiLocaleCaseTest {
                 )
             }
         }
-        compose.onNodeWithText("index").assertExists()
-        compose.onNodeWithText("inner circle").assertExists()
+        compose.onNodeWithText("index", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("inner circle", useUnmergedTree = true).assertExists()
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.city.CityPacks
+import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

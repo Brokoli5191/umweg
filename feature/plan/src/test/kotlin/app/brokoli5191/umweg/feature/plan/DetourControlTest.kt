@@ -54,8 +54,8 @@ class DetourControlTest {
     @Test
     fun theTwoLabelsKeepASpaceBetweenThemAtTheLargestFont() {
         setContent(fontScale = 2f)
-        val start = compose.onNodeWithText(text(R.string.detour_direct)).getBoundsInRoot()
-        val end = compose.onNodeWithText(text(R.string.detour_long_way)).getBoundsInRoot()
+        val start = compose.onNodeWithText(text(R.string.detour_direct), useUnmergedTree = true).getBoundsInRoot()
+        val end = compose.onNodeWithText(text(R.string.detour_long_way), useUnmergedTree = true).getBoundsInRoot()
         assertTrue("start ends at ${start.right}, end begins at ${end.left}", end.left >= start.right + 16.dp)
     }
 
@@ -63,7 +63,7 @@ class DetourControlTest {
     @Config(qualifiers = "de-w360dp-h640dp")
     fun theGermanEndLabelIsLowercaseLikeTheHeadingAboveIt() {
         setContent(fontScale = 1f)
-        compose.onNodeWithText("auf umwegen").assertExists()
+        compose.onNodeWithText("auf umwegen", useUnmergedTree = true).assertExists()
     }
 
     @Test

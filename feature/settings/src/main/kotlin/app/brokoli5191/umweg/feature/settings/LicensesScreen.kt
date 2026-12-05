@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -27,6 +26,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.component.LinkKind
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
@@ -54,7 +55,7 @@ fun LicensesScreen(licenses: List<LicenseNotice>?, onOpen: (LicenseNotice) -> Un
  */
 @Composable
 fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = rememberUiLocale()
     val plainParts = remember(notice, locale) { notice?.let { ListFormatter.getInstance(locale).format(it.parts) }.orEmpty() }
     val parts = remember(notice, locale) { notice?.let { ListFormatter.getInstance(locale).format(it.parts.map(String::breakable)) }.orEmpty() }
     val paragraphs = remember(notice, locale) { notice?.let { shownParagraphs(it, ListFormatter.getInstance(locale)) }.orEmpty() }
@@ -78,7 +79,7 @@ fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier
             if (notice.texts.isEmpty() && url != null) {
                 item(key = "link") {
                     Spacer(Modifier.height(SectionGap))
-                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = url, link = url))
+                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = url, link = url, kind = LinkKind.License))
                 }
             } else if (notice.texts.isNotEmpty()) {
                 item(key = "text") { Section(R.string.licenses_text_title) {} }

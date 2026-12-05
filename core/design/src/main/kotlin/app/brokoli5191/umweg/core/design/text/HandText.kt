@@ -35,7 +35,7 @@ import java.util.Locale
 @Composable
 fun rememberUiLocale(): Locale {
     val configured = LocalConfiguration.current.locales[0]
-    val language = stringResource(R.string.ui_language)
+    val language = uiLanguageCode()
     return remember(configured, language) { uiListLocale(configured, language) }
 }
 

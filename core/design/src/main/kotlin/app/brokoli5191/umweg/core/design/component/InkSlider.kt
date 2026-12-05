@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -188,7 +189,11 @@ fun InkSlider(
         }
         // Lowercase, as the hand font's buttons and titles are (the UI language decides what that means).
         val locale = rememberUiLocale()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        // The slider says its value itself ("direct", "+15 %"), so these two are no focus stops of their own.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp).clearAndSetSemantics {},
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(startLabel.lowercase(locale), style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
             // Takes what the start label leaves, less the gap: a long label wraps on its own side.
             Text(

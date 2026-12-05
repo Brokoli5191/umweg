@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

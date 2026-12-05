@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +65,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.brokoli5191.umweg.core.design.BuildConfig
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
+import app.brokoli5191.umweg.core.design.text.uiLanguageCode
 import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
@@ -136,7 +138,7 @@ fun UmwegMap(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // The language the UI is actually shown in, not the system's: a system language without
     // a translation falls back to English, and so do the labels.
-    val language = stringResource(R.string.ui_language)
+    val language = uiLanguageCode()
     val currentLanguage by rememberUpdatedState(language)
     val currentColors by rememberUpdatedState(colors)
     val style = remember(colors.isDark) {
@@ -239,9 +241,12 @@ fun UmwegMap(
     val currentOnStopClick by rememberUpdatedState(onStopClick)
     // androidx.core has 32 resource ids for custom actions, and the other places of a walk can be
     // hundreds: the first stops in the list, the route's, get one (see MapAccessibility).
-    val stopActions = overlay.stops.take(MapAccessibility.MAX_STOP_ACTIONS).map { stop ->
-        MapAccessibility.StopAction(stop.id, stringResource(R.string.map_open_stop, stop.label))
-    }
+    val resources = LocalResources.current
+    val stopActions = MapAccessibility.actions(
+        overlay.stops.take(MapAccessibility.MAX_STOP_ACTIONS).map { it.id to it.label },
+        open = { name -> resources.getString(R.string.map_open_stop, name) },
+        openNumbered = { name, n -> resources.getString(R.string.map_open_stop_numbered, name, n) },
+    )
     val mapAccessibility = remember(mapView) { MapAccessibility(mapView) }
     val hitRadius = with(density) { StopHitRadius.toPx() }
     DisposableEffect(map) {

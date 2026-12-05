@@ -84,4 +84,29 @@ class MapAccessibilityTest {
         view.performAccessibilityAction(actions().getValue("Open art"), null)
         assertEquals(listOf("a"), opened)
     }
+
+    private fun labelled(vararg stops: Pair<String, String>) =
+        MapAccessibility.actions(stops.toList(), { "Open $it" }, { name, n -> "Open $name ($n)" }).map { it.label }
+
+    @Test
+    fun repeatedNamesAreNumberedPerLabelInTheListsOrder() {
+        val labels = labelled("a" to "fountain", "b" to "art", "c" to "fountain", "d" to "fountain", "e" to "art")
+        assertEquals(
+            listOf("Open fountain", "Open art", "Open fountain (2)", "Open fountain (3)", "Open art (2)"),
+            labels,
+        )
+    }
+
+    @Test
+    fun twoUnnamedFountainsGiveTalkBackTwoActionsThatOpenTheirOwnStop() {
+        val stops = MapAccessibility.actions(
+            listOf("a" to "fountain", "b" to "fountain"),
+            { "Open $it" },
+            { name, n -> "Open $name ($n)" },
+        )
+        run("Map", stops)
+        assertEquals(listOf("Open fountain", "Open fountain (2)"), actions().keys.sorted())
+        view.performAccessibilityAction(actions().getValue("Open fountain (2)"), null)
+        assertEquals(listOf("b"), opened)
+    }
 }

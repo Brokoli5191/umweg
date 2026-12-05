@@ -20,8 +20,9 @@ internal class MapAccessibility(private val view: View) {
 
     /**
      * Sets the description and the actions; the ones of an earlier call go away. At most
-     * [MAX_STOP_ACTIONS] stops get one, and of stops with the same label only the first:
-     * androidx.core's `ViewCompat.addAccessibilityAction` keys an action by its label.
+     * [MAX_STOP_ACTIONS] stops get one, and of stops with the same label only the first
+     * (a guard: [actions] numbers repeated names): androidx.core's
+     * `ViewCompat.addAccessibilityAction` keys an action by its label.
      * [onOpen] is called with the stop's id when its action runs; the latest one is used.
      */
     fun update(description: CharSequence, stops: List<StopAction>, onOpen: (String) -> Unit) {
@@ -43,6 +44,26 @@ internal class MapAccessibility(private val view: View) {
     }
 
     companion object {
+        /**
+         * One [StopAction] per stop, in the list's order, with a label of its own: [open] makes
+         * the label of the first stop with a name, [openNumbered] the one of the second and later
+         * ones with the same name and its count ("Open fountain (2)"). Unnamed places carry their
+         * category as the name, so two fountains would otherwise share one label, and
+         * `addAccessibilityAction` would give TalkBack only the first.
+         */
+        fun actions(
+            stops: List<Pair<String, String>>,
+            open: (String) -> String,
+            openNumbered: (String, Int) -> String,
+        ): List<StopAction> {
+            val seen = mutableMapOf<String, Int>()
+            return stops.map { (id, name) ->
+                val count = (seen[name] ?: 0) + 1
+                seen[name] = count
+                StopAction(id, if (count == 1) open(name) else openNumbered(name, count))
+            }
+        }
+
         /** Leaves one of the 32 resource ids androidx.core has for custom actions free. */
         const val MAX_STOP_ACTIONS = 31
     }

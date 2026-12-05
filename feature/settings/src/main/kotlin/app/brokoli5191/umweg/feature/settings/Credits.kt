@@ -6,9 +6,17 @@ import androidx.compose.ui.res.stringResource
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.city.SourceSpec
 import app.brokoli5191.umweg.core.design.R as DesignR
+import app.brokoli5191.umweg.core.design.component.LinkKind
+import app.brokoli5191.umweg.core.design.text.unbreakable
 
 /** A line on the data and attribution page: a source, what it gives and its license, linked. */
-internal data class Credit(val name: String, val detail: String?, val link: String?)
+internal data class Credit(
+    val name: String,
+    val detail: String?,
+    val link: String?,
+    /** What the link opens: a page at the source, or the text of a license. */
+    val kind: LinkKind = LinkKind.Page,
+)
 
 /** A [Credit] made of string resources, for the sources every walk uses. */
 internal class CreditText(
@@ -17,20 +25,15 @@ internal class CreditText(
     @StringRes val link: Int?,
     /** The license the detail names, as its `%1$s`: the name is kept on one line. */
     @StringRes val license: Int? = null,
+    /** What the link opens; a license's text where the row is about a license, not a site. */
+    val kind: LinkKind = LinkKind.Page,
 ) {
     @Composable
     fun resolve(): Credit {
         val detail = if (license == null) stringResource(detail) else stringResource(detail, stringResource(license).unbreakable())
-        return Credit(stringResource(name), detail, link?.let { stringResource(it) })
+        return Credit(stringResource(name), detail, link?.let { stringResource(it) }, kind)
     }
 }
-
-/**
- * A license name that stays on one line: no-break spaces and no-break hyphens ("CC BY-SA 4.0").
- * The no-break hyphen (U+2011) is not in the hand font, so it cannot be in a string resource
- * (FontCoverageTest); license names are passed to the strings as arguments and made here.
- */
-internal fun String.unbreakable(): String = replace(' ', '\u00A0').replace('-', '\u2011')
 
 /** The map, OpenStreetMap and the services that answer from it (docs/DATA_SOURCES.md). */
 internal val MapCredits = listOf(
@@ -44,7 +47,7 @@ internal val MapCredits = listOf(
 
 /** Texts, pictures and the links between sources. */
 internal val WikimediaCredits = listOf(
-    CreditText(DesignR.string.source_wikipedia, R.string.credits_wikipedia_detail, R.string.credits_link_cc_by_sa, R.string.credits_license_cc_by_sa),
+    CreditText(DesignR.string.source_wikipedia, R.string.credits_wikipedia_detail, R.string.credits_link_cc_by_sa, R.string.credits_license_cc_by_sa, LinkKind.License),
     CreditText(R.string.credits_commons, R.string.credits_commons_detail, R.string.credits_link_commons),
     CreditText(R.string.credits_wikidata, R.string.credits_wikidata_detail, R.string.credits_link_wikidata, R.string.credits_license_cc0),
 )

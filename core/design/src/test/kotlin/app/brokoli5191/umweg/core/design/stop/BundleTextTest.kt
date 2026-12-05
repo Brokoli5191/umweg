@@ -117,9 +117,9 @@ class BundleTextTest {
     }
 
     @Test
-    fun aLicenseNameDoesNotBreak() {
-        assertEquals("CC\u00A0BY\u2011SA\u00A04.0", "CC BY-SA 4.0".unbreakable())
-        assertEquals("CC0\u00A01.0", "CC0 1.0".unbreakable())
+    fun aGarbledUiLanguageFallsBackToEnglishForTheListLocale() {
+        assertEquals(Locale.forLanguageTag("en"), uiListLocale(Locale.GERMANY, uiLanguage = "[\u00E9\u00F1 one]"))
+        assertEquals(Locale.UK, uiListLocale(Locale.UK, uiLanguage = "\u200F\u202Een\u202C\u200F"))
     }
 
     @Test
