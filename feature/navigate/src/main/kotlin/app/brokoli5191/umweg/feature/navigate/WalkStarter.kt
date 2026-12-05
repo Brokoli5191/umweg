@@ -60,7 +60,14 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
         if (dialog != shown) dialog = shown
     }
 
+    // Location may have been switched off while the notifications question was open: look again.
     fun go(walk: Walk) {
+        val refusal = currentNavigation.readiness().refusal()
+        if (refusal != null) {
+            currentNavigation.pendingStart = null
+            dialog = refusal
+            return
+        }
         currentNavigation.pendingStart = null
         currentNavigation.start(walk)
         NavigationService.start(context)
