@@ -51,7 +51,7 @@ The API addresses are set in the app's build (`gradle.properties`) and in the ci
 | Location (precise and approximate) | Your position as the start, and to follow a walk. Starting a walk needs the precise position; the planning screen works with an approximate one. The app asks when it needs it. |
 | Foreground service, foreground service location | To keep a walk going with the screen off. |
 | Notifications | The ongoing notification of a walk and the notes about places you pass. On Android 13 and later the app asks once, before the first walk. The walk works without it. |
-| Network state, Wi-Fi state | Added by the map library, MapLibre. It uses the network state to see whether the phone is online. The Wi-Fi state comes with it but is not used. |
+| Network state | Added by the map library, MapLibre, to see whether the phone is online. |
 
 ## What stays on the phone
 

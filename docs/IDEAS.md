@@ -3,9 +3,6 @@
 Things that came up while building and are outside docs/SPEC.md. Nothing here is planned;
 the owner decides.
 
-- **Drop MapLibre's `ACCESS_WIFI_STATE` permission.** MapLibre merges it into the manifest,
-  but Umweg never needs Wi-Fi state. Removing it with `tools:node="remove"` would tighten the
-  permission list, once it is confirmed that MapLibre does not depend on it.
 - **Remember the last camera.** The plan map could open where it was left instead of the
   world view while the first location fix is pending.
 - **Let the detour show where places are dense.** The greedy insertion (docs/SPEC.md,
@@ -57,10 +54,10 @@ the owner decides.
 - **A coarser position for the search.** To put nearby results first, the search sends Photon
   the exact position, or the map's center. Rounded to two decimal places (about 1 km) it
   would say less about where the user is; whether the results stay as good needs a check.
-- **A smaller APK.** The universal release APK is about 77 MB: some 33 MB of dex that R8 does
-  not shrink yet, and MapLibre's native library for four ABIs, about 42 MB together. R8 and
-  one APK per ABI (or an App Bundle, should Umweg go to a store) would cut that sharply. R8
-  needs a test on a real device first, so that nothing reached by reflection goes missing.
+- **A smaller APK.** The release APK is about 54 MB, most of it some 33 MB of dex that R8 does
+  not shrink yet; MapLibre's native library comes only for the two ARM ABIs. R8, and one APK
+  per ABI (or an App Bundle, should Umweg go to a store), would cut that sharply. R8 needs a
+  test on a real device first, so that nothing reached by reflection goes missing.
 - **A link to the privacy policy in the app.** The data and attribution page in the settings
   could link to docs/PRIVACY.md.
 - **Keep the screen on during a walk.** The screen goes dark on the phone's timeout, and the

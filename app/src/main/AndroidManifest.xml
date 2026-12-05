@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- MapLibre's manifest asks for it, but nothing in the app or in MapLibre reads the Wi-Fi state. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+
     <application
         android:name=".UmwegApplication"
         android:allowBackup="true"
