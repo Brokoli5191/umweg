@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,7 +102,9 @@ fun UmwegMap(
 ) {
     val colors = UmwegTheme.colors
     val description = stringResource(R.string.map_content_description)
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    // The bars and the cutout, not the keyboard: with a search field focused the attribution
+    // must stay at the bottom of the screen, not ride up into the middle of it.
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
     // The text wraps before the "i" button at the other end, on the same row, however large the font.
