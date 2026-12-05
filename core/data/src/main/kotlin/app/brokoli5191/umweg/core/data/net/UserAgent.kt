@@ -6,7 +6,7 @@ import okhttp3.Response
 
 /**
  * The User-Agent every request carries: `<App>/<version> (<repository URL>) okhttp/<version>`,
- * e.g. `Umweg/0.1.0 (https://github.com/owner/repo) okhttp/5.5.1`. The API policies ask for an
+ * e.g. `Umweg/1.0.0 (https://github.com/owner/repo) okhttp/5.5.1`. The API policies ask for an
  * identifying agent with a contact; Wikimedia counts an agent as identified only with a full
  * URL or an e-mail address in it (docs/DATA_SOURCES.md).
  */

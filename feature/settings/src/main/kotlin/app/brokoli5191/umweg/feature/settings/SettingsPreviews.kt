@@ -139,7 +139,7 @@ private object PreviewSettings {
         icon = LauncherIcon.HandDrawn,
         hidden = setOf(Category.Tree),
         cities = listOf(city),
-        version = "0.1.0",
+        version = "1.0.0",
         repoUrl = "",
     )
 

@@ -34,7 +34,7 @@
     <string name="settings_no_cities">No city packs yet. Walks use the open data that is there everywhere.</string>
     <!-- Page and link title: every source and license. -->
     <string name="settings_attribution">data and attribution</string>
-    <!-- The app's version, e.g. "Version 0.1.0". -->
+    <!-- The app's version, e.g. "Version 1.0.0". -->
     <string name="settings_version">Version %1$s</string>
     <!-- Page and link title: the licenses of the libraries and the font the app is built with. -->
     <string name="settings_licenses">open-source licenses</string>
