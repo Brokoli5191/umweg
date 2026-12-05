@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.feature.navigate
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -212,12 +213,20 @@ private fun Context.preferences() = getSharedPreferences(PREFERENCES, Context.MO
 
 /** The app's page in the system settings, where a permission denied for good can be allowed. */
 private fun Context.openAppSettings() {
-    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    try {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    } catch (_: ActivityNotFoundException) {
+        // No settings app to open; the dialog has said what is wrong.
+    }
 }
 
 /** The system's Location switch. */
 private fun Context.openLocationSettings() {
-    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    try {
+        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    } catch (_: ActivityNotFoundException) {
+        // No settings app to open; the dialog has said what is wrong.
+    }
 }
 
 private const val PREFERENCES = "navigation"
