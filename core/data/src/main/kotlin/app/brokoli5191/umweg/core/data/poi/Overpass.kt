@@ -244,9 +244,8 @@ internal fun stoneGroup(tags: Map<String, String>): String {
         return addressKey(street, number)
     }
     val address = tags.filled("memorial:addr") ?: return STONE_GROUP
-    val (street, number) = ADDRESS.matchEntire(address.trim())?.destructured ?: return "$STONE_GROUP|${address.normalized()}"
-    // "Via Roma, 12": the comma belongs to the writing, not to the street.
-    return addressKey(street.trimEnd(',', ' '), number)
+    val (street, number) = splitAddress(address) ?: return "$STONE_GROUP|${address.normalized()}"
+    return addressKey(street, number)
 }
 
 private fun addressKey(street: String, number: String) =
@@ -255,10 +254,42 @@ private fun addressKey(street: String, number: String) =
 private fun String.normalized() = trim().lowercase(Locale.ROOT).replace(WHITESPACE, " ")
 
 /**
- * "<street> <number>": the number is the last word and starts with a digit (44, 44a, 3-5,
- * 12/3), or two such words around a dash with spaces ("3 - 5"), which is the same house as 3-5.
+ * "<street> <number>" as the street and the number, or null if the value has no number in the
+ * shape of one. The number is the first word after the street's first word that starts with a
+ * digit (44, 44a, 3-5, 12/3) and after which the value ends, or goes on only with a letter that
+ * belongs to the number ("5 a" is 5a) and then ends, or goes on with a comma and a place
+ * ("5, Wien"), which is dropped. A range is written with a dash, with or without spaces on
+ * either side ("3 - 5", "3 -5", "3-5"). A comma is the writing's, not the street's: "Via Roma,12"
+ * has the street "Via Roma". Read word by word, so a long value costs no more than its length.
  */
-private val ADDRESS = Regex("(.+?)\\s+(\\d\\S*(?:\\s+[-–]\\s+\\d\\S*)?)")
+private fun splitAddress(value: String): Pair<String, String>? {
+    val words = joinRanges(value.replace('–', '-').replace(",", " , ").trim().split(WHITESPACE).filter { it.isNotEmpty() })
+    for (i in 1 until words.size) {
+        if (!words[i].first().isDigit()) continue
+        var number = words[i]
+        var next = i + 1
+        // A letter after a space belongs to the number: "5 a" is the same house as "5a".
+        if (next < words.size && words[next].length == 1 && words[next][0].isLetter()) number += words[next++]
+        if (next < words.size && words[next] != ",") continue
+        val street = words.subList(0, i).joinToString(" ").replace(" ,", ",").trimEnd(',', ' ')
+        return if (street.isEmpty()) null else street to number
+    }
+    return null
+}
+
+/** The words with a range written around a dash with spaces ("3", "-", "5" or "3 -5") joined: "3-5". */
+private fun joinRanges(words: List<String>): List<String> {
+    val joined = ArrayList<String>(words.size)
+    var i = 0
+    while (i < words.size) {
+        var word = words[i++]
+        while (i < words.size && word.first().isDigit() && (word.endsWith('-') && words[i].first().isDigit() || !word.endsWith('-') && words[i].startsWith('-') && (words[i].length == 1 || words[i][1].isDigit()))) {
+            word += words[i++]
+        }
+        joined += word
+    }
+    return joined
+}
 
 private val WHITESPACE = Regex("\\s+")
 

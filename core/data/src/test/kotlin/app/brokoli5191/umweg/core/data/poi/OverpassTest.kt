@@ -288,6 +288,33 @@ class OverpassTest {
     }
 
     @Test
+    fun moreWaysOfWritingMemorialAddrMeetTheStreetAndNumberPair() {
+        val roma = stone("addr:street" to "Via Roma", "addr:housenumber" to "12").group
+        assertEquals(roma, stone("memorial:addr" to "Via Roma,12").group)
+        val range = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "12-14").group
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 12 -14").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 12- 14").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 12 - 14").group)
+        val letter = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "5a").group
+        assertEquals(letter, stone("memorial:addr" to "Hauptstraße 5 a").group)
+        assertEquals(letter, stone("memorial:addr" to "Hauptstraße 5a").group)
+        val five = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "5").group
+        assertEquals(five, stone("memorial:addr" to "Hauptstraße 5, Wien").group)
+        assertEquals(letter, stone("memorial:addr" to "Hauptstraße 5 a, Wien").group)
+        assertEquals("stolperstein|straße des 17. juni|5", stone("memorial:addr" to "Straße des 17. Juni 5, Wien").group)
+    }
+
+    @Test
+    fun aLongMemorialAddrIsReadInLinearTime() {
+        // 20,000 spaces took quadratic time with the regex this replaces.
+        val value = "A" + " ".repeat(20_000) + "x"
+        val start = System.nanoTime()
+        stone("memorial:addr" to value)
+        stone("memorial:addr" to "A " + "1 ".repeat(10_000) + "x")
+        assertTrue("took ${(System.nanoTime() - start) / 1_000_000} ms", System.nanoTime() - start < 2_000_000_000L)
+    }
+
+    @Test
     fun aMemorialAddrWithoutANumberGroupsAsAWhole() {
         assertEquals("stolperstein|dorfplatz", stone("memorial:addr" to " Dorfplatz ").group)
         assertEquals(stone("memorial:addr" to "Dorfplatz").group, stone("memorial:addr" to "dorfplatz").group)

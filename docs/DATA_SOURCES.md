@@ -108,9 +108,10 @@ gets no request from the app until that time has passed (at most an hour;
   from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
   `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
   common of these tags (on about half of all stones in taginfo, 2026-12-05): "Grindelallee 132"
-  gives the same key as the pairs, so do "Via Roma, 12" (the comma after the street goes) and
-  "Hauptstraße 3 - 5" (a number range with spaces around the dash is the same as 3-5), and a
-  value that does not end in a house number is used whole. A stone more than 50 m from the first
+  gives the same key as the pairs, and so do "Via Roma, 12" and "Via Roma,12" (the comma after
+  the street goes), "Hauptstraße 3 - 5" or "3 -5" (a number range with spaces around the dash is
+  the same as 3-5), "Hauptstraße 5 a" (the same as 5a) and "Hauptstraße 5, Wien" (a place after
+  the number goes). A value with no house number after its street is used whole. A stone more than 50 m from the first
   stone of its address counts as another address, and stones without an address join one within
   10 m, at most 8 to a stop. Two stones are never taken for duplicates by their names, since each
   stands for one person. The stop lists the stones' names (`name`); their `wikidata` and
@@ -123,10 +124,12 @@ gets no request from the app until that time has passed (at most an hour;
   serve when the source is unreachable. An answer that reaches the output limit is asked for
   again in quarters, down to single cells, so a dense center is not cut off on one side. A
   city source whose answer says how many features match (WFS `numberMatched`, GeoServer
-  `totalFeatures`) is asked straight away in as many parts as that count needs. A source whose
-  load failed after 10 s or more (a timeout) is not asked again for 3 minutes, and the cache
-  answers meanwhile; a failure that comes at once (no network for a moment) starts no back-off,
-  so the next load asks again. "Try again" on the plan screen ends a back-off at once.
+  `totalFeatures`) is asked straight away in as many parts as that count needs. A source is not
+  asked again for 3 minutes after one of its requests failed after 10 s or more (a timeout; the
+  request is timed, not the whole load) or was answered with HTTP 429, 503 or 504 (the server is
+  busy), however fast; the cache answers meanwhile. Any other failure that comes at once (no
+  network for a moment) starts no back-off, so the next load asks again. "Try again" on the plan
+  screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,
