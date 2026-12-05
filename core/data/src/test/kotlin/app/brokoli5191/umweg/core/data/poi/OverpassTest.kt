@@ -271,6 +271,23 @@ class OverpassTest {
     }
 
     @Test
+    fun theWritingOfMemorialAddrDoesNotSplitOneHouse() {
+        // A comma after the street, as written in many countries.
+        assertEquals("stolperstein|via roma|12", stone("memorial:addr" to "Via Roma, 12").group)
+        assertEquals(stone("addr:street" to "Via Roma", "addr:housenumber" to "12").group, stone("memorial:addr" to "Via Roma, 12").group)
+        assertEquals("stolperstein|via roma|12", stone("memorial:addr" to "Via Roma , 12").group)
+        // A number range with spaces around the dash is the range without them.
+        val range = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "3-5").group
+        assertEquals("stolperstein|hauptstraße|3-5", range)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 3 - 5").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 3-5").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 3 \u2013 5").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße, 3 - 5").group)
+        // A street with a number in its name keeps it.
+        assertEquals("stolperstein|straße des 17. juni|5-7", stone("memorial:addr" to "Straße des 17. Juni 5 - 7").group)
+    }
+
+    @Test
     fun aMemorialAddrWithoutANumberGroupsAsAWhole() {
         assertEquals("stolperstein|dorfplatz", stone("memorial:addr" to " Dorfplatz ").group)
         assertEquals(stone("memorial:addr" to "Dorfplatz").group, stone("memorial:addr" to "dorfplatz").group)

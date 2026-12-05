@@ -108,12 +108,13 @@ gets no request from the app until that time has passed (at most an hour;
   from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
   `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
   common of these tags (on about half of all stones in taginfo, 2026-12-05): "Grindelallee 132"
-  gives the same key as the pairs, and a value that does not end in a house number is used
-  whole. A stone more than 50 m from the first stone of its address counts as another address,
-  and stones without an address join one within 10 m, at most 8 to a stop. Two stones are never
-  taken for duplicates by their names, since each stands for one person. The stop lists the
-  stones' names (`name`); their `wikidata` and `wikipedia` tags are not looked up for it, only
-  the picture's license.
+  gives the same key as the pairs, so do "Via Roma, 12" (the comma after the street goes) and
+  "Hauptstraße 3 - 5" (a number range with spaces around the dash is the same as 3-5), and a
+  value that does not end in a house number is used whole. A stone more than 50 m from the first
+  stone of its address counts as another address, and stones without an address join one within
+  10 m, at most 8 to a stop. Two stones are never taken for duplicates by their names, since each
+  stands for one person. The stop lists the stones' names (`name`); their `wikidata` and
+  `wikipedia` tags are not looked up for it, only the picture's license.
 - A memorial without a `description` shows its `inscription`, with `|` as a line break and `||`
   as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
   memorial comes from another source too, a description there beats the inscription.
@@ -122,9 +123,10 @@ gets no request from the app until that time has passed (at most an hour;
   serve when the source is unreachable. An answer that reaches the output limit is asked for
   again in quarters, down to single cells, so a dense center is not cut off on one side. A
   city source whose answer says how many features match (WFS `numberMatched`, GeoServer
-  `totalFeatures`) is asked straight away in as many parts as that count needs. A source that
-  failed is not asked again for 3 minutes, and the cache answers meanwhile; "try again" on the
-  plan screen asks it at once.
+  `totalFeatures`) is asked straight away in as many parts as that count needs. A source whose
+  load failed after 10 s or more (a timeout) is not asked again for 3 minutes, and the cache
+  answers meanwhile; a failure that comes at once (no network for a moment) starts no back-off,
+  so the next load asks again. "Try again" on the plan screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,

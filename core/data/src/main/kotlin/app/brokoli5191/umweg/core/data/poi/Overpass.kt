@@ -233,8 +233,9 @@ private val ADDRESS_TAGS = listOf("object", "addr", "memorial:addr")
  * the house number, lowercase and without the spacing, after [STONE_GROUP]; just [STONE_GROUP]
  * for a stone without an address. After the street and number pairs, `memorial:addr` is read:
  * the whole address in one value ("Grindelallee 132", the common tag). Split into a street and
- * a number it gives the same key as the pairs, so stones tagged either way at one house meet;
- * a value without a number at the end is used whole.
+ * a number it gives the same key as the pairs, so stones tagged either way at one house meet
+ * ("Via Roma, 12" has the street "via roma"; "3 - 5" is the number 3-5); a value without a
+ * number at the end is used whole.
  */
 internal fun stoneGroup(tags: Map<String, String>): String {
     for (prefix in ADDRESS_TAGS) {
@@ -244,16 +245,20 @@ internal fun stoneGroup(tags: Map<String, String>): String {
     }
     val address = tags.filled("memorial:addr") ?: return STONE_GROUP
     val (street, number) = ADDRESS.matchEntire(address.trim())?.destructured ?: return "$STONE_GROUP|${address.normalized()}"
-    return addressKey(street, number)
+    // "Via Roma, 12": the comma belongs to the writing, not to the street.
+    return addressKey(street.trimEnd(',', ' '), number)
 }
 
 private fun addressKey(street: String, number: String) =
-    "$STONE_GROUP|${street.normalized()}|${number.lowercase(Locale.ROOT).replace(WHITESPACE, "")}"
+    "$STONE_GROUP|${street.normalized()}|${number.lowercase(Locale.ROOT).replace(WHITESPACE, "").replace('–', '-')}"
 
 private fun String.normalized() = trim().lowercase(Locale.ROOT).replace(WHITESPACE, " ")
 
-/** "<street> <number>": the number is the last word and starts with a digit (44, 44a, 3-5, 12/3). */
-private val ADDRESS = Regex("(.+?)\\s+(\\d\\S*)")
+/**
+ * "<street> <number>": the number is the last word and starts with a digit (44, 44a, 3-5,
+ * 12/3), or two such words around a dash with spaces ("3 - 5"), which is the same house as 3-5.
+ */
+private val ADDRESS = Regex("(.+?)\\s+(\\d\\S*(?:\\s+[-–]\\s+\\d\\S*)?)")
 
 private val WHITESPACE = Regex("\\s+")
 

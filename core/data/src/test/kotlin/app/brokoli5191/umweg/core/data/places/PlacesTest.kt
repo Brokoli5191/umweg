@@ -37,6 +37,9 @@ class PlacesTest {
     private val asked = mutableListOf<Pair<String, List<String>>>()
     private val down = mutableSetOf<String>()
 
+    /** The repository's clock; a source that is down takes [PoiRepository.SLOW_FAILURE] to fail, as a timeout does. */
+    private var now = 1_700_000_000_000L
+
     /** Around the hand-picked examples of the `wien` pack. */
     private val inPack = BoundingBox(south = 48.205, west = 16.36, north = 48.215, east = 16.38)
 
@@ -45,7 +48,10 @@ class PlacesTest {
 
     private inner class Fake(override val id: String) : PoiSource {
         override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
-            if (id in down) throw SourceUnavailableException("$id is down")
+            if (id in down) {
+                now += PoiRepository.SLOW_FAILURE.inWholeMilliseconds
+                throw SourceUnavailableException("$id is down")
+            }
             asked += id to languages
             val middle = LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
             return PoiBatch(places = listOf(Poi("$id:1", Category.Art, middle, Attribution(SourceKind.OpenStreetMap))))
@@ -78,7 +84,7 @@ class PlacesTest {
         val root = File(checkNotNull(System.getProperty("umweg.rootDir"))).resolve("app/src/main/assets")
         places = Places(
             cities = { CityAssets.read(list = { root.resolve(it).list()?.toList().orEmpty() }, open = { root.resolve(it).takeIf(File::isFile)?.readText() }) },
-            repository = PoiRepository(database),
+            repository = PoiRepository(database.dao(), clock = { now }),
             global = listOf(Fake("osm"), Fake("wikipedia")),
             fallbackTrees = FakeTrees("osm-trees"),
             citySource = { pack, spec -> Fake("${pack.id}/${spec.id}") },

@@ -87,11 +87,20 @@ class PoiRepositoryTest {
         /** Thrown instead of an answer, if set. */
         var error: Exception? = null
 
+        /** Runs just before a request fails, e.g. to let the fake clock pass as a timeout does. */
+        var beforeFailure: () -> Unit = {}
+
         override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
             attempts += box
-            if (failing) throw IOException("offline")
+            if (failing) {
+                beforeFailure()
+                throw IOException("offline")
+            }
             if (tooBig(box)) throw QueryTooBigException("runtime error: Query ran out of memory")
-            error?.let { throw it }
+            error?.let {
+                beforeFailure()
+                throw it
+            }
             boxes += box
             val center = if (whole) LatLon(48.205, 16.375) else LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
             val name = "${languages.first()}-${boxes.size}"
@@ -495,9 +504,55 @@ class PoiRepositoryTest {
         assertThrows(CancellationException::class.java) { kotlinx.coroutines.runBlocking { repository.load(source, box, listOf("de")) } }
     }
 
+    /** Every failure of this source takes [PoiRepository.SLOW_FAILURE] by the fake clock, like a server that does not answer. */
+    private fun FakeSource.slowly() {
+        beforeFailure = { now += PoiRepository.SLOW_FAILURE.inWholeMilliseconds }
+    }
+
+    @Test
+    fun aFailureThatComesAtOnceStartsNoBackOff() = runTest {
+        // No network for a moment: the request fails in no time.
+        val source = FakeSource().apply { failing = true }
+        assertTrue(repository.load(source, box, listOf("de")).failed)
+        assertTrue(repository.load(source, box, listOf("de")).failed)
+        assertEquals(2, source.attempts.size)
+        // The network is back: the very next load gets the places.
+        source.failing = false
+        val loaded = repository.load(source, box, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(3, source.attempts.size)
+        assertEquals(1, loaded.batch.places.size)
+    }
+
+    @Test
+    fun aFailureJustUnderTheLimitStartsNoBackOffAndOneAtTheLimitDoes() = runTest {
+        val source = FakeSource().apply { failing = true }
+        source.beforeFailure = { now += PoiRepository.SLOW_FAILURE.inWholeMilliseconds - 1 }
+        repository.load(source, box, listOf("de"))
+        repository.load(source, box, listOf("de"))
+        assertEquals(2, source.attempts.size)
+        source.slowly()
+        repository.load(source, box, listOf("de"))
+        repository.load(source, box, listOf("de"))
+        assertEquals(3, source.attempts.size)
+    }
+
+    @Test
+    fun aSlowFailureStartsTheBackOffAndAFastOneAfterItDoesNotExtendIt() = runTest {
+        val source = FakeSource().apply { failing = true; slowly() }
+        repository.load(source, box, listOf("de"))
+        assertEquals(1, source.attempts.size)
+        // Once the back-off is over, a fast failure ends it for good.
+        now += PoiRepository.FAILURE_BACK_OFF.inWholeMilliseconds
+        source.beforeFailure = {}
+        repository.load(source, box, listOf("de"))
+        repository.load(source, box, listOf("de"))
+        assertEquals(3, source.attempts.size)
+    }
+
     @Test
     fun aFailedSourceIsNotAskedAgainWithinTheBackOff() = runTest {
-        val source = FakeSource()
+        val source = FakeSource().apply { slowly() }
         repository.load(source, box, listOf("de"))
         now += 30.days.inWholeMilliseconds
         source.failing = true
@@ -519,13 +574,13 @@ class PoiRepositoryTest {
 
     @Test
     fun theBackOffHoldsPerSourceKey() = runTest {
-        val source = FakeSource().apply { failing = true }
+        val source = FakeSource().apply { failing = true; slowly() }
         repository.load(source, box, listOf("de"))
         repository.load(source, box, listOf("en"))
         assertEquals(2, source.attempts.size)
         // A whole source has its own mark (a fresh repository: the fake shares its id).
         val other = PoiRepository(database.dao(), clock = { now })
-        val whole = FakeSource(whole = true).apply { failing = true }
+        val whole = FakeSource(whole = true).apply { failing = true; slowly() }
         other.load(whole, box, listOf("de"))
         other.load(whole, box, listOf("de"))
         assertEquals(1, whole.attempts.size)
@@ -533,7 +588,7 @@ class PoiRepositoryTest {
 
     @Test
     fun forgettingFailuresAsksAgainAtOnce() = runTest {
-        val source = FakeSource().apply { failing = true }
+        val source = FakeSource().apply { failing = true; slowly() }
         repository.load(source, box, listOf("de"))
         repository.load(source, box, listOf("de"))
         assertEquals(1, source.attempts.size)
@@ -544,7 +599,7 @@ class PoiRepositoryTest {
 
     @Test
     fun aSuccessEndsTheBackOff() = runTest {
-        val source = FakeSource().apply { failing = true }
+        val source = FakeSource().apply { failing = true; slowly() }
         assertTrue(repository.load(source, box, listOf("de")).failed)
         now += PoiRepository.FAILURE_BACK_OFF.inWholeMilliseconds
         source.failing = false
@@ -554,6 +609,16 @@ class PoiRepositoryTest {
         source.failing = true
         assertTrue(repository.load(source, box, listOf("de")).failed)
         assertEquals(3, source.attempts.size)
+    }
+
+    @Test
+    fun aSlowCancelledLoadDoesNotStartTheBackOff() = runTest {
+        val source = FakeSource().apply { slowly() }
+        source.error = CancellationException("cancelled")
+        assertThrows(CancellationException::class.java) { kotlinx.coroutines.runBlocking { repository.load(source, box, listOf("de")) } }
+        source.error = null
+        assertFalse(repository.load(source, box, listOf("de")).failed)
+        assertEquals(2, source.attempts.size)
     }
 
     @Test

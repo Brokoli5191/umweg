@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Answers from the cache where it is fresh and asks the source for the rest. Each request
@@ -46,10 +47,13 @@ class PoiRepository internal constructor(
      * the load is asked in quarters straight away. A quarter, a part or a single cell that is
      * too big fails the load. So a load waits for at most two too-big answers.
      *
-     * A source that failed is not asked again for [FAILURE_BACK_OFF]: a slow or overloaded server
-     * would otherwise keep every replan waiting for its timeout. Within that time the answer
-     * comes from the cache at once, with [Loaded.failed] set, as after a failure. A success
-     * ends the back-off, and so does [forgetFailures]. A cancelled load is no failure.
+     * A source whose failed load took [SLOW_FAILURE] or longer is not asked again for
+     * [FAILURE_BACK_OFF]: a slow or overloaded server would otherwise keep every replan waiting
+     * for its timeout. Within that time the answer comes from the cache at once, with
+     * [Loaded.failed] set, as after a failure. A failure that came at once (no network for a
+     * moment, a refused connection, an unreadable answer) starts no back-off, so the next load
+     * asks again. A success ends the back-off, and so does [forgetFailures]. A cancelled load
+     * is no failure.
      *
      * @param skip true for the box of a cell that need not be asked for (another source has it
      *   all); a block holds such a cell only when it has others to ask for. Not for whole sources.
@@ -68,7 +72,9 @@ class PoiRepository internal constructor(
             throw e
         } catch (e: Exception) {
             // An unreadable answer or a full disk is a failed source like an unreachable one.
-            failedAt[key] = clock()
+            // Only a failure that took long starts the back-off (see [SLOW_FAILURE]).
+            val failedNow = clock()
+            if (failedNow - now >= SLOW_FAILURE.inWholeMilliseconds) failedAt[key] = failedNow else failedAt.remove(key)
             true
         }
         return Loaded(read(key, box), failed)
@@ -191,8 +197,16 @@ class PoiRepository internal constructor(
         /** Below the 999 variables per statement SQLite allowed before 3.32 (Android 9 to 11); one is bound per cell. */
         const val MAX_CELLS_PER_QUERY = 900
 
-        /** How long a source that failed is left alone; a timeout of the slowest source is 35 s, so this spares several replans. */
+        /** How long a source whose load failed slowly is left alone; a timeout of the slowest source is 35 s, so this spares several replans. */
         val FAILURE_BACK_OFF = 3.minutes
+
+        /**
+         * How long a failed load must have taken to start the back-off. The clients wait 10 s at
+         * most for a connection, and Overpass up to 35 s for an answer (see `AppContainer`), so a
+         * server that does not answer costs at least this much per request; a lost network fails
+         * in less (no address, no route, a refused connection) and is no reason to stop asking.
+         */
+        val SLOW_FAILURE = 10.seconds
 
         private val WORLD = BoundingBox(-90.0, -180.0, 90.0, 180.0)
 
