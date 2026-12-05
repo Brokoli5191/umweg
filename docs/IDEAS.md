@@ -25,6 +25,14 @@ the owner decides.
   third of the OSM places in a block (659 of 2000 in a 6x6-cell block, 2026-12-05), several per
   house and often with a picture, so they can fill the stops of a walk along one street.
   Showing those at one address as one stop, or a switch for them, would leave room for others.
+- **Which duplicate is the base.** When a Wikipedia record and a mapped object describe the
+  same place, the one with the higher score stays and gives the stop its position, glyph and
+  credit (docs/SPEC.md, section 5: keep the higher score). The ranking leaves the article out,
+  since it moves over anyway, but a picture still counts: a Notable record with a lead image
+  (0.9 x 1.25) beats an Art or Historic object without one (1.0), and a fountain or tree
+  (0.8) or a park (0.7) without a picture loses to Notable. Ranking mapped objects first, or
+  leaving pictures and texts out of the ranking as well, would keep the object's position and
+  glyph; it changes the spec's rule, so the owner decides.
 - **Say why a detour is the direct walk.** With nothing to visit in the corridor (no data
   there, or every source offline and nothing cached), the plan is the direct walk and the
   summary reads "direct". A short note would tell that apart from a deliberate 0 %.
@@ -79,9 +87,9 @@ the owner decides.
   keep it.
 - **A quarter that is always too big.** When even a quarter of a block is too big for the
   Overpass server (it runs out of memory at its size limit), the load fails there on every
-  plan: the next plan rebuilds the same block from the cells that aren't fresh, asks it again
-  and never reaches the blocks after it. Remembering such a quarter for a while, or asking
-  its cells one at a time, would let the rest of the corridor load.
+  plan: the next plan builds its blocks again from the cells that aren't fresh, asks that
+  quarter again and never reaches the blocks after it. Remembering such a quarter for a
+  while, or asking its cells one at a time, would let the rest of the corridor load.
 - **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
   centre of its bounding box, which can lie off the object; the walk then aims at that point.
   Taking the point of the way nearest the route, or only named ways, would help.
