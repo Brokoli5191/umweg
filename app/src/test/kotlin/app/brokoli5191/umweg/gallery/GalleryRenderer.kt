@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -36,10 +37,11 @@ import org.robolectric.Shadows.shadowOf
 /** The two languages the app ships. */
 internal enum class GalleryLanguage(val tag: String) { English("en"), German("de") }
 
-/** The two phones: a typical one and a small one, in dp. */
+/** The phones: a typical one, a small one and the typical one on its side, in dp. */
 internal enum class GallerySize(val token: String, val widthDp: Int, val heightDp: Int) {
     Phone("phone", 411, 891),
     Small("small", 360, 640),
+    PhoneLand("phoneland", 891, 411),
 }
 
 /** One cell of the matrix. */
@@ -55,12 +57,20 @@ internal data class Look(val language: GalleryLanguage, val dark: Boolean, val f
  * grid. Dialogs and sheets, which live in windows of their own, are drawn over the screen.
  */
 internal class GalleryRenderer(private val app: Application, private val out: File) {
+    /** UMWEG_GALLERY_ONLY, a regular expression for `<screen>-<state>`: draws only those, for trying a change. */
+    private val only = System.getenv("UMWEG_GALLERY_ONLY")?.takeIf { it.isNotBlank() }?.toRegex()
+
+    /** UMWEG_GALLERY_QUICK=1: only English, light, font 1.0, on the phone, for trying a change. */
+    private val quick = System.getenv("UMWEG_GALLERY_QUICK") == "1"
+
     /** The files written, by name. */
     val written = mutableListOf<String>()
 
     /**
      * @param tall also draw the page on a window as tall as [TALL_DP], so that a scrolling page
      *   shows whole (the files are named `<size>tall`).
+     * @param landscape also draw the page on the typical phone on its side (`phoneland`); for the
+     *   screens that have a landscape layout worth looking at.
      * @param inspection compose as in the IDE's preview: no network pictures, no live effects.
      * @param prepare runs before each draw, for what the screen reads from the phone.
      */
@@ -68,14 +78,18 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         screen: String,
         state: String,
         tall: Boolean = false,
+        landscape: Boolean = false,
         inspection: Boolean = true,
         prepare: () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
+        if (only != null && !only.matches("$screen-$state")) return
         for (language in GalleryLanguage.entries) for (dark in listOf(false, true)) for (scale in listOf(1f, 2f)) for (size in GallerySize.entries) {
+            if (size == GallerySize.PhoneLand && !landscape) continue
+            if (quick && (language != GalleryLanguage.English || dark || scale != 1f || size != GallerySize.Phone)) continue
             val look = Look(language, dark, scale, size)
             draw(screen, state, look, size.token, size.heightDp, inspection, prepare, content)
-            if (tall) draw(screen, state, look, size.token + "tall", TALL_DP, inspection, prepare, content)
+            if (tall && size != GallerySize.PhoneLand) draw(screen, state, look, size.token + "tall", TALL_DP, inspection, prepare, content)
         }
     }
 
@@ -90,27 +104,30 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         content: @Composable () -> Unit,
     ) {
         val night = if (look.dark) "night" else "notnight"
-        RuntimeEnvironment.setQualifiers("${look.language.tag}-w${look.size.widthDp}dp-h${heightDp}dp-$night-xhdpi")
+        val orientation = if (look.size.widthDp > heightDp) "land" else "port"
+        RuntimeEnvironment.setQualifiers("${look.language.tag}-w${look.size.widthDp}dp-h${heightDp}dp-$orientation-$night-xhdpi")
         RuntimeEnvironment.setFontScale(look.fontScale)
         prepare()
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         activity.enableEdgeToEdge()
-        activity.setContent {
-            val standIn: @Composable (PaddingValues) -> Unit = { MapStandIn(look.dark) }
-            CompositionLocalProvider(LocalInspectionMode provides inspection, LocalMapStandIn provides standIn) {
-                UmwegTheme(darkTheme = look.dark) { content() }
-            }
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        // A phone's status bar and gesture bar, empty: the screens keep clear of them.
+        // A phone's status bar and gesture bar, empty: the screens keep clear of them. They are
+        // there before the first frame, as on a phone, so that nothing is measured without them.
         val density = app.resources.displayMetrics.density
         val bars = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (STATUS_BAR * density).toInt(), 0, 0))
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (GESTURE_BAR * density).toInt()))
             .build()
         ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(SETTLE_SECONDS))
+        activity.setContent {
+            val standIn: @Composable (PaddingValues) -> Unit = { MapStandIn(look.dark) }
+            CompositionLocalProvider(LocalInspectionMode provides inspection, LocalMapStandIn provides standIn) {
+                UmwegTheme(darkTheme = look.dark) { content() }
+            }
+        }
+        // And again with the content in place: it takes them from the window when it is attached.
+        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
+        settle(activity)
         val shot = capture(activity)
         controller.pause().stop().destroy()
         val name = "$screen-$state-${look.language.tag}-${look.theme}-${look.scale}-$sizeToken.png"
@@ -118,6 +135,35 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         out.resolve(name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         shot.recycle()
         written += name
+    }
+
+    /**
+     * Runs frames until a picture of the screen, with its windows, stops changing: what is
+     * measured in one frame and written down for the next (a panel's height, an effect that
+     * opens a dialog, a sheet sliding in) has then arrived. The first [WARM_ROUNDS] rounds are not
+     * looked at, as a sheet may show nothing new for a few frames before it starts to move; then
+     * at most [MAX_ROUNDS] more, for screens that never rest.
+     */
+    private fun settle(activity: Activity) {
+        val looper = shadowOf(Looper.getMainLooper())
+        fun frames() {
+            Snapshot.sendApplyNotifications()
+            looper.idleFor(Duration.ofMillis(ROUND_MILLIS))
+            Snapshot.sendApplyNotifications()
+        }
+        repeat(WARM_ROUNDS) { frames() }
+        var last: Int? = null
+        var steady = 0
+        repeat(MAX_ROUNDS) {
+            frames()
+            val shot = capture(activity)
+            val pixels = IntArray(shot.width * shot.height).also { shot.getPixels(it, 0, shot.width, 0, 0, shot.width, shot.height) }
+            shot.recycle()
+            val now = pixels.contentHashCode()
+            steady = if (now == last) steady + 1 else 0
+            last = now
+            if (steady >= STEADY_ROUNDS) return
+        }
     }
 
     /** The activity's window with the windows opened over it (dialogs, sheets), in order. */
@@ -157,9 +203,14 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         const val STATUS_BAR = 24f
         const val GESTURE_BAR = 16f
 
-        /** dp; tall enough for the longest settings page at a font scale of 2. */
+        /** dp; tall enough for the longest page (the license with 30 parts, GalleryStates) at a font scale of 2. */
         const val TALL_DP = 4500
-        const val SETTLE_SECONDS = 2L
+
+        /** Rounds of [ROUND_MILLIS] of frames each: [WARM_ROUNDS] first, then until two rounds in a row draw the same. */
+        const val ROUND_MILLIS = 150L
+        const val WARM_ROUNDS = 8
+        const val STEADY_ROUNDS = 2
+        const val MAX_ROUNDS = 12
     }
 }
 

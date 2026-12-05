@@ -527,7 +527,8 @@ internal object GallerySettings {
             id = "Apache-2.0",
             name = "Apache License 2.0",
             url = "https://www.apache.org/licenses/LICENSE-2.0",
-            parts = List(40) { "androidx.compose.material3:material3-window-size-class-$it" },
+            // 30 parts: at font scale 2 each takes three lines, and the page must fit the tall window.
+            parts = List(30) { "androidx.compose.material3:material3-window-size-class-$it" },
             texts = emptyList(),
         ),
     )
