@@ -28,6 +28,10 @@
     <string name="nav_others">Andere Orte</string>
     <string name="nav_recenter">Zurück zu meinem Standort</string>
     <string name="nav_progress">Fortschritt des Wegs</string>
+    <plurals name="nav_progress_state">
+        <item quantity="one">an %1$d von %2$d Ort vorbei</item>
+        <item quantity="other">an %1$d von %2$d Orten vorbei</item>
+    </plurals>
 
     <string name="nav_ask_notifications">Damit du die nächste Abzweigung und die Orte am Weg mitbekommst, auch bei dunklem Bildschirm.</string>
     <string name="nav_continue">weiter</string>

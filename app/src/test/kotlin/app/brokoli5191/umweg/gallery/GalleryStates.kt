@@ -308,6 +308,8 @@ internal object GalleryWalk {
         "walking" to walking,
         "walking-direct" to walking.copy(extra = ExtraTime.Direct, stops = emptyList(), next = UpcomingManeuver(1, turn.copy(kind = ManeuverKind.Right), 45.0)),
         "walking-extra-done" to walking.copy(extra = ExtraTime.Done),
+        // More than an hour left: "1 hr, 45 min" is the longest value of the bar.
+        "walking-hour-left" to walking.copy(remainingMeters = 8_200.0, remainingSeconds = 6_300.0, extra = ExtraTime.Left(1_080.0)),
         "passing" to walking.copy(position = Fix(path[29], bearing = 60f, accuracyMeters = 5f), walked = 0.37f, passing = stops[1]),
         "passing-no-picture" to walking.copy(walked = 0.6f, passing = stops[2]),
         "passing-unnamed" to walking.copy(passing = stops[0]),

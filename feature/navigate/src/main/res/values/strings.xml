@@ -51,6 +51,11 @@
     <string name="nav_recenter">Back to my position</string>
     <!-- Accessibility: the progress rail at the edge of the screen. -->
     <string name="nav_progress">Progress of the walk</string>
+    <!-- Accessibility: the state of the progress rail, read out when it changes: %1$d places passed of %2$d on the walk. Changes only when a place is passed, not with every step. -->
+    <plurals name="nav_progress_state">
+        <item quantity="one">%1$d of %2$d place passed</item>
+        <item quantity="other">%1$d of %2$d places passed</item>
+    </plurals>
 
     <!-- Before the first walk on Android 13 and later: why the app asks for notifications, one line. The system dialog follows. -->
     <string name="nav_ask_notifications">So you hear about the next turn and the places you pass, even with the screen off.</string>

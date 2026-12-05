@@ -37,7 +37,8 @@ class WalkStringsTest {
     @Test
     @Config(qualifiers = "de")
     fun theGermanLocationLineIsInTheFirstPerson() {
-        assertTrue(context.getString(R.string.nav_needs_location_on).contains("ich"))
+        // The word "ich" itself: "dich", in "Um dich zu Fuß zu führen", does not count.
+        assertTrue(Regex("\\bich\\b").containsMatchIn(context.getString(R.string.nav_needs_location_on)))
     }
 
     @Test
