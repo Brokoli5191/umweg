@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.LocaleList
+import app.brokoli5191.umweg.core.wander.nav.RouteProgress
+import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,8 +60,10 @@ class NavigationNotificationsTest {
         assertEquals("Finding a new way from here...", title(Host(null)))
     }
 
+    // The system is set to Austria: the units are metric whatever the app's language; the words and the
+    // decimal comma are the app language's.
     @Test
-    @Config(sdk = [28])
+    @Config(sdk = [28], qualifiers = "de-rAT")
     fun theTimeLeftIsInTheAppLanguageToo() {
         val progress = app.brokoli5191.umweg.core.wander.nav.RouteProgress(0.0, 0.0, 1_800.0, 1_380.0, null, false)
         val state = NavigationState.Walking(TestWalk.walk(), TestWalk.route, 800.0, emptyList(), 0.0, progress = progress)
@@ -68,8 +72,66 @@ class NavigationNotificationsTest {
         assertTrue(sub, sub.startsWith("noch "))
         // 1800 m: the German decimal comma, which the English number format does not use.
         assertTrue(sub, sub.contains("1,8 km"))
-        val english = NavigationNotifications(context, Host(null)).walk(state).extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty()
+        val english = NavigationNotifications(context, Host("en")).walk(state).extras.getString(Notification.EXTRA_SUB_TEXT).orEmpty()
         assertFalse(english, english.contains("1,8"))
+        // English in Austria: kilometers, not miles.
+        assertTrue(english, english.contains("1.8 km"))
+    }
+
+    private fun titleAt(along: Double, next: Int): String? {
+        val route = TestWalk.route
+        val maneuver = route.maneuvers[next]
+        val ahead = (if (next == 1) 400.0 else 800.0) - along
+        val progress = RouteProgress(along, 0.0, 800.0 - along, 640.0 - along, UpcomingManeuver(next, maneuver, ahead), arrived = false)
+        val state = NavigationState.Walking(TestWalk.walk(), route, 800.0, emptyList(), 0.0, progress = progress)
+        return NavigationNotifications(context, Host(null)).walk(state).extras.getString(Notification.EXTRA_TITLE)
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun theOngoingNotificationSaysWhichWayToStartUntilTheWalkerIs30MetersOn() {
+        assertEquals("Walk east.", titleAt(5.0, next = 1))
+        assertEquals("Turn left.", titleAt(40.0, next = 1))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun atTheEndOfTheRouteTheNotificationDoesNotWaitForAPosition() {
+        assertEquals("You have arrived.", titleAt(795.0, next = 2))
+    }
+
+    private val manager get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    private fun shownIds() = manager.activeNotifications.map { it.id }
+
+    @Test
+    @Config(sdk = [28])
+    fun endingAWalkTakesTheArrivalAndAllPlacesPassedOutOfTheShade() {
+        val notifications = NavigationNotifications(context, Host(null))
+        val state = NavigationState.Walking(TestWalk.walk(), TestWalk.route, 800.0, emptyList(), 0.0)
+        notifications.update(state)
+        notifications.passing(TestWalk.fountain)
+        notifications.passing(TestWalk.statue)
+        notifications.passing(TestWalk.bench)
+        notifications.arrived()
+        assertEquals(5, shownIds().size)
+
+        notifications.cancelAlong()
+        // The ongoing notification belongs to the service; it goes with it.
+        assertEquals(listOf(NavigationNotifications.WALK_ID), shownIds())
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun theScreenCanTakeThemOutAfterTheServiceIsGone() {
+        NavigationNotifications(context, Host(null)).apply {
+            passing(TestWalk.fountain)
+            arrived()
+        }
+        assertEquals(2, shownIds().size)
+
+        NavigationNotifications.cancelAlong(context)
+        assertTrue(shownIds().isEmpty())
     }
 
     private fun channelName(): CharSequence? =

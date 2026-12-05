@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
@@ -94,10 +95,6 @@ import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.flow.drop
 
 /**
@@ -111,7 +108,18 @@ fun NavigateRoute(viewModel: NavigateViewModel, modifier: Modifier = Modifier) {
         viewModel.onVisibleChange(true)
         onStopOrDispose { viewModel.onVisibleChange(false) }
     }
-    NavigateScreen(state, viewModel, modifier)
+    // "End" and "done" end the walk; the service may be gone by then (it stops at the arrival), so the
+    // arrival and the places passed are taken out of the shade here.
+    val context = LocalContext.current
+    val actions = remember(viewModel, context) {
+        object : NavigateActions by viewModel {
+            override fun onEnd() {
+                viewModel.onEnd()
+                NavigationNotifications.cancelAlong(context)
+            }
+        }
+    }
+    NavigateScreen(state, actions, modifier)
 }
 
 /**
@@ -412,8 +420,7 @@ private fun Thumbnail(stop: Poi) {
 private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
-    val clock = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
-    val arrival = clock.format(Instant.ofEpochMilli(state.arrivalMillis).atZone(ZoneId.systemDefault()))
+    val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current))
     val numbers = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR)
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {

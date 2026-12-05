@@ -11,7 +11,8 @@ data class RailStop(val poi: Poi, val fraction: Float, val reached: Boolean)
 /**
  * Everything the navigation screen shows (flow C in docs/SPEC.md).
  *
- * @property next the next maneuver, for the banner; null before the first position.
+ * @property next the maneuver the banner shows (the next one, or the start instruction at the start,
+ *   see `shownOn`); null before the first position.
  * @property rerouting off the route: a new one is being planned.
  * @property walked how much of the route lies behind, from 0 to 1, for the rail.
  * @property arrivalMillis when the walk ends at this pace, as wall-clock time.

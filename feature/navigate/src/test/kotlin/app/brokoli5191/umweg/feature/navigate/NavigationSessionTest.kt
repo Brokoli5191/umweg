@@ -12,6 +12,7 @@ import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.feature.navigate.TestWalk.at
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -25,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NavigationSessionTest {
@@ -34,7 +36,7 @@ class NavigationSessionTest {
     private val visits = FakeVisits()
 
     private fun TestScope.session() =
-        NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime })
+        NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime }, compute = StandardTestDispatcher(testScheduler))
 
     private fun TestScope.events(session: NavigationSession): List<NavigationEvent> {
         val events = mutableListOf<NavigationEvent>()
@@ -141,6 +143,64 @@ class NavigationSessionTest {
         // The rail goes on from where the walker left the old route.
         assertEquals(100.0, walking.behindMeters, 1.0)
         assertTrue(walking.extraSeconds <= extra)
+    }
+
+    @Test
+    fun aNewRouteIsPlannedOffTheMainThread() = runTest(dispatcher) {
+        val compute = CountingDispatcher(StandardTestDispatcher(testScheduler))
+        val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime }, compute = compute)
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(100.0, 0.0)
+        repeat(11) { walkTo(100.0, 80.0) }
+
+        // The planner asked the router for the new route from the compute dispatcher, then the walk went on here.
+        assertTrue(router.requests.isNotEmpty())
+        assertTrue(compute.dispatched > 0)
+        assertEquals(at(100.0, 80.0), session.walking.route.path.first())
+        assertFalse(session.walking.rerouting)
+    }
+
+    @Test
+    fun withNoProgressKeptOnTheCourseARerouteGoesThroughAllTheStopsNotYetReachedFromZero() = runTest(dispatcher) {
+        // A route of 150 m with a stop off to the side. The first fix maps to its end but is beside it:
+        // no arrival, so the tracker keeps nothing and the walk has no progress.
+        val walk = TestWalk.walk()
+        val short = walk.plan.route.copy(
+            path = listOf(at(0.0, 0.0), at(150.0, 0.0)),
+            lengthMeters = 150.0,
+            durationSeconds = 120.0,
+            maneuvers = listOf(
+                TestWalk.route.maneuvers.first(),
+                TestWalk.route.maneuvers.last().copy(pathIndex = 1),
+            ),
+        )
+        val side = Poi("side", Category.Art, at(60.0, -300.0), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = "side")
+        val first = walk.plan.stops.first().copy(alongMeters = 60.0)
+        val stops = listOf(first, PlannedStop(Candidate(side), 90.0))
+        val shortWalk = Walk(
+            plan = walk.plan.copy(route = short, stops = stops),
+            end = at(150.0, 0.0),
+            detour = 0.3,
+            score = walk.score,
+            others = walk.others,
+            languages = walk.languages,
+        )
+        val session = session()
+        session.start(shortWalk)
+        runCurrent()
+        repeat(OffRouteDetector.HOLD_MILLIS.toInt() / 1_000) { walkTo(150.0, 60.0) }
+        assertNull(session.walking.progress)
+        assertTrue(router.requests.isEmpty())
+        walkTo(150.0, 60.0)
+
+        // The planner was asked from where the walker is, through both stops, in order.
+        val request = router.requests.first { it.size > 2 }
+        assertEquals(at(150.0, 60.0), request.first().position)
+        assertEquals(setOf(first.poi.position, side.position), request.drop(1).dropLast(1).map { it.position }.toSet())
+        assertEquals(shortWalk.end, request.last().position)
+        // No progress was kept, so none is added to the rail.
+        assertEquals(0.0, session.walking.behindMeters, 0.0)
     }
 
     @Test
@@ -273,6 +333,16 @@ class NavigationSessionTest {
         val last = events.filterIsInstance<NavigationEvent.Announce>().last()
         assertEquals(ManeuverKind.Arrive, last.announcement.maneuver.maneuver.kind)
         assertEquals(announced + 1, events.filterIsInstance<NavigationEvent.Announce>().size)
+    }
+
+    /** Counts the dispatches that go to [delegate]. */
+    private class CountingDispatcher(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
+        var dispatched = 0
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            dispatched++
+            delegate.dispatch(context, block)
+        }
     }
 
     /** The test walk on a path with a point every 25 m, so a fix near the end is not hidden by long segments. */

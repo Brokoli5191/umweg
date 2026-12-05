@@ -70,6 +70,8 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
         }
         currentNavigation.pendingStart = null
         currentNavigation.start(walk)
+        // The arrival and the places of the last walk do not belong under this one.
+        NavigationNotifications.cancelAlong(context)
         NavigationService.start(context)
     }
 

@@ -23,7 +23,9 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where a walk is. */
 sealed interface NavigationState {
@@ -90,6 +93,8 @@ sealed interface NavigationEvent {
  *
  * @param scope runs the walk; one thread (the main one), so nothing here needs locking.
  * @param elapsedMillis a clock that does not jump, for the time off the route.
+ * @param compute where a new route is planned (the ordering and fitting of the stops is real work, and
+ *   the walk's state and the screen's map are on the main thread); the plan comes back to [scope].
  */
 class NavigationSession(
     private val locationSource: LocationSource,
@@ -97,6 +102,7 @@ class NavigationSession(
     private val visits: VisitLog,
     private val scope: CoroutineScope,
     private val elapsedMillis: () -> Long,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val planner = WanderPlanner(router)
     private val mutableState = MutableStateFlow<NavigationState>(NavigationState.Idle)
@@ -215,7 +221,7 @@ class NavigationSession(
         mutableState.value = current.copy(rerouting = true)
         rerouting = scope.launch {
             val plan = try {
-                planner.reroute(from, walk.end, ahead, walk.detour, walk.score, walk.circuity)
+                withContext(compute) { planner.reroute(from, walk.end, ahead, walk.detour, walk.score, walk.circuity) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

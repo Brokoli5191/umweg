@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.wander.nav.shownOn
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
@@ -72,8 +73,11 @@ class NavigateViewModel(
 
     override fun onStopClick(id: String) {
         val walk = session.state.value.walk ?: return
-        val stops = (session.state.value as? NavigationState.Walking)?.stops?.map { it.poi } ?: walk.plan.stops.map { it.poi }
-        val poi = (stops + walk.others).firstOrNull { it.id == id } ?: return
+        // The map and the rail draw the stops of this route, the ones left behind by re-routing, and the
+        // places off the route; a stop the new plan dropped is among the last.
+        val walking = session.state.value as? NavigationState.Walking
+        val known = walking?.stops.orEmpty() + walking?.behind.orEmpty() + walk.plan.stops
+        val poi = (known.map { it.poi } + walk.others).firstOrNull { it.id == id } ?: return
         local.update { it.copy(selected = it.complete[id] ?: poi) }
         if (id in local.value.complete) return
         detailsJob?.cancel()
@@ -122,7 +126,7 @@ class NavigateViewModel(
                 route = navigation.route.path,
                 destination = navigation.walk.end,
                 position = navigation.fix,
-                next = progress?.next,
+                next = progress?.shownOn(navigation.route),
                 rerouting = navigation.rerouting,
                 stops = navigation.behind.map { RailStop(it.poi, share(it.alongMeters, total), reached = true) } +
                     navigation.stops.map { RailStop(it.poi, share(behind + it.alongMeters, total), it.poi.id in navigation.reached) },
