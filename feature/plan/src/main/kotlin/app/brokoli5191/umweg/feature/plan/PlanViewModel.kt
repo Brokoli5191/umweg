@@ -65,8 +65,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @param hiddenCategories the kinds of places switched off in the settings: walks leave them
  *   out, and a change plans the walk again.
  * @param language the app language, for search results and place texts.
- * @param compute runs the work that takes a while without the network: merging the places,
- *   finding the tree-lined stretches, choosing the stops.
+ * @param compute runs the work that takes a while: reading the places (their answers are parsed
+ *   and the cache decoded on it), merging them, finding the tree-lined stretches, choosing the stops.
  * @param saved what survives the process being ended: the places picked, the detour, the start
  *   field. A plan is made again from what it holds.
  * @param elapsedRealtime milliseconds since boot, asleep or not; tells how old a position is.
@@ -454,7 +454,9 @@ class PlanViewModel(
         val firstArea = area(Corridor.CIRCUITY)
         if (SearchCells.count(firstArea) > SearchCells.MAX) return direct(RouteNote.TooLong)
         var found = try {
-            places.find(firstArea, language())
+            // Parsing the answers and reading the cache take a while: off the main thread.
+            val lang = language()
+            withContext(compute) { places.find(firstArea, lang) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -467,7 +469,8 @@ class PlanViewModel(
             val widerArea = area(circuity)
             if (SearchCells.count(widerArea) <= SearchCells.MAX) {
                 found = try {
-                    places.find(widerArea, language())
+                    val lang = language()
+                    withContext(compute) { places.find(widerArea, lang) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
