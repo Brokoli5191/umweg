@@ -53,6 +53,17 @@ class DedupTest {
     }
 
     @Test
+    fun ofTwoArticlesTheKeptPlaceTakesTheOneThatScoresHigher() {
+        val osm = place("osm:node/5", "Stephansdom", wikidata = "Q5943", article = Article("de", "Stephansdom"))
+        val wiki = place("wikipedia:en:5", "Stephansdom", wikidata = "Q5943", source = SourceKind.Wikipedia, article = Article("en", "St. Stephen's Cathedral"))
+        fun scoreFor(language: String): (Poi) -> Double = { (if (it.article?.language == language) 1.25 else 1.0) + if (it.id == osm.id) 0.01 else 0.0 }
+        val en = dedupe(listOf(osm, wiki), scoreFor("en")).single()
+        assertEquals("osm:node/5", en.id)
+        assertEquals("en", en.article?.language)
+        assertEquals("de", dedupe(listOf(osm, wiki), scoreFor("de")).single().article?.language)
+    }
+
+    @Test
     fun similarNamesMergeOnlyClose() {
         val city = place("wien/kunstwerke:1", "Leopoldsbrunnen", source = SourceKind.CityData)
         val osm = place("osm:way/2", "Der Leopoldsbrunnen", at = north(20.0))
