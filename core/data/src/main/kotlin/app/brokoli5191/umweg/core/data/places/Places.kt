@@ -29,6 +29,12 @@ interface PlaceCatalog {
     suspend fun packs(): List<CityPack>
 
     /**
+     * Asks the sources that failed recently again on the next [find], instead of answering from
+     * the cache for a few minutes. For a "try again" the user asked for. Does nothing by default.
+     */
+    fun forgetFailures() {}
+
+    /**
      * What was found in an area.
      *
      * @property languages the order names and texts were picked in: the app language, the
@@ -120,6 +126,8 @@ class Places(
     override suspend fun details(poi: Poi, languages: List<String>): Poi = repository.details(poi, languages) { complete(it, languages) }
 
     override suspend fun packs(): List<CityPack> = loaded().assets.packs.all
+
+    override fun forgetFailures() = repository.forgetFailures()
 
     companion object {
         /** docs/SPEC.md, section 4: the app language, then the city's local languages, then English. */

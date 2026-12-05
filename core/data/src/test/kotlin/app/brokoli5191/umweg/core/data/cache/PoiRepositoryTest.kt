@@ -481,6 +481,7 @@ class PoiRepositoryTest {
         )
         for (error in errors) {
             source.error = error
+            now += PoiRepository.FAILURE_BACK_OFF.inWholeMilliseconds
             val loaded = repository.load(source, box, listOf("de"))
             assertTrue(error.toString(), loaded.failed)
             assertEquals(listOf("de-1"), loaded.batch.places.map { it.name })
@@ -492,6 +493,78 @@ class PoiRepositoryTest {
         val source = FakeSource()
         source.error = CancellationException("cancelled")
         assertThrows(CancellationException::class.java) { kotlinx.coroutines.runBlocking { repository.load(source, box, listOf("de")) } }
+    }
+
+    @Test
+    fun aFailedSourceIsNotAskedAgainWithinTheBackOff() = runTest {
+        val source = FakeSource()
+        repository.load(source, box, listOf("de"))
+        now += 30.days.inWholeMilliseconds
+        source.failing = true
+        assertTrue(repository.load(source, box, listOf("de")).failed)
+        assertEquals(2, source.attempts.size)
+
+        // Within the back-off: no request, the cache's answer, still failed.
+        now += PoiRepository.FAILURE_BACK_OFF.inWholeMilliseconds - 1
+        val second = repository.load(source, box, listOf("de"))
+        assertEquals(2, source.attempts.size)
+        assertTrue(second.failed)
+        assertEquals(listOf("de-1"), second.batch.places.map { it.name })
+
+        // After it: asked again.
+        now += 1
+        assertTrue(repository.load(source, box, listOf("de")).failed)
+        assertEquals(3, source.attempts.size)
+    }
+
+    @Test
+    fun theBackOffHoldsPerSourceKey() = runTest {
+        val source = FakeSource().apply { failing = true }
+        repository.load(source, box, listOf("de"))
+        repository.load(source, box, listOf("en"))
+        assertEquals(2, source.attempts.size)
+        // A whole source has its own mark (a fresh repository: the fake shares its id).
+        val other = PoiRepository(database.dao(), clock = { now })
+        val whole = FakeSource(whole = true).apply { failing = true }
+        other.load(whole, box, listOf("de"))
+        other.load(whole, box, listOf("de"))
+        assertEquals(1, whole.attempts.size)
+    }
+
+    @Test
+    fun forgettingFailuresAsksAgainAtOnce() = runTest {
+        val source = FakeSource().apply { failing = true }
+        repository.load(source, box, listOf("de"))
+        repository.load(source, box, listOf("de"))
+        assertEquals(1, source.attempts.size)
+        repository.forgetFailures()
+        repository.load(source, box, listOf("de"))
+        assertEquals(2, source.attempts.size)
+    }
+
+    @Test
+    fun aSuccessEndsTheBackOff() = runTest {
+        val source = FakeSource().apply { failing = true }
+        assertTrue(repository.load(source, box, listOf("de")).failed)
+        now += PoiRepository.FAILURE_BACK_OFF.inWholeMilliseconds
+        source.failing = false
+        assertFalse(repository.load(source, box, listOf("de")).failed)
+        // A new failure starts a new back-off from its own time, not the old one.
+        now += 30.days.inWholeMilliseconds
+        source.failing = true
+        assertTrue(repository.load(source, box, listOf("de")).failed)
+        assertEquals(3, source.attempts.size)
+    }
+
+    @Test
+    fun aCancelledLoadDoesNotStartTheBackOff() = runTest {
+        val source = FakeSource()
+        source.error = CancellationException("cancelled")
+        assertThrows(CancellationException::class.java) { kotlinx.coroutines.runBlocking { repository.load(source, box, listOf("de")) } }
+        source.error = null
+        val loaded = repository.load(source, box, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(2, source.attempts.size)
     }
 
     private fun MockWebServer.ok(body: String) = enqueue(MockResponse.Builder().code(200).body(body).build())
@@ -518,7 +591,8 @@ class PoiRepositoryTest {
             val sevenDaysAgo = now - 7.days.inWholeMilliseconds
             assertTrue(database.dao().freshCells(key, Cells.covering(area), sevenDaysAgo).isEmpty())
 
-            // So the next load asks again, and a good answer replaces the cache.
+            // So the next load, once the back-off is over, asks again, and a good answer replaces the cache.
+            now += PoiRepository.FAILURE_BACK_OFF.inWholeMilliseconds
             server.ok(fixture("overpass/overpass_places_stephansplatz.json"))
             val again = repository.load(source, area, listOf("de"))
             assertFalse(again.failed)

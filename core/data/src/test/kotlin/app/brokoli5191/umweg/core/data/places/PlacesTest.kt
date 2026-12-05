@@ -146,6 +146,19 @@ class PlacesTest {
     }
 
     @Test
+    fun aFailedSourceIsLeftAloneUntilForgetFailuresIsCalled() = runTest {
+        down += "wikipedia"
+        assertEquals(listOf("wikipedia"), places.find(inPack, appLanguage = "de").failed)
+        down -= "wikipedia"
+        // Within the back-off it is not asked, and still named as failed.
+        assertEquals(listOf("wikipedia"), places.find(inPack, appLanguage = "de").failed)
+        assertTrue(asked.none { it.first == "wikipedia" })
+        places.forgetFailures()
+        assertEquals(emptyList<String>(), places.find(inPack, appLanguage = "de").failed)
+        assertTrue(asked.any { it.first == "wikipedia" })
+    }
+
+    @Test
     fun detailsAreCompletedPerLanguageOrder() = runTest {
         val poi = Poi("osm:node/1", Category.Historic, LatLon(48.2085, 16.3731), Attribution(SourceKind.OpenStreetMap))
         assertEquals("in de", places.details(poi, listOf("de", "en")).text?.value)

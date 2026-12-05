@@ -15,8 +15,10 @@ import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Answers from the cache where it is fresh and asks the source for the rest. Each request
@@ -33,6 +35,9 @@ class PoiRepository internal constructor(
 ) {
     constructor(database: PoiDatabase) : this(database.dao())
 
+    /** When each source key (see [load]) last failed, by [clock]; in memory only, so an app start asks again. */
+    private val failedAt = ConcurrentHashMap<String, Long>()
+
     /**
      * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
      * still holds is returned with [Loaded.failed] set, even if it is older than the source's TTL.
@@ -41,20 +46,29 @@ class PoiRepository internal constructor(
      * the load is asked in quarters straight away. A quarter, a part or a single cell that is
      * too big fails the load. So a load waits for at most two too-big answers.
      *
+     * A source that failed is not asked again for [FAILURE_BACK_OFF]: a slow or overloaded server
+     * would otherwise keep every replan waiting for its timeout. Within that time the answer
+     * comes from the cache at once, with [Loaded.failed] set, as after a failure. A success
+     * ends the back-off, and so does [forgetFailures]. A cancelled load is no failure.
+     *
      * @param skip true for the box of a cell that need not be asked for (another source has it
      *   all); a block holds such a cell only when it has others to ask for. Not for whole sources.
      */
     suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>, skip: (BoundingBox) -> Boolean = { false }): Loaded {
         val key = "${source.id}|${languages.joinToString(",")}"
         val now = clock()
+        val lastFailure = failedAt[key]
+        if (lastFailure != null && now - lastFailure in 0 until FAILURE_BACK_OFF.inWholeMilliseconds) return Loaded(read(key, box), true)
         val freshSince = now - source.ttl.inWholeMilliseconds
         val failed = try {
             if (source.whole) refreshWhole(source, key, languages, now, freshSince) else refreshCells(source, key, box, languages, now, freshSince, skip)
+            failedAt.remove(key)
             false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // An unreadable answer or a full disk is a failed source like an unreachable one.
+            failedAt[key] = clock()
             true
         }
         return Loaded(read(key, box), failed)
@@ -146,6 +160,9 @@ class PoiRepository internal constructor(
         return completed
     }
 
+    /** Ends the back-off of every failed source, so that the next [load] asks them again; for a "try again" the user asked for. */
+    fun forgetFailures() = failedAt.clear()
+
     /** Drops what no source would still use; call now and then, e.g. at app start. */
     suspend fun purge(olderThan: Duration) = dao.purge(clock() - olderThan.inWholeMilliseconds)
 
@@ -173,6 +190,9 @@ class PoiRepository internal constructor(
 
         /** Below the 999 variables per statement SQLite allowed before 3.32 (Android 9 to 11); one is bound per cell. */
         const val MAX_CELLS_PER_QUERY = 900
+
+        /** How long a source that failed is left alone; a timeout of the slowest source is 35 s, so this spares several replans. */
+        val FAILURE_BACK_OFF = 3.minutes
 
         private val WORLD = BoundingBox(-90.0, -180.0, 90.0, 180.0)
 
