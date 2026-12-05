@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import kotlin.time.Duration.Companion.days
@@ -72,5 +73,40 @@ class VisitsTest {
         now += 1.hours.inWholeMilliseconds
         assertFalse(place("osm:node/1") in visits.recent())
         assertFalse(place("osm:node/1") in RecentVisits.None)
+    }
+
+    private fun bundle(vararg ids: String) =
+        place(ids.first()).copy(members = ids.map { Member(it, null) }, group = "stolperstein|a|1")
+
+    @Test
+    fun walkingPastABundleRecordsEveryStoneInIt() = runTest {
+        visits.record(listOf(bundle("osm:node/2", "osm:node/3", "osm:node/5")))
+        assertEquals(listOf("osm:node/2", "osm:node/3", "osm:node/5"), database.dao().placesSince(0).sorted())
+
+        val recent = visits.recent()
+        // A stone seen on its own later is known, and so is the bundle with another stone added.
+        assertTrue(place("osm:node/3") in recent)
+        assertTrue(place("osm:node/5") in recent)
+        assertTrue(bundle("osm:node/2", "osm:node/3", "osm:node/4", "osm:node/5") in recent)
+        assertFalse(place("osm:node/4") in recent)
+        assertFalse(bundle("osm:node/8", "osm:node/9") in recent)
+    }
+
+    @Test
+    fun aStoneWalkedPastMakesALaterBundleOfItKnown() = runTest {
+        visits.record(listOf(place("osm:node/7")))
+        val recent = visits.recent()
+        // Not the bundle's own id, only a member's.
+        assertTrue(bundle("osm:node/6", "osm:node/7") in recent)
+        assertFalse(bundle("osm:node/6", "osm:node/8") in recent)
+    }
+
+    @Test
+    fun theKeysOfABundleAreItsIdAndItsMembersOnce() {
+        assertEquals(
+            listOf("osm:node/2", "osm:node/3", "wikidata:Q9"),
+            RecentVisits.keys(bundle("osm:node/2", "osm:node/3").copy(wikidata = "Q9")),
+        )
+        assertEquals(listOf("osm:node/1"), RecentVisits.keys(place("osm:node/1")))
     }
 }

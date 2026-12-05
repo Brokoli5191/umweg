@@ -45,6 +45,12 @@ class AppIconManifestTest {
         assertTrue(activities.none { it.isLauncher() })
     }
 
+    @Test
+    fun mainActivityResizesForTheKeyboardSoItReceivesImeInsets() {
+        val main = application.children("activity").single { it.android("name") == ".MainActivity" }
+        assertEquals("adjustResize", main.android("windowSoftInputMode"))
+    }
+
     private fun Element.children(tag: String): List<Element> {
         val nodes = childNodes
         return (0 until nodes.length).map(nodes::item).filterIsInstance<Element>().filter { it.tagName == tag }

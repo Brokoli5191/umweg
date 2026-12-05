@@ -1,29 +1,36 @@
 package app.brokoli5191.umweg.feature.plan
 
+import android.os.SystemClock
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.data.geocode.Geocoder
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
+import app.brokoli5191.umweg.core.data.visit.RecentVisits
 import app.brokoli5191.umweg.core.data.visit.VisitLog
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
+import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Scoring
+import app.brokoli5191.umweg.core.wander.poi.bundle
 import app.brokoli5191.umweg.core.wander.poi.dedupe
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,8 +68,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @param hiddenCategories the kinds of places switched off in the settings: walks leave them
  *   out, and a change plans the walk again.
  * @param language the app language, for search results and place texts.
- * @param compute runs the work that takes a while without the network: merging the places,
- *   finding the tree-lined stretches.
+ * @param compute runs the work that takes a while: reading the places (their answers are parsed
+ *   and the cache decoded on it), merging them, finding the tree-lined stretches, choosing the stops.
+ * @param saved what survives the process being ended: the places picked, the detour, the start
+ *   field. A plan is made again from what it holds.
+ * @param elapsedRealtime milliseconds since boot, asleep or not; tells how old a position is.
  */
 class PlanViewModel(
     private val geocoder: Geocoder,
@@ -73,13 +83,18 @@ class PlanViewModel(
     private val hiddenCategories: Flow<Set<Category>>,
     private val language: () -> String,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    private val saved: SavedStateHandle = SavedStateHandle(),
+    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel(), PlanActions {
-    private val local = MutableStateFlow(PlanUiState())
+    private val local = MutableStateFlow(Picks.from(saved).toState())
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
     private val planner = WanderPlanner(router)
     private var planJob: Job? = null
     private var wanderJob: Job? = null
     private var detailsJob: Job? = null
+
+    /** Counts the details lookups, so one that was replaced does not end the loading of the next. */
+    private var detailsRequest = 0
 
     /** The ends and the direct walk of the current plan. */
     private var planned: Planned? = null
@@ -91,31 +106,68 @@ class PlanViewModel(
     /** The language order the shown places were picked in; their details use it too. */
     private var placeLanguages: List<String> = emptyList()
     private var lastFix: Fix? = null
+    private var lastFixAt = 0L
     private var mapCenter: LatLon? = null
     private var askedForLocation = false
 
-    /** Positions, only while the screen is shown and the permission granted. */
+    /** A plan restored without a start waits for the permission check to say where it starts. */
+    private var planWhenAccessKnown = false
+
+    /**
+     * Positions, only while the screen is shown and some permission is granted. Keyed by the
+     * access level: an upgrade to precise subscribes again, as an old request may keep coarse fixes.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val positions = local.map { it.locationAccess == LocationAccess.Granted }
+    private val positions = local.map { it.locationAccess }
         .distinctUntilChanged()
-        .flatMapLatest { granted -> if (granted) locationSource.updates(precise = false) else flowOf(null) }
-        .onEach { fix -> if (fix != null) lastFix = fix }
+        .flatMapLatest { access ->
+            if (access == LocationAccess.Granted || access == LocationAccess.Approximate) locationSource.updates(precise = false) else flowOf(null)
+        }
+        .onEach { fix -> if (fix != null) remember(fix) }
         .onStart { emit(null) }
 
-    val state: StateFlow<PlanUiState> = combine(local, positions) { state, fix -> state.copy(position = fix ?: lastFix.takeIf { state.locationAccess == LocationAccess.Granted }) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), PlanUiState())
+    // A position is shown while it is recent: the newest fix may be old by the time anything else changes.
+    // Before the first collector there is only the initial value, and that is what the screen
+    // builds its fields from: a restored plan's places, not an empty plan.
+    val state: StateFlow<PlanUiState> = combine(local, positions) { state, _ -> state.copy(position = recentFix()?.takeIf { state.locationAccess == LocationAccess.Granted && it.isPrecise() }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value)
 
     init {
         viewModelScope.launch {
             searches.receiveAsFlow().collectLatest { command ->
-                if (command is SearchCommand.Query) search(command.text)
+                when (command) {
+                    is SearchCommand.Query -> search(command.text)
+                    is SearchCommand.Submit -> search(command.text, submitFor = command.field)
+                    SearchCommand.Stop -> Unit
+                }
             }
         }
         viewModelScope.launch {
             // The first value is what any plan is made with; a later one changes the walk.
             hiddenCategories.distinctUntilChanged().drop(1).collect { wander(debounce = false, replanning = true) }
         }
+        viewModelScope.launch {
+            local.map(Picks::of).distinctUntilChanged().collect { it.saveTo(saved) }
+        }
+        // Restored: plan again. From the position, that waits until the permission is known.
+        val restored = local.value
+        if (restored.destination != null) {
+            if (restored.start != null) plan() else planWhenAccessKnown = true
+        }
     }
+
+    private fun remember(fix: Fix) {
+        // A rough fix from the balanced subscription does not replace a recent precise one:
+        // the start and the dot would flip back. Unless the precise one lies outside the rough
+        // fix's accuracy circle: then the walker has moved on and the old spot is wrong.
+        val kept = recentFix()
+        if (kept != null && kept.isPrecise() && !fix.isPrecise() && kept.position.distanceTo(fix.position) <= (fix.accuracyMeters ?: 0f)) return
+        lastFix = fix
+        lastFixAt = elapsedRealtime()
+    }
+
+    /** The last position, unless it is older than [FIX_MAX_AGE_MS]: the walker may be elsewhere by now. */
+    private fun recentFix(): Fix? = lastFix?.takeIf { elapsedRealtime() - lastFixAt <= FIX_MAX_AGE_MS }
 
     override fun onQueryChange(field: PlanField, text: String) {
         // A field taking over a query the view model set reports it back: not typing.
@@ -132,7 +184,11 @@ class PlanViewModel(
     override fun onEditingChange(field: PlanField?) {
         val before = local.value.editing
         if (field == before) return
-        local.update { it.copy(editing = field, suggestions = emptyList(), search = SearchStatus.Idle) }
+        local.update { s ->
+            val shown = s.copy(editing = field, suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Idle)
+            // Moving between the fields keeps what is typed; the panel shows once editing ends.
+            if (field == null) shown.restored() else shown
+        }
         if (field == null) {
             searches.trySend(SearchCommand.Stop)
         } else {
@@ -149,27 +205,50 @@ class PlanViewModel(
             when (field) {
                 PlanField.Destination -> picked.copy(destination = place, destinationQuery = place.name)
                 PlanField.Start -> picked.copy(start = place, startQuery = place.name)
-            }
+            }.restored()
         }
         plan()
     }
 
+    /**
+     * The fields say what the plan goes from and to: a field left without a new pick shows its
+     * place again. A start never picked says nothing (the walk starts at the position); a
+     * destination never picked keeps its text.
+     */
+    private fun PlanUiState.restored(): PlanUiState {
+        val destinationName = destination?.name ?: destinationQuery
+        val startName = start?.name ?: ""
+        if (destinationName == destinationQuery && startName == startQuery) return this
+        return copy(destinationQuery = destinationName, startQuery = startName, queryRevision = queryRevision + 1)
+    }
+
     override fun onSubmit(field: PlanField) {
-        local.value.suggestions.firstOrNull()?.let(::onPlacePicked)
+        val state = local.value
+        val text = state.query(field).trim()
+        if (state.suggestionsFor == text) {
+            state.suggestions.firstOrNull()?.let(::onPlacePicked)
+        } else {
+            // The list is for an older query: search now, without the pause, and pick from that.
+            searches.trySend(SearchCommand.Submit(field, text))
+        }
     }
 
     override fun onShowStartField() {
-        local.update { it.copy(startFieldShown = true, editing = PlanField.Start, suggestions = emptyList(), search = SearchStatus.Idle) }
+        local.update { it.copy(startFieldShown = true) }
+        // Like focusing the field: also stops a search for the other one.
+        onEditingChange(PlanField.Start)
     }
 
     override fun onClearField(field: PlanField) {
         searches.trySend(SearchCommand.Stop)
         local.update { s ->
             val cleared = s.copy(suggestions = emptyList(), search = SearchStatus.Idle, queryRevision = s.queryRevision + 1)
-            when (field) {
+            val result = when (field) {
                 PlanField.Destination -> cleared.copy(destination = null, destinationQuery = "")
                 PlanField.Start -> cleared.copy(start = null, startQuery = "", startFieldShown = false, editing = s.editing.takeIf { it != PlanField.Start })
             }
+            // Clearing the start field can end editing: the fields then show what is picked.
+            if (result.editing == null) result.restored() else result
         }
         plan()
     }
@@ -190,25 +269,40 @@ class PlanViewModel(
 
     override fun onStopClick(id: String) {
         val stop = local.value.stops.firstOrNull { it.id == id } ?: return
-        local.update { it.copy(selected = stop) }
+        local.update { it.copy(selected = stop, selectedLoading = true) }
+        // Counted before the old lookup is cancelled: on the immediate main dispatcher its end
+        // can run inside cancel(), and must then see that it was replaced.
+        val request = ++detailsRequest
         detailsJob?.cancel()
         detailsJob = viewModelScope.launch {
-            val complete = try {
-                places.details(stop, placeLanguages.ifEmpty { listOf(language()) })
-            } catch (_: IOException) {
-                // The sheet shows what is known.
-                return@launch
+            try {
+                val complete = try {
+                    places.details(stop, placeLanguages.ifEmpty { listOf(language()) })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The sheet shows what is known.
+                    return@launch
+                }
+                local.update { s -> if (s.selected?.id == id) s.copy(selected = complete) else s }
+            } finally {
+                if (request == detailsRequest) local.update { it.copy(selectedLoading = false) }
             }
-            local.update { s -> if (s.selected?.id == id) s.copy(selected = complete) else s }
         }
     }
 
     override fun onStopDismiss() {
         detailsJob?.cancel()
-        local.update { it.copy(selected = null) }
+        local.update { it.copy(selected = null, selectedLoading = false) }
     }
 
-    override fun onRetry() = plan()
+    /** A detour without places tries the places again; any other failure plans the walk again. */
+    override fun onRetry() {
+        // A place source that failed is remembered for minutes: ask it again.
+        places.forgetFailures()
+        val ready = local.value.route as? RouteState.Ready
+        if (ready?.note == RouteNote.PlacesFailed && planned != null) wander(debounce = false, replanning = true) else plan()
+    }
 
     /**
      * A walk set off from this screen has ended. At the destination, a new plan begins; ended
@@ -216,12 +310,12 @@ class PlanViewModel(
      * the position.
      */
     fun onWalkEnded(arrived: Boolean) {
+        // The position from before the walk is long out of date.
+        lastFix = null
         if (arrived) {
             onNewPlan()
             return
         }
-        // The position from before the walk is long out of date.
-        lastFix = null
         plan()
     }
 
@@ -229,13 +323,28 @@ class PlanViewModel(
         mapCenter = center.takeIf { zoom >= SEARCH_BIAS_MIN_ZOOM }
     }
 
-    /** The screen checked the permission (on start and whenever it comes back). */
-    fun onLocationAccessChecked(granted: Boolean) {
-        val before = local.value.locationAccess
-        local.update { it.copy(locationAccess = if (granted) LocationAccess.Granted else LocationAccess.NotGranted) }
-        // Granted in the system settings meanwhile: a plan that waited for it goes on.
-        if (granted && before != LocationAccess.Granted && local.value.route is RouteState.Locating) plan()
+    /** Takes [access]; a position from under another level is forgotten: a coarse fix must not outlive an upgrade. */
+    private fun changeAccess(access: LocationAccess) {
+        if (access != local.value.locationAccess) lastFix = null
+        local.update { it.copy(locationAccess = access) }
     }
+
+    /** The screen checked the permission (on start and whenever it comes back). */
+    fun onLocationAccessChecked(access: LocationAccess) {
+        val before = local.value.locationAccess
+        changeAccess(access)
+        if (planWhenAccessKnown) {
+            planWhenAccessKnown = false
+            plan()
+            return
+        }
+        // Granted in the system settings meanwhile: a plan that waited for it, or that found no start, goes on.
+        if (access == LocationAccess.Granted && before != LocationAccess.Granted && local.value.waitsForAccess()) plan()
+    }
+
+    private fun PlanUiState.waitsForAccess(): Boolean =
+        route is RouteState.Locating ||
+            (route is RouteState.Failed && (route.reason == RouteFailure.NoStart || route.reason == RouteFailure.RoughStart) && start == null)
 
     /** The screen showed the permission request. */
     fun onLocationAskShown() {
@@ -244,27 +353,35 @@ class PlanViewModel(
     }
 
     /** The answer to the permission request. */
-    fun onLocationPermissionResult(granted: Boolean) {
+    fun onLocationPermissionResult(access: LocationAccess) {
         askedForLocation = true
-        local.update { it.copy(locationAccess = if (granted) LocationAccess.Granted else LocationAccess.NotGranted, askForLocation = false) }
-        if (local.value.route is RouteState.Locating) plan()
+        changeAccess(access)
+        local.update { it.copy(askForLocation = false) }
+        // The precise permission may come after the approximate one: a plan that stopped at a rough start goes on.
+        if (local.value.route is RouteState.Locating || (access == LocationAccess.Granted && local.value.waitsForAccess())) plan()
     }
 
-    private suspend fun search(text: String) {
+    private suspend fun search(text: String, submitFor: PlanField? = null) {
         val query = text.trim()
         if (query.length < MIN_QUERY_LENGTH) {
-            local.update { it.copy(suggestions = emptyList(), search = SearchStatus.Idle) }
+            local.update { it.copy(suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Idle) }
             return
         }
-        delay(SEARCH_DEBOUNCE_MS)
+        if (submitFor == null) delay(SEARCH_DEBOUNCE_MS)
         local.update { it.copy(search = SearchStatus.Searching) }
         val places = try {
-            geocoder.search(query, near = lastFix?.position ?: mapCenter, language = language())
-        } catch (_: IOException) {
-            local.update { it.copy(suggestions = emptyList(), search = SearchStatus.Failed) }
+            geocoder.search(query, near = recentFix()?.position ?: mapCenter, language = language())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            local.update { it.copy(suggestions = emptyList(), suggestionsFor = "", search = SearchStatus.Failed) }
             return
         }
-        local.update { it.copy(suggestions = places, search = if (places.isEmpty()) SearchStatus.NoResults else SearchStatus.Idle) }
+        local.update { it.copy(suggestions = places, suggestionsFor = query, search = if (places.isEmpty()) SearchStatus.NoResults else SearchStatus.Idle) }
+        // Only into the field the key was pressed in, if it still says the same.
+        if (submitFor != null && local.value.editing == submitFor && local.value.query(submitFor).trim() == query) {
+            places.firstOrNull()?.let(::onPlacePicked)
+        }
     }
 
     private fun plan() {
@@ -284,6 +401,16 @@ class PlanViewModel(
             } catch (e: RoutingException) {
                 local.update { it.copy(route = RouteState.Failed(e.reason.toFailure())) }
                 return@launch
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                local.update { it.copy(route = RouteState.Failed(RouteFailure.Unavailable)) }
+                return@launch
+            }
+            if (baseline.lengthMeters <= RouteTracker.ARRIVAL_METERS) {
+                // Navigation would arrive at once.
+                local.update { it.copy(route = RouteState.Failed(RouteFailure.AlreadyThere)) }
+                return@launch
             }
             // The direct walk shows, dashed, while the detour is planned.
             planned = Planned(start, destination.position, baseline)
@@ -297,7 +424,7 @@ class PlanViewModel(
         detailsJob?.cancel()
         planned = null
         walk = null
-        local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null) }
+        local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null, selectedLoading = false) }
     }
 
     /**
@@ -312,19 +439,25 @@ class PlanViewModel(
         wanderJob = viewModelScope.launch {
             if (debounce) delay(REPLAN_DEBOUNCE_MS)
             val detour = DetourPercents[local.value.detourStop] / 100.0
-            val walk = try {
+            val wandered = try {
                 wanderWalk(planned, detour)
             } catch (e: RoutingException) {
                 // Only an unreachable router gets here; a walk it cannot find loses stops instead.
                 this@PlanViewModel.walk = null
                 local.update { it.copy(route = RouteState.Failed(e.reason.toFailure()), replanning = false, stops = emptyList()) }
                 return@launch
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                this@PlanViewModel.walk = null
+                local.update { it.copy(route = RouteState.Failed(RouteFailure.Unavailable), replanning = false, stops = emptyList()) }
+                return@launch
             }
-            this@PlanViewModel.walk = walk
-            val plan = walk.plan
+            this@PlanViewModel.walk = wandered.walk
+            val plan = wandered.walk.plan
             local.update {
                 it.copy(
-                    route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds),
+                    route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds, note = wandered.note),
                     baseline = if (plan.isDetour) plan.baseline.path else emptyList(),
                     replanning = false,
                     stops = plan.stops.map { stop -> stop.poi },
@@ -337,9 +470,9 @@ class PlanViewModel(
      * The places the [detour] can reach, merged across sources, with the tree-lined stretches
      * among the street trees, less the categories switched off, and the planner's walk through
      * the best of them, with what planning again on the way needs. Without places, the direct
-     * walk.
+     * walk, and for a detour the note that says why.
      */
-    private suspend fun wanderWalk(planned: Planned, detour: Double): Walk {
+    private suspend fun wanderWalk(planned: Planned, detour: Double): Wandered {
         val hidden = hiddenCategories.first()
         val baseline = planned.baseline
         val budget = baseline.lengthMeters * (1 + detour)
@@ -349,34 +482,66 @@ class PlanViewModel(
             val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity).bounds()
             return near?.let { corridor union it } ?: corridor
         }
+        // At 0 % the direct walk is what was asked: no note says it has no stops.
+        fun direct(note: RouteNote) = Wandered(
+            Walk(WanderPlanner.onTheWay(baseline, emptyList(), { 0.0 }, planned.start, planned.end), planned.end, detour, score = { 0.0 }, languages = listOf(language())),
+            note.takeIf { detour > 0.0 },
+        )
+        val firstArea = area(Corridor.CIRCUITY)
+        if (SearchCells.count(firstArea) > SearchCells.MAX) return direct(RouteNote.TooLong)
         var found = try {
-            places.find(area(Corridor.CIRCUITY), language())
-        } catch (_: IOException) {
-            return Walk(WanderPlanner.onTheWay(baseline, emptyList()) { 0.0 }, planned.end, detour, score = { 0.0 }, languages = listOf(language()))
+            // Parsing the answers and reading the cache take a while: off the main thread.
+            val lang = language()
+            withContext(compute) { places.find(firstArea, lang) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return direct(RouteNote.PlacesFailed)
         }
         // A pack whose streets run straighter widens the corridor: look again, mostly in the cache.
+        // Over the cap, the first result stays.
         val circuity = found.packs.mapNotNull { it.circuity }.minOrNull() ?: Corridor.CIRCUITY
         if (circuity < Corridor.CIRCUITY && detour > 0.0) {
-            found = try {
-                places.find(area(circuity), language())
-            } catch (_: IOException) {
-                found
+            val widerArea = area(circuity)
+            if (SearchCells.count(widerArea) <= SearchCells.MAX) {
+                found = try {
+                    val lang = language()
+                    withContext(compute) { places.find(widerArea, lang) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    found
+                }
             }
         }
         placeLanguages = found.languages
         val weights = found.packs.fold(Scoring.DEFAULT_WEIGHTS) { weights, pack -> weights + pack.categoryWeights }
-        val recent = visits.recent()
+        val recent = try {
+            visits.recent()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Novelty is a nicety: a full disk must not stop the plan.
+            RecentVisits(emptySet())
+        }
         val scoring = Scoring(weights, language = found.languages.first(), visited = { it in recent })
         val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
         val candidates = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
-            // Merged first: the category of a place two sources know is the merged one's.
-            val places = dedupe(reachable, scoring::score).filter { it.category !in hidden }.map { Candidate(it) }
+            // Merged first: the category of a place two sources know is the merged one's. Then the
+            // stones of one address become one stop, so they do not take the walk's stops.
+            val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }.map { Candidate(it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
             places + stretches
         }
-        val plan = planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity)
-        return Walk(
+        // Measuring every place against the whole walk takes a while on a long one.
+        val plan = withContext(compute) { planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity) }
+        val note = when {
+            plan.stops.isNotEmpty() || detour <= 0.0 -> null
+            found.failed.isNotEmpty() -> RouteNote.PlacesFailed
+            else -> RouteNote.NoPlaces
+        }
+        val walk = Walk(
             plan = plan,
             end = planned.end,
             detour = detour,
@@ -385,40 +550,89 @@ class PlanViewModel(
             others = candidates.map { it.poi },
             languages = found.languages,
         )
+        return Wandered(walk, note)
     }
 
     private class Planned(val start: LatLon, val end: LatLon, val baseline: Route)
 
+    /** A [walk] and, if it has no stops although a detour was asked for, why. */
+    private class Wandered(val walk: Walk, val note: RouteNote?)
+
     /**
-     * The current position as the start. Without the permission, asks for it once and returns
-     * null; the answer plans again. Without a position, the start field opens.
+     * The current position as the start, if it is precise: only with the precise permission
+     * and a fix within [START_ACCURACY_METERS]. Without the permission, or with the approximate
+     * one, asks once (the system then offers precise) and returns null; the answer plans again.
+     * With the precise permission, a balanced fix that is missing or rough is followed by one
+     * precise ask, unless the balanced ask ran out of time (Play services is not answering).
+     * Without a position, or with a rough one, the start field opens. If the phone's location
+     * is off or Play services is missing, the start field opens at once, without asking.
      */
     private suspend fun locate(): LatLon? {
-        if (local.value.locationAccess != LocationAccess.Granted) {
+        val access = local.value.locationAccess
+        if (access != LocationAccess.Granted) {
             if (askedForLocation) {
-                noStart()
+                if (access == LocationAccess.Approximate) roughStart() else noStart()
             } else {
                 local.update { it.copy(route = RouteState.Locating, askForLocation = true) }
             }
             return null
         }
-        lastFix?.let { return it.position }
+        // A recent rough fix is no reason to give up: a fresh one may be better.
+        recentFix()?.takeIf { it.isPrecise() }?.let { return it.position }
+        if (locationSource.readiness() != LocationReadiness.Ready) {
+            noStart()
+            return null
+        }
         local.update { it.copy(route = RouteState.Locating) }
-        val fix = withTimeoutOrNull(LOCATE_TIMEOUT_MS) { locationSource.current() }
+        val balancedAsk = askFor(precise = false)
+        val balanced = balancedAsk.fix
+        // Balanced accuracy is cell-level where no Wi-Fi is near: one GPS fix may still find the start.
+        val precise = if (!balancedAsk.timedOut && (balanced == null || !balanced.isPrecise())) askFor(precise = true).fix else null
+        // The better of the two: a high-accuracy ask can answer with a network fix too.
+        val fix = listOfNotNull(precise, balanced).minByOrNull { it.accuracyMeters ?: 0f }
         if (fix == null) {
             noStart()
             return null
         }
-        lastFix = fix
+        remember(fix)
+        if (!fix.isPrecise()) {
+            roughStart()
+            return null
+        }
         return fix.position
     }
+
+    /** What [askFor] got: a fix or none, and whether the source ran out of time. */
+    private class Answer(val fix: Fix?, val timedOut: Boolean = false)
+
+    /** One position from the source within its time limit; none when there is none or the source fails. */
+    private suspend fun askFor(precise: Boolean): Answer = try {
+        // The block answers with a fix or null; no answer at all is the time limit.
+        val answered = withTimeoutOrNull(if (precise) PRECISE_LOCATE_TIMEOUT_MS else LOCATE_TIMEOUT_MS) { Answer(locationSource.current(precise)) }
+        answered ?: Answer(null, timedOut = true)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Whatever the source throws, the walker has no position from it.
+        Answer(null)
+    }
+
+    /** A fix without an accuracy counts as good. */
+    private fun Fix.isPrecise(): Boolean = (accuracyMeters ?: 0f) <= START_ACCURACY_METERS
 
     private fun noStart() {
         local.update { it.copy(route = RouteState.Failed(RouteFailure.NoStart), startFieldShown = true) }
     }
 
+    private fun roughStart() {
+        local.update { it.copy(route = RouteState.Failed(RouteFailure.RoughStart), startFieldShown = true) }
+    }
+
     private sealed interface SearchCommand {
         data class Query(val text: String) : SearchCommand
+
+        /** The search key in [field]: look up [text] now and pick the first place. */
+        data class Submit(val field: PlanField, val text: String) : SearchCommand
 
         data object Stop : SearchCommand
     }
@@ -431,6 +645,15 @@ class PlanViewModel(
         /** Below this zoom the map center says little about where the user is looking. */
         const val SEARCH_BIAS_MIN_ZOOM = 9.0
         const val LOCATE_TIMEOUT_MS = 15_000L
+
+        /** The one precise ask after a missing or rough balanced fix; a little over the source's own limit. */
+        const val PRECISE_LOCATE_TIMEOUT_MS = 18_000L
+
+        /** A position less accurate than this (in meters) is not where a walk should start. */
+        const val START_ACCURACY_METERS = 200f
+
+        /** A position older than this is not where the walker is: not a start, not shown. */
+        const val FIX_MAX_AGE_MS = 120_000L
         const val STOP_TIMEOUT_MS = 5_000L
 
         /** The slider re-plans once it has rested this long (docs/SPEC.md, flow A). */

@@ -118,4 +118,67 @@ class RouteTrackerTest {
         assertFalse(off.onRoute)
         assertFalse(off.arrived)
     }
+
+    /** A straight route 800 m long with a point every 25 m, from Depart to Arrive. */
+    private fun denseRoute() = Route(
+        path = (0..32).map { at(it * 25.0, 0.0) },
+        lengthMeters = 800.0,
+        durationSeconds = 640.0,
+        maneuvers = listOf(maneuver(ManeuverKind.Depart, 0), maneuver(ManeuverKind.Arrive, 32)),
+    )
+
+    private fun RouteTracker.walkTo(meters: Int) {
+        for (m in 0..meters step 25) update(at(m.toDouble(), 0.0))
+    }
+
+    @Test
+    fun aCoarseFixAtTheEndIsNotKept() {
+        val tracker = RouteTracker(denseRoute())
+        tracker.walkTo(600)
+        // A 120 m fix lands at the end, where it is dropped by the caller.
+        val coarse = tracker.update(at(795.0, 0.0), allowJump = false, mayArrive = false)
+        assertTrue(coarse.arrived)
+        // The next poor fix is matched where the walker is, not near the end.
+        val next = tracker.update(at(610.0, 0.0), allowJump = false)
+        assertEquals(610.0, next.alongMeters, 1.0)
+        assertFalse(next.arrived)
+    }
+
+    @Test
+    fun aCoarseFixPastTheEndDoesNotUseUpTheArrival() {
+        val tracker = RouteTracker(denseRoute())
+        tracker.walkTo(700)
+        assertTrue(tracker.update(at(810.0, 0.0), allowJump = false, mayArrive = false).arrived)
+        val approaching = tracker.update(at(790.0, 0.0))
+        assertEquals(ManeuverKind.Arrive, approaching.next?.maneuver?.kind)
+        assertEquals(10.0, approaching.next!!.distanceMeters, 1.0)
+    }
+
+    @Test
+    fun aCoarseFixBeyondTheEndIsAtTheEndButNotKept() {
+        val tracker = RouteTracker(denseRoute())
+        tracker.walkTo(650)
+        val coarse = tracker.update(at(850.0, 0.0), allowJump = false, mayArrive = false)
+        assertTrue(coarse.atEnd)
+        assertFalse(coarse.arrived)
+        // A good fix behind it is matched where it is, not at the start of a window moved to the end.
+        val next = tracker.update(at(760.0, 0.0))
+        assertEquals(760.0, next.alongMeters, 1.0)
+        assertEquals(ManeuverKind.Arrive, next.next?.maneuver?.kind)
+        assertEquals(40.0, next.next!!.distanceMeters, 1.0)
+    }
+
+    @Test
+    fun aGoodFixBesideTheEndIsNotKeptEither() {
+        val tracker = RouteTracker(denseRoute())
+        tracker.walkTo(650)
+        // 40 m beside the end: at the end but not on the route, so no arrival, and the walk stays where it was.
+        val beside = tracker.update(at(800.0, 40.0), mayArrive = true)
+        assertTrue(beside.atEnd)
+        assertFalse(beside.arrived)
+        val next = tracker.update(at(700.0, 0.0), allowJump = false)
+        assertEquals(700.0, next.alongMeters, 1.0)
+        assertEquals(ManeuverKind.Arrive, next.next?.maneuver?.kind)
+        assertEquals(100.0, next.next!!.distanceMeters, 1.0)
+    }
 }

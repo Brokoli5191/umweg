@@ -22,6 +22,8 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,10 +33,14 @@ internal class FakeGeocoder : Geocoder {
 
     val requests = mutableListOf<Request>()
     var places: (String) -> List<Place> = { query -> listOf(place(query)) }
-    var failure: IOException? = null
+    var failure: Exception? = null
+
+    /** How long a search takes. */
+    var millis = 0L
 
     override suspend fun search(query: String, near: LatLon?, language: String): List<Place> {
         requests += Request(query, near, language)
+        delay(millis)
         failure?.let { throw it }
         return places(query)
     }
@@ -42,10 +48,14 @@ internal class FakeGeocoder : Geocoder {
 
 internal class FakeRouter : Router {
     val requests = mutableListOf<List<Waypoint>>()
+
+    /** The dispatcher each request came in on, in step with [requests]. */
+    val dispatchers = mutableListOf<ContinuationInterceptor?>()
     var answer: (List<Waypoint>) -> Route = { waypoints -> route(waypoints.map { it.position }) }
 
     override suspend fun route(waypoints: List<Waypoint>): Route {
         requests += waypoints
+        dispatchers += currentCoroutineContext()[ContinuationInterceptor]
         return answer(waypoints)
     }
 }
@@ -53,9 +63,35 @@ internal class FakeRouter : Router {
 internal class FakeLocationSource : LocationSource {
     val fixes = MutableSharedFlow<Fix>(replay = 1)
     var current: Fix? = null
+    var failure: Exception? = null
     var updatesRequested = 0
 
-    override suspend fun current(): Fix? = current
+    /** The answer of a precise [current] ask; null is no fix in time. */
+    var preciseCurrent: Fix? = null
+    var preciseFailure: Exception? = null
+
+    var readiness = app.brokoli5191.umweg.core.data.location.LocationReadiness.Ready
+
+    /** A balanced ask that never answers (Play services hangs). */
+    var hangs = false
+
+    override fun readiness() = readiness
+
+    /** The balanced asks of [current]. */
+    var currentCalls = 0
+
+    /** The precise asks of [current]. */
+    var preciseCalls = 0
+
+    override suspend fun current(precise: Boolean): Fix? {
+        if (precise) {
+            preciseCalls++
+            return preciseFailure?.let { throw it } ?: preciseCurrent
+        }
+        currentCalls++
+        if (hangs) delay(Long.MAX_VALUE)
+        return failure?.let { throw it } ?: current
+    }
 
     override fun updates(precise: Boolean): Flow<Fix> {
         updatesRequested++
@@ -73,7 +109,16 @@ internal class FakePlaces : PlaceCatalog {
     var treeCredits: Map<String, Attribution> = emptyMap()
     var packs: List<CityPack> = emptyList()
     var languages: List<String> = listOf("de", "en")
-    var failure: IOException? = null
+    var failure: Exception? = null
+
+    /** The ids of the sources [find] says it could not ask. */
+    var failedSources: List<String> = emptyList()
+
+    /** Thrown by [find] from this call on (counted from 1), if set. */
+    var failureFromFind: Int? = null
+
+    /** Thrown by [details], if set. */
+    var detailsFailure: Exception? = null
 
     /** How long looking up details takes. */
     var detailsMillis = 0L
@@ -81,16 +126,26 @@ internal class FakePlaces : PlaceCatalog {
     /** How long finding places takes. */
     var findMillis = 0L
 
+    /** "forget" and "find" in the order they were called. */
+    val calls = mutableListOf<String>()
+
+    override fun forgetFailures() {
+        calls += "forget"
+    }
+
     override suspend fun find(box: BoundingBox, appLanguage: String): PlaceCatalog.Found {
+        calls += "find"
         finds += Find(box, appLanguage)
         delay(findMillis)
         failure?.let { throw it }
-        return PlaceCatalog.Found(PoiBatch(places, trees), packs, languages, failed = emptyList(), treeCredits = treeCredits)
+        failureFromFind?.let { if (finds.size >= it) throw IOException("offline") }
+        return PlaceCatalog.Found(PoiBatch(places, trees), packs, languages, failed = failedSources, treeCredits = treeCredits)
     }
 
     override suspend fun details(poi: Poi, languages: List<String>): Poi {
         details += poi.id to languages
         delay(detailsMillis)
+        detailsFailure?.let { throw it }
         return poi.copy(text = Text("More about ${poi.name}.", languages.first()))
     }
 
@@ -103,11 +158,17 @@ internal class FakeVisits : VisitLog {
     /** Ids of places walked past lately. */
     var recent: Set<String> = emptySet()
 
+    /** Thrown by [recent], if set. */
+    var failure: Exception? = null
+
     override suspend fun record(places: List<Poi>) {
         recorded += places
     }
 
-    override suspend fun recent(): RecentVisits = RecentVisits(recent)
+    override suspend fun recent(): RecentVisits {
+        failure?.let { throw it }
+        return RecentVisits(recent)
+    }
 }
 
 internal fun poi(id: String, category: Category, position: LatLon, name: String? = id, source: SourceKind = SourceKind.OpenStreetMap) =

@@ -82,6 +82,7 @@ The identity is **ink on paper**: warm off-white paper, near-black ink for text,
 | penDim (dashed direct route) | `#9A988F` | `#5A5C66` |
 | rule (hairlines) | `#17171A` @ 85 % | `#ECE8DA` @ 70 % |
 
+- The code departs from two values of this table for contrast, and `ContrastTest` checks both: inkMuted is `#726F68` in light mode, for 4.5:1 as body text on paper, and penDim is `#939087` light and `#60626D` dark, for the 3:1 that WCAG 2.1 (SC 1.4.11) asks of a line that carries meaning (the dashed direct route, the rest of the walk on the progress rail). penDim moved along its own hue by the smallest step that passes.
 - In dark mode the pen blue is lifted, because the light-mode blue fails contrast on dark paper. Verify WCAG AA (4.5:1) for pen-on-paper text in both themes with a unit test that computes contrast ratios, and adjust the hex values if the test fails.
 - In dark mode the navigation banner flips to `paperRaised` with an ink-colored outline, not pure white.
 - **Disable dynamic color / Material You** for the app UI. The palette is the identity. Use Material 3 (Compose `material3`) only as the component base and override every color, shape and typography token. (The *Material app icon* variant below is a separate thing.)
@@ -120,6 +121,7 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
 - Glyphs pop in with a slight scale and rotation wobble, staggered.
 - The "you're passing" card slides up with a spring.
 - Use expressive but sparing motion: no motion on scroll, and respect the system's reduced-motion setting.
+- Content that loads (the first search suggestions, the route summary while a plan is drawn, a stop's picture and text, a picture from the web) gets skeletons shaped like it: faint ink on paper, breathing slowly, still with the system's animations off. A skeleton appears only after 150 ms, so a fast load shows none, and screen readers hear the screen's status ("Looking...") instead of the shapes. Finding the position keeps its text, since it can take many seconds.
 
 ## 3. Map
 
@@ -131,7 +133,7 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
   - Keep the label density low and drop POI icons from the basemap; our glyphs are the POIs.
   - Map labels use the app language with fallback to the local name (`name:<lang>` → `name`), set at runtime when the language changes.
 - Switch styles live when the theme changes, keeping the camera.
-- The attribution must be visible (`© OpenMapTiles © OpenStreetMap contributors`). Use MapLibre's attribution control styled to the theme.
+- The attribution (`© OpenMapTiles © OpenStreetMap contributors`) shows as text over the first maps of each app start, without interaction, and folds away once they have been on screen for five seconds or at the first touch on a map (pan, zoom, tap), as the OSMF attribution guidelines allow. MapLibre's attribution control ("i"), styled to the theme, stays at all times and lists the sources with their links; the settings' data and attribution page lists every source with its license.
 - Render route lines and glyphs as MapLibre layers (GeoJSON sources plus symbol layers with the glyph bitmaps), not as Compose overlays, so they stay smooth while panning.
 
 ## 4. Data sources and city packs
@@ -196,10 +198,11 @@ Let A = start, B = destination.
 4. **Scoring** per candidate: category weight (global default, overridable per city pack) × richness (has image +, has a text in the app language +, curated ++) × novelty (−, if already visited in the last 30 days and stored locally). Suppress near-duplicates across sources within 25 m (prefer a shared Wikidata QID, then name similarity) and keep the higher score.
 5. **Selection (orienteering heuristic):**
    - Start with an empty stop list.
-   - Greedy insertion: for each candidate, compute the cheapest insertion position in the current sequence by haversine × circuity. Pick the candidate with the best `score / addedDistance` ratio while the estimated total stays ≤ `Dmax`.
+   - Greedy insertion: for each candidate, compute the cheapest insertion position in the current sequence by haversine × circuity. Pick the candidate with the best `score / max(addedDistance, floor)` ratio while the estimated total stays ≤ `Dmax`. `floor` is a stop's share of the extra distance, `(Dmax − L0) / 8`, and at least 10 m: within its share a stop's cost does not count against it, so in a dense city a bigger detour reaches further out instead of filling up with places right on the way. On equal ratios the place that lies farther to the side of the straight line A→B wins (a place behind A or past B counts as 0), then the smaller id. A place with a score of 0 or less is never a stop.
+   - A candidate within 30 m of a stop already chosen is passed there anyway and is not chosen.
    - Order the stops by their projection onto the A→B axis to avoid zig-zags and U-turns, then run a 2-opt pass.
    - Cap at 8 stops.
-6. **Verify:** request the real route A → stops → B with Valhalla. If it is longer than `Tmax`, drop the stop with the worst score/cost and retry (max 3 iterations). If it is much shorter than the budget, try one more insertion.
+6. **Verify:** request the real route A → stops → B with Valhalla. If it is longer than `Tmax`, scale the detour part of the estimate to the router's detour (never down), drop the stops with the worst score/cost until the scaled estimate fits `Dmax` (one round never drops the last stop that is left, so the router judges at least one), and retry (at most 3 retries, then the direct walk). A route the router cannot find loses its worst stop. If it is much shorter than the budget, try one more insertion.
 7. **Detour = 0** returns the baseline route with only the stops that lie within 30 m of it.
 8. Output a `WanderPlan`: polyline, maneuvers, stops (with the distance along the route), `T`, `T − T0`, and the baseline polyline (for the dashed line).
 
@@ -207,7 +210,7 @@ Pure Kotlin, no Android dependencies, in its own module `:core:wander`. It knows
 
 ## 6. Navigation and location
 
-- Use the Fused Location Provider (Play Services location) with high accuracy during navigation and balanced accuracy while planning.
+- Use the Fused Location Provider (Play Services location) with high accuracy during navigation and balanced accuracy while planning. When the walk starts at the current position and the balanced fix is missing or too rough to start from, planning asks once for a fresh high-accuracy fix, never a cached one (only with the precise permission, and not after a balanced ask that got no answer in time). With location switched off or without Play services, the start field opens at once.
 - During active navigation run a **foreground service** of type `location`, with an ongoing notification that shows the next maneuver and the end button. Request `ACCESS_FINE_LOCATION` before starting it. Do not request background location; the foreground service covers locked-screen use.
 - Ask for `POST_NOTIFICATIONS` only when the user starts the first navigation, with a one-line rationale.
 - The notification small icon is a dedicated monochrome glyph (`glyph_notification`), not the launcher icon.
@@ -240,7 +243,7 @@ Pure Kotlin, no Android dependencies, in its own module `:core:wander`. It knows
 
 - GitHub Actions:
   - `ci.yml` on push/PR: `assembleDebug`, `testDebugUnitTest`, `lintDebug` (including the font-coverage, city-schema and contrast tests).
-  - `release.yml` on tag `v*`: build a signed release APK. The keystore comes from repo secrets (`SIGNING_KEY_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`). Create a GitHub Release with the APK and auto-generated notes. If the secrets are missing, build unsigned and say so in the release notes.
+  - `release.yml` on tag `v*`: build a signed release APK. The keystore comes from the repository's secrets. Create a GitHub Release with the APK and auto-generated notes. If the secrets are missing, build unsigned and say so in the release notes.
 - README in English: a hero screenshot placeholder, badges (CI, latest release, license, min Android version), features, how the detour works (one short paragraph and a diagram), supported cities, data sources and licenses, links to `ADDING_A_CITY.md` and `TRANSLATING.md`, build instructions.
 - License: GPL-3.0 for the code. Glyphs and app icon CC BY-SA 4.0 (owner's art; note this in `design/LICENSE`). The font is © the owner; its license file goes to `licenses/` once the owner has chosen one (ask before the first release if it is still missing).
 - Conventional Commits, one commit per finished step, push after each milestone.

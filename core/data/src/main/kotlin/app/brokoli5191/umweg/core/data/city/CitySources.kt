@@ -6,6 +6,7 @@ import app.brokoli5191.umweg.core.city.SourceSpec
 import app.brokoli5191.umweg.core.city.TextField
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.net.fetch
+import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.data.poi.pick
 import app.brokoli5191.umweg.core.data.poi.yearIn
@@ -38,17 +39,23 @@ private class CitySource(private val pack: CityPack, private val spec: SourceSpe
 
     private val mapper = RecordMapper(pack, spec, id)
 
-    override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+    override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch = fetchCounted(box, languages).batch
+
+    override suspend fun fetchCounted(box: BoundingBox, languages: List<String>): Counted {
         val body = client.fetch(Request.Builder().url(requestUrl(spec, box)).build()).successBody(spec.names.values.first())
+        var matched: Int? = null
         val (records, truncated) = try {
             when (spec.type) {
                 AdapterType.CsvUrl -> csvRecords(body, spec.delimiter.single()) to false
-                else -> Json.parseToJsonElement(body).let { root -> geoJsonRecords(root) to (!whole && cutOff(root, spec.limit)) }
+                else -> Json.parseToJsonElement(body).let { root ->
+                    matched = matchedCount(root)
+                    geoJsonRecords(root) to (!whole && cutOff(root, spec.limit))
+                }
             }
         } catch (e: IllegalArgumentException) {
             throw SourceUnavailableException("${spec.id}: unreadable answer", e)
         }
-        return mapper.map(records, languages).copy(truncated = truncated)
+        return Counted(mapper.map(records, languages).copy(truncated = truncated), matched.takeIf { truncated })
     }
 
     override fun treeCredit(languages: List<String>): Attribution = mapper.attribution(languages)

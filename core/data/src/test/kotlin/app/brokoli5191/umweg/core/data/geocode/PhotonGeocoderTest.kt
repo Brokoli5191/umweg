@@ -39,8 +39,8 @@ class PhotonGeocoderTest {
         assertEquals("/api", url.encodedPath)
         assertEquals("Stephansdom", url.queryParameter("q"))
         assertEquals("de", url.queryParameter("lang"))
-        assertEquals("48.1966", url.queryParameter("lat"))
-        assertEquals("16.3381", url.queryParameter("lon"))
+        assertEquals("48.197", url.queryParameter("lat"))
+        assertEquals("16.338", url.queryParameter("lon"))
         assertEquals("8", url.queryParameter("limit"))
 
         val first = places.first()
@@ -98,5 +98,30 @@ class PhotonGeocoderTest {
         assertThrows(SourceUnavailableException::class.java) {
             kotlinx.coroutines.runBlocking { geocoder.search("Graben", near = null, language = "de") }
         }
+    }
+
+    @Test
+    fun anAnswerThatIsNoJsonIsUnavailable() = runTest {
+        server.enqueue(ok("<html><body>Bad Gateway</body></html>"))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { geocoder.search("Graben", near = null, language = "de") }
+        }
+    }
+
+    @Test
+    fun theBiasIsRoundedToAboutOneHundredMeters() = runTest {
+        server.enqueue(ok(fixture("photon/photon_stephansdom_de.json")))
+
+        geocoder.search("Stephansdom", near = LatLon(48.196612345, 16.338149999), language = "de")
+
+        val url = server.takeRequest().url
+        assertEquals("48.197", url.queryParameter("lat"))
+        assertEquals("16.338", url.queryParameter("lon"))
+        // Southern and western positions keep their sign.
+        server.enqueue(ok(fixture("photon/photon_stephansdom_de.json")))
+        geocoder.search("Stephansdom", near = LatLon(-33.8688197, -0.0004), language = "de")
+        val west = server.takeRequest().url
+        assertEquals("-33.869", west.queryParameter("lat"))
+        assertEquals("-0.000", west.queryParameter("lon"))
     }
 }

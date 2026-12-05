@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.feature.navigate
 
 import android.Manifest
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -13,10 +14,21 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.brokoli5191.umweg.core.design.format.Formats
+import app.brokoli5191.umweg.core.design.format.UnitSystem
+import app.brokoli5191.umweg.core.design.format.systemLocale
 import app.brokoli5191.umweg.core.design.glyph.Glyph
+import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.label
+import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.theme.LightUmwegColors
+import app.brokoli5191.umweg.core.wander.nav.shownOn
 import app.brokoli5191.umweg.core.wander.poi.Poi
+
+/**
+ * Creates the notification channels, or renames them to the app's language now. The names show
+ * in the system's notification settings, so they follow a language change without a walk.
+ */
+fun NavigationHost.createNotificationChannels(context: Context) = NavigationNotifications(context, this).createChannels()
 
 /**
  * The notifications of a walk (docs/SPEC.md, section 6): the ongoing one of the foreground
@@ -30,20 +42,24 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 internal class NavigationNotifications(private val context: Context, private val host: NavigationHost) {
     private val manager = NotificationManagerCompat.from(context)
 
+    /** For strings and number formats: [context] in the app's language, which a service does not get by itself. */
+    private val texts: Context get() = host.localized(context)
+
     /** What the ongoing notification said last, so an unchanged one is not posted again. */
     private var shown: List<String?>? = null
 
+    /** Creating a channel that exists updates its name and description. */
     fun createChannels() {
         manager.createNotificationChannelsCompat(
             listOf(
                 NotificationChannelCompat.Builder(CHANNEL_WALK, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                    .setName(context.getString(R.string.nav_channel_walk))
-                    .setDescription(context.getString(R.string.nav_channel_walk_description))
+                    .setName(texts.getString(R.string.nav_channel_walk))
+                    .setDescription(texts.getString(R.string.nav_channel_walk_description))
                     .setShowBadge(false)
                     .build(),
                 NotificationChannelCompat.Builder(CHANNEL_ALONG, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                    .setName(context.getString(R.string.nav_channel_along))
-                    .setDescription(context.getString(R.string.nav_channel_along_description))
+                    .setName(texts.getString(R.string.nav_channel_along))
+                    .setDescription(texts.getString(R.string.nav_channel_along_description))
                     .build(),
             ),
         )
@@ -64,7 +80,7 @@ internal class NavigationNotifications(private val context: Context, private val
             .setOnlyAlertOnce(!alert)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openApp(stopId = null))
-            .addAction(Glyph.UiEnd.drawable, context.getString(R.string.nav_end), endWalk())
+            .addAction(Glyph.UiEnd.drawable, texts.getString(R.string.nav_end), endWalk())
             .build()
     }
 
@@ -77,25 +93,28 @@ internal class NavigationNotifications(private val context: Context, private val
     }
 
     fun passing(stop: Poi) {
-        val category = context.getString(stop.category.label)
+        val category = texts.getString(stop.category.label)
         val notification = NotificationCompat.Builder(context, CHANNEL_ALONG)
             .setSmallIcon(Glyph.Notification.drawable)
             .setColor(PEN)
-            .setContentTitle(context.getString(R.string.nav_passing_notification))
-            .setContentText(stop.name ?: category)
-            .setSubText(category.takeIf { stop.name != null })
+            .setContentTitle(texts.getString(R.string.nav_passing_notification))
+            .setContentText(stop.title(texts.resources))
+            .setSubText(category.takeIf { stop.hasOwnTitle })
             .setAutoCancel(true)
             .setTimeoutAfter(PASSING_SHOWN_MS)
             .setContentIntent(openApp(stop.id))
             .build()
-        post(PASSING_ID_BASE + (stop.id.hashCode() and PASSING_ID_MASK), notification)
+        post(PASSING_ID_BASE + (stop.id.hashCode() and PASSING_ID_MASK), notification, tag = PASSING_TAG)
     }
+
+    /** Takes the arrival and the places passed out of the shade: the walk they belong to is over. */
+    fun cancelAlong() = cancelAlong(context)
 
     fun arrived() {
         val notification = NotificationCompat.Builder(context, CHANNEL_ALONG)
             .setSmallIcon(Glyph.Notification.drawable)
             .setColor(PEN)
-            .setContentTitle(context.getString(R.string.nav_arrived_notification))
+            .setContentTitle(texts.getString(R.string.nav_arrived_notification))
             .setAutoCancel(true)
             .setContentIntent(openApp(stopId = null))
             .build()
@@ -107,24 +126,26 @@ internal class NavigationNotifications(private val context: Context, private val
     }
 
     private fun content(state: NavigationState.Walking?): Content {
-        val locale = context.resources.configuration.locales[0]
+        val localized = texts
+        val locale = localized.resources.configuration.locales[0]
+        val units = UnitSystem.forDevice(locale, systemLocale(context))
         val progress = state?.progress
-        val next = progress?.next
+        val next = if (state == null) null else progress?.shownOn(state.route)
         val sub = progress?.let {
-            context.getString(R.string.nav_notification_left, Formats.duration(it.remainingSeconds, locale), Formats.distance(it.remainingMeters, locale))
+            localized.getString(R.string.nav_notification_left, Formats.duration(it.remainingSeconds, locale), Formats.distance(it.remainingMeters, locale, units))
         }
         return when {
-            state?.rerouting == true -> Content(context.getString(R.string.nav_rerouting), null, sub)
-            next == null -> Content(context.getString(R.string.nav_waiting), null, sub)
-            else -> Content(next.maneuver.instruction, context.getString(R.string.nav_in, Formats.distance(next.distanceMeters, locale)), sub)
+            state?.rerouting == true -> Content(localized.getString(R.string.nav_rerouting), null, sub)
+            next == null -> Content(localized.getString(R.string.nav_waiting), null, sub)
+            else -> Content(next.maneuver.instruction, localized.getString(R.string.nav_in, Formats.distance(next.distanceMeters, locale, units)), sub)
         }
     }
 
-    private fun post(id: Int, notification: Notification) {
+    private fun post(id: Int, notification: Notification, tag: String? = null) {
         val denied = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         if (denied) return
-        manager.notify(id, notification)
+        manager.notify(tag, id, notification)
     }
 
     private fun openApp(stopId: String?): PendingIntent = PendingIntent.getActivity(
@@ -154,5 +175,19 @@ internal class NavigationNotifications(private val context: Context, private val
 
         /** The accent of the notification: the pen. */
         private val PEN = LightUmwegColors.pen.toArgb()
+
+        /** All places passed carry this tag, so that they can be found again, whatever posted them. */
+        private const val PASSING_TAG = "passing"
+
+        /**
+         * Cancels the arrival and every place passed that is still in the shade. A walk is over (end,
+         * "done", the notification's end button) or a new one starts. Needs only [context], so the
+         * screen can call it with the service gone; after process death the timeout covers leftovers.
+         */
+        fun cancelAlong(context: Context) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            manager.cancel(ARRIVED_ID)
+            manager.activeNotifications.filter { it.tag == PASSING_TAG }.forEach { manager.cancel(it.tag, it.id) }
+        }
     }
 }

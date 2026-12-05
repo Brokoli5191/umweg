@@ -41,6 +41,7 @@ import app.brokoli5191.umweg.core.design.theme.DarkUmwegColors
 import app.brokoli5191.umweg.core.design.theme.LightUmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.feature.plan.LocationAccess
 import app.brokoli5191.umweg.feature.plan.PlanActions
 import app.brokoli5191.umweg.feature.plan.PlanField
 import app.brokoli5191.umweg.feature.plan.PlanScreen
@@ -146,7 +147,7 @@ class HeroScreenshot {
         var latest = viewModel.state.value
         viewModel.viewModelScope.launch { viewModel.state.collect { latest = it } }
         val destination: Place = runBlocking { container.geocoder.search(walk.destination, near = walk.start, language = language) }.first()
-        viewModel.onLocationAccessChecked(true)
+        viewModel.onLocationAccessChecked(LocationAccess.Granted)
         viewModel.onDetourChange(walk.detourStop)
         viewModel.onEditingChange(PlanField.Destination)
         viewModel.onPlacePicked(destination)
@@ -285,7 +286,7 @@ class HeroScreenshot {
     private fun Color.hex(): String = "#%06X".format(toArgb() and 0xFFFFFF)
 
     private class FixedLocation(private val fix: Fix) : LocationSource {
-        override suspend fun current(): Fix = fix
+        override suspend fun current(precise: Boolean): Fix = fix
 
         override fun updates(precise: Boolean): Flow<Fix> = flowOf(fix)
     }

@@ -1,7 +1,9 @@
 package app.brokoli5191.umweg.core.data.cache
 
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 /**
  * A fixed grid of 0.01° cells (about 1.1 km north to south). The cache remembers per cell and
@@ -44,15 +46,29 @@ internal object Cells {
     data class Block(val box: BoundingBox, val cells: List<Long>)
 
     /** [block] cut in half both ways: up to four blocks, each at least one cell. */
-    fun quarters(block: Block): List<Block> {
+    fun quarters(block: Block): List<Block> = split(block, 4)
+
+    /**
+     * [block] cut into at least [parts] blocks of about the same number of cells, as far as it
+     * has cells: each side is cut into ceil(sqrt([parts])) runs of rows or columns (at most one
+     * per row or column), so the blocks form a grid. Never fewer than the quarters.
+     */
+    fun split(block: Block, parts: Int): List<Block> {
         val rows = block.cells.map { it / COLUMNS }.distinct().sorted()
         val columns = block.cells.map { it % COLUMNS }.distinct().sorted()
-        return rows.chunked((rows.size + 1) / 2).flatMap { r ->
-            columns.chunked((columns.size + 1) / 2).map { c ->
+        val k = ceil(sqrt(parts.coerceAtLeast(4).toDouble())).toInt()
+        return runs(rows, k).flatMap { r ->
+            runs(columns, k).map { c ->
                 val all = r.flatMap { row -> c.map { column -> of(row, column) } }
                 Block(bounds(all), all)
             }
         }
+    }
+
+    /** [lines] cut into min([k], size) runs of about the same length: line `i` goes to run `i * k / size`. */
+    private fun runs(lines: List<Long>, k: Int): List<List<Long>> {
+        val count = minOf(k, lines.size)
+        return lines.withIndex().groupBy({ it.index * count / lines.size }, { it.value }).values.toList()
     }
 
     /**

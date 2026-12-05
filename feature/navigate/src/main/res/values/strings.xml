@@ -8,7 +8,7 @@
     <string name="nav_channel_along_description">The places you pass, and when you have arrived.</string>
     <!-- Ends the walk: content description of the circled cross in the bottom bar, and the action of the ongoing notification. -->
     <string name="nav_end">End walk</string>
-    <!-- Title of the notification about a place being passed; its text is the place's name. -->
+    <!-- Title of the notification about a place being passed; its text is the place's name, on its own line (it can be a bundle's plural title, so keep the title free of cases). -->
     <string name="nav_passing_notification">You\'re passing</string>
     <!-- Notification at the destination, while the app is in the background. -->
     <string name="nav_arrived_notification">Arrived. That was lovely.</string>
@@ -19,8 +19,8 @@
     <!-- Banner while a new route is planned after the walker left the old one. -->
     <string name="nav_rerouting">Finding a new way from here...</string>
     <!-- Banner before the first position comes in. -->
-    <string name="nav_waiting">Waiting for your position...</string>
-    <!-- Card that slides up near a stop, above the stop's name. -->
+    <string name="nav_waiting">Waiting for your location...</string>
+    <!-- Card that slides up near a stop, above the stop's name, which stands on its own line (it can be a bundle's plural title, so keep this free of cases). -->
     <string name="nav_passing">you\'re passing</string>
     <!-- Accessibility: what tapping the card does. -->
     <string name="nav_open_stop">show details</string>
@@ -36,21 +36,26 @@
     <!-- Bottom bar, under the time left: %1$s the distance left ("1.8 km"), %2$s the arrival (nav_arrival). -->
     <string name="nav_remaining">%1$s · %2$s</string>
     <!-- Bottom bar: the arrival, %1$s a time of day formatted for the language ("2:35 PM"). -->
-    <string name="nav_arrival">arrive %1$s</string>
+    <string name="nav_arrival">arrive&#160;%1$s</string>
     <!-- Bottom bar: label under the extra time of the detours still ahead. -->
     <string name="nav_detour">detour</string>
     <!-- Bottom bar: the extra time of the detours still ahead, %1$s a duration ("6 min"). Counts down as they are walked. -->
     <string name="nav_extra">+%1$s</string>
-    <!-- Bottom bar, in place of the extra time: the walk takes no detour. -->
-    <string name="nav_extra_direct">direct</string>
+    <!-- Bottom bar, in place of the extra time and its label: the walk takes no detour. Must read on its own. -->
+    <string name="nav_extra_direct">no detour</string>
     <!-- Bottom bar, in place of the extra time: every detour is walked. -->
     <string name="nav_extra_done">walked</string>
     <!-- Accessibility: name of the switch that shows the places off the route on the map. -->
     <string name="nav_others">Other places</string>
     <!-- Accessibility: the button that brings the map back to the walker after it was moved by hand. -->
-    <string name="nav_recenter">Back to my position</string>
+    <string name="nav_recenter">Back to your location</string>
     <!-- Accessibility: the progress rail at the edge of the screen. -->
     <string name="nav_progress">Progress of the walk</string>
+    <!-- Accessibility: the state of the progress rail, read out when it changes: %1$d places passed of %2$d on the walk. Changes only when a place is passed, not with every step. -->
+    <plurals name="nav_progress_state">
+        <item quantity="one">%1$d of %2$d place passed</item>
+        <item quantity="other">%1$d of %2$d places passed</item>
+    </plurals>
 
     <!-- Before the first walk on Android 13 and later: why the app asks for notifications, one line. The system dialog follows. -->
     <string name="nav_ask_notifications">So you hear about the next turn and the places you pass, even with the screen off.</string>
@@ -60,6 +65,12 @@
     <string name="nav_not_now">not now</string>
     <!-- The precise location was not allowed: the walk cannot start. -->
     <string name="nav_needs_precise_location">To guide you on foot, I need your precise location. You can allow it in the app\'s settings.</string>
-    <!-- Button that opens the app's page in the system settings. Shown in the hand font, lowercase. -->
+    <!-- Button that opens the app's page, or the location switch, in the system settings. Shown in the hand font, lowercase. -->
     <string name="nav_open_settings">settings</string>
+    <!-- The phone's Location switch is off: the walk cannot start. -->
+    <string name="nav_needs_location_on">Location is switched off. To guide you on foot, I need it on.</string>
+    <!-- Google Play services is missing, turned off, updating or too old: the walk cannot start for now. Must stay true for all of those. -->
+    <string name="nav_needs_play_services">To guide you on foot, I need Google Play services, and on this phone they are missing, turned off, out of date or not working right now. You can still plan a walk from an address.</string>
+    <!-- Button that closes the line above. Shown in the hand font, lowercase. -->
+    <string name="nav_ok">ok</string>
 </resources>

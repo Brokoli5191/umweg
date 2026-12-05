@@ -14,11 +14,16 @@
 
     <string name="map_content_description">Map</string>
     <!-- Screen readers: an action on the map that opens a stop's details. %1$s is the place's
-         name, or its category for a place without one. -->
+         name, its category for a place without one, or a bundle's title ("5 stumbling stones"). -->
     <string name="map_open_stop">Open %1$s</string>
-    <!-- Screen readers: what a tap on a source line does, "double tap to open". It opens the
-         source's web page. -->
-    <string name="link_open">open</string>
+    <!-- The same, for the second and later place with the same name or category, so each one
+         has an action of its own. %1$s as above, %2$d is its count in the list (2, 3, ...). -->
+    <string name="map_open_stop_numbered">Open %1$s (%2$d)</string>
+    <!-- Screen readers: what a tap on a link row does, "double tap to open in browser". It
+         opens a web page at a source or a site. -->
+    <string name="link_open_page">open in browser</string>
+    <!-- The same, for a row that opens the text of a license. -->
+    <string name="link_open_license">open the license</string>
 
     <!-- Category of a place, next to its glyph; also the title of a place without a name. -->
     <string name="category_art">art</string>
@@ -31,6 +36,18 @@
     <!-- A place with a Wikipedia article and no other category. -->
     <string name="category_notable">worth a look</string>
 
+    <!-- Title of a bundle: places of one kind at one spot, shown as one stop. %1$d is how many. -->
+    <plurals name="stop_stones">
+        <item quantity="one">%1$d stumbling stone</item>
+        <item quantity="other">%1$d stumbling stones</item>
+    </plurals>
+    <!-- The last of the names listed in a bundle's sheet, the ones that did not fit or have no
+         name, e.g. "Anna Roth, Karl Roth and 3 more". The list's "and" comes from the language. -->
+    <plurals name="stop_members_more">
+        <item quantity="one">%1$d&#160;more</item>
+        <item quantity="other">%1$d&#160;more</item>
+    </plurals>
+
     <!-- Names of data sources; not translated. -->
     <string name="source_wikipedia" translatable="false">Wikipedia</string>
     <string name="source_openstreetmap" translatable="false">OpenStreetMap</string>
@@ -38,8 +55,8 @@
     <!-- Stop sheet: where a place comes from. Linked to the place's page there. -->
     <string name="stop_from_wikipedia">from Wikipedia</string>
     <string name="stop_from_openstreetmap">from OpenStreetMap</string>
-    <!-- %1$s is the name of a city's data set, e.g. "Public art". -->
-    <string name="stop_from_dataset">from %1$s</string>
+    <!-- %1$s is the name of a city's data set, e.g. "Public art", shown in quotes. -->
+    <string name="stop_from_dataset">from the data set “%1$s”</string>
     <!-- A place picked by hand. %1$s is the app name. -->
     <string name="stop_picked">picked for %1$s</string>
     <!-- A source and its license: %1$s the source ("from Wikipedia"), %2$s the license ("CC BY-SA 4.0"). -->
@@ -50,6 +67,12 @@
     <string name="stop_picture_by">picture: %1$s</string>
     <!-- Credit for a picture without a known author. -->
     <string name="stop_picture">picture</string>
-    <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name. -->
+    <!-- Accessibility: what the stop sheet's handle does when tapped or activated: closes the sheet. -->
+    <string name="stop_dismiss">Close</string>
+    <!-- Read out while a stop's picture and text are still on their way; what stands there is a placeholder. -->
+    <string name="stop_loading">Getting the details...</string>
+    <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name, its category for a
+         place without one, or a bundle's title ("5 stumbling stones"). Languages with cases:
+         the name can be a plural title, so put it after a colon instead of a preposition. -->
     <string name="stop_picture_of">Picture of %1$s</string>
 </resources>

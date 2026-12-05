@@ -29,6 +29,13 @@ class OffRouteDetector {
     companion object {
         const val ON_ROUTE_METERS = RouteTracker.ON_ROUTE_METERS
 
+        /**
+         * A fix less accurate than [ON_ROUTE_METERS] is too poor to trust for moving along the
+         * route: it may not jump the route ahead or engage a re-route. Reaching a stop is judged
+         * by [PassingDetector.canReach].
+         */
+        fun isPoor(accuracyMeters: Double?): Boolean = accuracyMeters != null && accuracyMeters > ON_ROUTE_METERS
+
         /** docs/SPEC.md, flow C. */
         const val HOLD_MILLIS = 10_000L
     }

@@ -17,6 +17,8 @@ import kotlin.math.abs
  * @property remainingSeconds what is left of the route's duration, at the router's pace.
  * @property next the next maneuver, or null when none is left.
  * @property arrived the walker has reached the end of the route.
+ * @property atEnd the fix maps to the end of the route, however far beside it: [arrived] without
+ * the check on [offMeters].
  */
 data class RouteProgress(
     val alongMeters: Double,
@@ -25,6 +27,7 @@ data class RouteProgress(
     val remainingSeconds: Double,
     val next: UpcomingManeuver?,
     val arrived: Boolean,
+    val atEnd: Boolean = arrived,
 ) {
     val onRoute: Boolean get() = offMeters <= RouteTracker.ON_ROUTE_METERS
 }
@@ -39,7 +42,8 @@ data class UpcomingManeuver(val index: Int, val maneuver: Maneuver, val distance
  * ahead, so a walk that uses a street twice (out to a stop in a dead end and back) is followed
  * pass by pass. Where two passes are about as near, the one that runs the way the walker is
  * heading wins, then the one that continues the walk. Only when nothing in that window is
- * within [ON_ROUTE_METERS] is the whole route searched, for a walker who skipped ahead.
+ * within [ON_ROUTE_METERS] is the whole route searched, for a walker who skipped ahead, unless
+ * the fix is a poor one (see `update`).
  */
 class RouteTracker(val route: Route) {
     private val path = route.path
@@ -63,22 +67,39 @@ class RouteTracker(val route: Route) {
     /** Where [maneuver] begins, along the path. */
     fun alongOf(maneuver: Maneuver): Double = if (path.isEmpty()) 0.0 else cumulative[maneuver.pathIndex.coerceIn(0, path.lastIndex)]
 
-    fun update(position: LatLon): RouteProgress {
-        updateHeading(position)
+    /**
+     * With [allowJump] false (a poor fix), the route is only followed from where it was, never searched whole.
+     * A fix that maps to the end of the route is kept only if it is an arrival (on the route) and [mayArrive]
+     * (the fix is good enough to reach the end); any other fix there is reported as `atEnd` but the tracker
+     * stays where it was, as if the fix had not come.
+     */
+    fun update(position: LatLon, allowJump: Boolean = true, mayArrive: Boolean = true): RouteProgress {
+        val newHeading = measureHeading(position)
         val predicted = lastAlong + (lastPosition?.distanceTo(position) ?: 0.0)
-        val window = match(position, lastAlong - BACK_METERS, lastAlong + AHEAD_METERS, predicted)
-        val skipped = if (window == null || window.offMeters > ON_ROUTE_METERS) {
-            match(position, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, predicted)?.takeIf { it.offMeters <= ON_ROUTE_METERS }
+        val window = match(position, lastAlong - BACK_METERS, lastAlong + AHEAD_METERS, predicted, newHeading?.second ?: heading)
+        val skipped = if (allowJump && (window == null || window.offMeters > ON_ROUTE_METERS)) {
+            match(position, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, predicted, newHeading?.second ?: heading)
+                ?.takeIf { it.offMeters <= ON_ROUTE_METERS }
         } else {
             null
         }
         val matched = skipped ?: window ?: Match(0.0, path.firstOrNull()?.distanceTo(position) ?: 0.0)
         // A jump can go back as well as ahead; the maneuvers passed are counted afresh.
-        if (skipped != null) passed = -1
+        var newPassed = if (skipped != null) -1 else passed
         val maneuvers = route.maneuvers
-        while (passed + 1 < maneuvers.size && alongOf(maneuvers[passed + 1]) <= matched.alongMeters) passed++
-        lastAlong = matched.alongMeters
-        lastPosition = position
+        while (newPassed + 1 < maneuvers.size && alongOf(maneuvers[newPassed + 1]) <= matched.alongMeters) newPassed++
+        val atEnd = pathMeters - matched.alongMeters <= ARRIVAL_METERS
+        val arrived = atEnd && matched.offMeters <= ON_ROUTE_METERS
+
+        if (!atEnd || (arrived && mayArrive)) {
+            newHeading?.let {
+                headingFrom = it.first
+                heading = it.second
+            }
+            passed = newPassed
+            lastAlong = matched.alongMeters
+            lastPosition = position
+        }
 
         val left = if (pathMeters > 0.0) (1 - matched.alongMeters / pathMeters).coerceIn(0.0, 1.0) else 0.0
         return RouteProgress(
@@ -86,24 +107,22 @@ class RouteTracker(val route: Route) {
             offMeters = matched.offMeters,
             remainingMeters = route.lengthMeters * left,
             remainingSeconds = route.durationSeconds * left,
-            next = maneuvers.getOrNull(passed + 1)?.let { maneuver ->
-                UpcomingManeuver(passed + 1, maneuver, (alongOf(maneuver) - matched.alongMeters).coerceAtLeast(0.0))
+            next = maneuvers.getOrNull(newPassed + 1)?.let { maneuver ->
+                UpcomingManeuver(newPassed + 1, maneuver, (alongOf(maneuver) - matched.alongMeters).coerceAtLeast(0.0))
             },
-            arrived = pathMeters - matched.alongMeters <= ARRIVAL_METERS && matched.offMeters <= ON_ROUTE_METERS,
+            arrived = arrived,
+            atEnd = atEnd,
         )
     }
 
-    private fun updateHeading(position: LatLon) {
-        val from = headingFrom
-        if (from == null) {
-            headingFrom = position
-            return
-        }
+    /**
+     * Where the heading would be measured from, and the heading, once [position] is taken in;
+     * null when it stays as it is. The very first fix only sets where to measure from.
+     */
+    private fun measureHeading(position: LatLon): Pair<LatLon, Vec?>? {
+        val from = headingFrom ?: return position to heading
         val moved = LocalFrame(from).point(position)
-        if (moved.length >= HEADING_METERS) {
-            heading = moved.unit()
-            headingFrom = position
-        }
+        return if (moved.length >= HEADING_METERS) position to moved.unit() else null
     }
 
     private data class Match(val alongMeters: Double, val offMeters: Double, val direction: Vec = Vec(0.0, 0.0))
@@ -112,7 +131,7 @@ class RouteTracker(val route: Route) {
      * The point of the segments between [from] and [to] (along the path) that [position] is
      * on: one of the nearest, preferring the way the walker heads, then [predicted].
      */
-    private fun match(position: LatLon, from: Double, to: Double, predicted: Double): Match? {
+    private fun match(position: LatLon, from: Double, to: Double, predicted: Double, walking: Vec?): Match? {
         if (path.size < 2) return null
         val frame = LocalFrame(position)
         val matches = ArrayList<Match>()
@@ -127,7 +146,6 @@ class RouteTracker(val route: Route) {
         val nearest = matches.minOfOrNull { it.offMeters } ?: return null
         val near = matches.filter { it.offMeters <= nearest + TIE_METERS }
         // Two passes along one street are equally near; the walker's heading tells them apart.
-        val walking = heading
         val sameWay = if (walking == null) {
             emptyList()
         } else {

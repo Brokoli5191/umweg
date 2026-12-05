@@ -3,11 +3,13 @@ package app.brokoli5191.umweg
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.appcompat.app.AppCompatDelegate
 import app.brokoli5191.umweg.core.data.settings.Appearance
 import app.brokoli5191.umweg.core.design.map.MapSetup
 import app.brokoli5191.umweg.feature.navigate.NavigationHost
 import app.brokoli5191.umweg.feature.navigate.NavigationSession
+import app.brokoli5191.umweg.feature.navigate.createNotificationChannels
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -36,6 +38,13 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
         scope.launch { container.trimCache() }
     }
 
+    // The system's language changed, or from Android 13 the app's: the channel names follow.
+    // They are first made by MainActivity, once AppCompat has applied the stored app language.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        createNotificationChannels(this)
+    }
+
     /**
      * Light or dark as set: through AppCompat's night mode, so the screens, the window, the
      * system bars and platform dialogs (the map's attribution) agree. The setting is read
@@ -51,6 +60,8 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
     }
 
     override val navigation: NavigationSession get() = container.navigation
+
+    override fun localized(context: Context): Context = context.inAppLocales()
 
     /** The app as a notification opens it: back to the screen in front, or a new one. */
     override fun appIntent(context: Context, stopId: String?): Intent =

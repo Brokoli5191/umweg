@@ -17,7 +17,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -55,22 +58,27 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +87,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.design.component.InkButton
 import app.brokoli5191.umweg.core.design.component.WebPicture
 import app.brokoli5191.umweg.core.design.format.Formats
+import app.brokoli5191.umweg.core.design.format.UnitSystem
+import app.brokoli5191.umweg.core.design.format.rememberSystemLocale
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.map.MapOverlay
@@ -87,17 +97,14 @@ import app.brokoli5191.umweg.core.design.map.MapStop
 import app.brokoli5191.umweg.core.design.map.UmwegMap
 import app.brokoli5191.umweg.core.design.map.rememberUmwegMapState
 import app.brokoli5191.umweg.core.design.stop.StopSheet
+import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
-import app.brokoli5191.umweg.core.design.stop.label
+import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.flow.drop
 
 /**
@@ -111,7 +118,18 @@ fun NavigateRoute(viewModel: NavigateViewModel, modifier: Modifier = Modifier) {
         viewModel.onVisibleChange(true)
         onStopOrDispose { viewModel.onVisibleChange(false) }
     }
-    NavigateScreen(state, viewModel, modifier)
+    // "End" and "done" end the walk; the service may be gone by then (it stops at the arrival), so the
+    // arrival and the places passed are taken out of the shade here.
+    val context = LocalContext.current
+    val actions = remember(viewModel, context) {
+        object : NavigateActions by viewModel {
+            override fun onEnd() {
+                viewModel.onEnd()
+                NavigationNotifications.cancelAlong(context)
+            }
+        }
+    }
+    NavigateScreen(state, actions, modifier)
 }
 
 /**
@@ -125,7 +143,12 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
     val mapState = rememberUmwegMapState()
     var bannerHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
-    val mapStops = (state.stops.map { it.poi } + state.others).map { MapStop(it.id, it.position, it.category.glyph, it.title()) }
+    // Built again only when the places or the language change, not on every position fix.
+    val resources = LocalContext.current.resources
+    val configuration = LocalConfiguration.current
+    val mapStops = remember(state.stops, state.others, resources, configuration) {
+        (state.stops.map { it.poi } + state.others).map { MapStop(it.id, it.position, it.category.glyph, it.title(resources)) }
+    }
     val overlay = MapOverlay(
         route = state.route,
         destination = state.destination,
@@ -158,13 +181,16 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             bottom = bottomHeight.toDp(),
         )
     }
-    Box(modifier.fillMaxSize().background(colors.paper)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(colors.paper)) {
+        val windowHeight = maxHeight
         UmwegMap(
             Modifier.fillMaxSize(),
             state = mapState,
             overlay = overlay,
             contentPadding = contentPadding,
             onStopClick = actions::onStopClick,
+            // The map buttons sit where the attribution's "i" would be: it goes beside them.
+            attributionEndInset = if (state.arrived) 0.dp else MapButtonSize + MapButtonMargin,
         )
         Column(Modifier.fillMaxSize()) {
             if (!state.arrived) Banner(state, Modifier.onSizeChanged { bannerHeight = it.height })
@@ -185,11 +211,13 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-                            .padding(12.dp),
+                            .padding(MapButtonMargin),
                     )
                 }
             }
-            Column(Modifier.onSizeChanged { bottomHeight = it.height }) {
+            // At most half the window, so the map keeps room; the bar is measured first and is
+            // never cut, the card above it gives way (in landscape at large text, mainly).
+            Column(Modifier.heightIn(max = windowHeight * BottomShare).onSizeChanged { bottomHeight = it.height }) {
                 AnimatedContent(
                     targetState = state.passing.takeUnless { state.arrived },
                     transitionSpec = {
@@ -197,6 +225,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                         (slideInVertically(rise) { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut()) using SizeTransform(clip = false)
                     },
                     contentKey = { it?.id },
+                    modifier = Modifier.weight(1f, fill = false),
                     label = "passing",
                 ) { stop ->
                     if (stop != null) PassingCard(stop, onClick = { actions.onStopClick(stop.id) })
@@ -209,7 +238,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             }
         }
     }
-    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss) }
+    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss, loading = state.selectedLoading) }
 }
 
 /**
@@ -221,6 +250,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
 private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
+    val units = UnitSystem.forDevice(locale, rememberSystemLocale())
     val shape = MaterialTheme.shapes.large
     val surface = if (colors.isDark) colors.paperRaised else colors.ink
     val content = if (colors.isDark) colors.ink else colors.paper
@@ -244,12 +274,13 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
                 Text(
                     text = stringResource(if (state.rerouting) R.string.nav_rerouting else R.string.nav_waiting),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyLarge,
+                    // No lone last word on a line at large text.
+                    style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
                     color = content,
                 )
             } else {
                 Text(
-                    text = Formats.distance(next.distanceMeters, locale),
+                    text = Formats.distance(next.distanceMeters, locale, units),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 28.sp,
                         lineHeight = 34.sp,
@@ -265,7 +296,7 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyLarge,
                     color = content,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -282,12 +313,14 @@ private fun ProgressRail(stops: List<RailStop>, walked: Float, modifier: Modifie
     val colors = UmwegTheme.colors
     val stopGlyph = painterResource(Glyph.MarkerRailStop.drawable)
     val description = stringResource(R.string.nav_progress)
+    // The places passed, not the percentage: that changes with every fix and TalkBack would keep talking.
+    val passed = if (stops.isEmpty()) null else pluralStringResource(R.plurals.nav_progress_state, stops.size, stops.count { it.reached }, stops.size)
     Canvas(
         modifier
             .width(RailWidth)
             .semantics {
                 contentDescription = description
-                progressBarRangeInfo = ProgressBarRangeInfo(walked, 0f..1f)
+                if (passed != null) stateDescription = passed
             },
     ) {
         val x = size.width / 2
@@ -358,7 +391,7 @@ private fun MapButtons(state: NavigateUiState, actions: NavigateActions, modifie
 @Composable
 private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
-    val category = stringResource(stop.category.label)
+    val category = stop.category.displayLabel()
     val shape = MaterialTheme.shapes.large
     Row(
         modifier
@@ -376,9 +409,9 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
         Thumbnail(stop)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.nav_passing), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
-            HandTitle(stop.name ?: category, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            if (stop.name != null) {
+            Text(stringResource(R.string.nav_passing), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
+            HandTitle(stop.title(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
+            if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
         }
@@ -405,44 +438,86 @@ private fun Thumbnail(stop: Poi) {
     }
 }
 
-/** Time and distance left, the arrival time, the extra time of the detours ahead, and the end button. */
+/**
+ * Time and distance left, the arrival time, the extra time of the detours ahead, and the end button.
+ * Every value is joined by no-break spaces and has no hyphens, so a value is never split: when the
+ * extra time does not fit whole beside the time left, it moves under it, at the end.
+ */
 @Composable
 private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
-    val clock = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
-    val arrival = clock.format(Instant.ofEpochMilli(state.arrivalMillis).atZone(ZoneId.systemDefault()))
-    val numbers = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR)
+    val system = rememberSystemLocale()
+    val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current, system))
+    val numbers = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR, hyphens = Hyphens.None)
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                Text(
-                    text = Formats.duration(state.remainingSeconds, locale),
-                    style = numbers.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
-                    color = colors.ink,
-                    maxLines = 1,
-                )
-                Text(
-                    text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale), stringResource(R.string.nav_arrival, arrival)),
-                    style = numbers.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
-                val extra = when (val extra = state.extra) {
-                    ExtraTime.Direct -> stringResource(R.string.nav_extra_direct)
-                    ExtraTime.Done -> stringResource(R.string.nav_extra_done)
-                    is ExtraTime.Left -> stringResource(R.string.nav_extra, Formats.duration(extra.seconds, locale))
+            TimeAndExtra(Modifier.weight(1f)) {
+                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                    Text(
+                        text = Formats.duration(state.remainingSeconds, locale),
+                        style = numbers.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+                        color = colors.ink,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival)),
+                        style = numbers.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                        color = colors.inkMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(extra, style = numbers.copy(fontSize = 18.sp, lineHeight = 24.sp), color = colors.ink, maxLines = 1)
-                Text(stringResource(R.string.nav_detour), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
+                Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                    // A hairline between the two: side by side, "41 min" and "walked" would read as one phrase.
+                    Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).width(1.dp).fillMaxHeight().background(colors.hairline))
+                    Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
+                        val extra = when (val extra = state.extra) {
+                            ExtraTime.Direct -> stringResource(R.string.nav_extra_direct)
+                            ExtraTime.Done -> stringResource(R.string.nav_extra_done)
+                            is ExtraTime.Left -> stringResource(R.string.nav_extra, Formats.duration(extra.seconds, locale))
+                        }
+                        Text(extra, style = numbers.copy(fontSize = 18.sp, lineHeight = 24.sp), color = colors.ink, maxLines = 2)
+                        // "no detour" reads on its own; under "detour" it would say "direct detour".
+                        if (state.extra != ExtraTime.Direct) {
+                            Text(stringResource(R.string.nav_detour), style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted, maxLines = 1)
+                        }
+                    }
+                }
             }
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onEnd) {
                 GlyphIcon(Glyph.UiEnd, contentDescription = stringResource(R.string.nav_end))
+            }
+        }
+    }
+}
+
+/**
+ * Two blocks, the time left and the extra time: side by side (the extra one at the end) when both
+ * fit whole in the width, else the second under the first, at the end. So no value is ever
+ * squeezed, split or cut to make them share a line. (A FlowRow does not do this, and a text's
+ * minimum intrinsic width breaks at no-break spaces, so it cannot tell what fits.)
+ */
+@Composable
+private fun TimeAndExtra(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val (time, extra) = measurables
+        val width = constraints.maxWidth
+        val extraWidth = extra.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
+        val beside = time.maxIntrinsicWidth(Constraints.Infinity) + extraWidth <= width
+        val extraPlaceable = extra.measure(Constraints(maxWidth = extraWidth))
+        val timePlaceable = time.measure(Constraints(maxWidth = if (beside) width - extraWidth else width))
+        if (beside) {
+            val height = maxOf(timePlaceable.height, extraPlaceable.height)
+            layout(width, height) {
+                timePlaceable.place(0, (height - timePlaceable.height) / 2)
+                extraPlaceable.place(width - extraWidth, (height - extraPlaceable.height) / 2)
+            }
+        } else {
+            layout(width, timePlaceable.height + extraPlaceable.height) {
+                timePlaceable.place(0, 0)
+                extraPlaceable.place(width - extraWidth, timePlaceable.height)
             }
         }
     }
@@ -517,5 +592,9 @@ private val RailMargin = 8.dp
 private val BannerMinHeight = 72.dp
 private val BannerGlyphSize = 40.dp
 private val MapButtonSize = 48.dp
+private val MapButtonMargin = 12.dp
 private val ThumbnailSize = 56.dp
 private val PanelRadius = 28.dp
+
+/** The most of the window the card and the bar may take together, so the map keeps room. */
+private const val BottomShare = 0.5f

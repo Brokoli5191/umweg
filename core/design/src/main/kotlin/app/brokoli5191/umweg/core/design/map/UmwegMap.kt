@@ -2,24 +2,33 @@ package app.brokoli5191.umweg.core.design.map
 
 import android.graphics.RectF
 import android.view.Gravity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -44,30 +53,33 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.brokoli5191.umweg.core.design.BuildConfig
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
+import app.brokoli5191.umweg.core.design.text.uiLanguageCode
 import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.coroutines.resume
 import kotlin.math.cos
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -76,17 +88,24 @@ import org.maplibre.android.maps.Style
 
 /**
  * The full-screen basemap: MapLibre with the paper or night style, following the theme live
- * while keeping the camera, labels in the app language, and the attribution visible above
- * [contentPadding]. Draws [overlay] as map layers; [state] moves the camera.
+ * while keeping the camera, labels in the app language, and the attribution above
+ * [contentPadding]: its text over the first maps of each start of the app until they have been
+ * seen for five seconds or are first touched (see [AttributionFold]), its "i" always. Draws
+ * [overlay] as map layers; [state] moves the camera.
  *
  * Screen readers reach the map after the controls laid over it, and open its stops through
  * actions on it, one per stop. Its motion follows the system's animation scale: Compose's
  * animations do by themselves, the camera checks it (see [UmwegMapState]).
  *
  * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
- *   target out from under them, and the attribution sits above the bottom edge.
+ *   target out from under them, and the attribution sits above the bottom part and after the
+ *   start part. It is at most 1.3 times larger than the default text, whatever the font scale.
  * @param onStopClick a stop of [overlay] was tapped, or opened by a screen reader; gets its id.
+ * @param attributionEndInset room kept free at the end edge for the attribution's "i" icon,
+ *   for controls laid over the map there. The icon's touch target is 48 dp and reaches
+ *   up to 13.5 dp further out than the icon, over this room, but not past the screen's edge.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UmwegMap(
     modifier: Modifier = Modifier,
@@ -94,13 +113,25 @@ fun UmwegMap(
     overlay: MapOverlay = MapOverlay(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onStopClick: (String) -> Unit = {},
+    attributionEndInset: Dp = 0.dp,
 ) {
     val colors = UmwegTheme.colors
     val description = stringResource(R.string.map_content_description)
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    // The bars and the cutout, not the keyboard: with a search field focused the attribution
+    // must stay at the bottom of the screen, not ride up into the middle of it.
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
-    val attributionPadding = PaddingValues(start = insets.calculateStartPadding(layoutDirection) + 12.dp, bottom = attributionBottom + 10.dp)
+    // The text wraps before the "i" button at the other end, on the same row, however large the font:
+    // it keeps clear of the icon itself, not of the empty part of its 48 dp target.
+    // At the start it keeps clear of what the screen lays over the map there (the walk's rail,
+    // which itself sits inside the insets).
+    val attributionIconMargin = insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap
+    val attributionPadding = PaddingValues(
+        start = insets.calculateStartPadding(layoutDirection) + contentPadding.calculateStartPadding(layoutDirection) + 12.dp,
+        end = AttributionTarget.iconInnerEdge(attributionIconMargin) + AttributionGap,
+        bottom = attributionBottom + 10.dp,
+    )
     val context = LocalContext.current
     if (LocalInspectionMode.current) {
         val standIn = LocalMapStandIn.current
@@ -110,6 +141,8 @@ fun UmwegMap(
             val style = remember(colors.isDark) { MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL) }
             Box(modifier.semantics { contentDescription = description }) {
                 standIn(contentPadding)
+                // Always shown here, without folding away, so its look stays reviewable in the
+                // previews and the screenshot gallery.
                 MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
             }
         }
@@ -118,7 +151,7 @@ fun UmwegMap(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // The language the UI is actually shown in, not the system's: a system language without
     // a translation falls back to English, and so do the labels.
-    val language = stringResource(R.string.ui_language)
+    val language = uiLanguageCode()
     val currentLanguage by rememberUpdatedState(language)
     val currentColors by rememberUpdatedState(colors)
     val style = remember(colors.isDark) {
@@ -128,7 +161,7 @@ fun UmwegMap(
         val options = MapLibreMapOptions.createFromAttributes(context)
             .foregroundLoadColor(colors.paper.toArgb())
             .logoEnabled(false)
-        MapView(context, options).also { it.onCreate(null) }
+        UmwegMapView(context, options).also { it.onCreate(null) }
     }
     DisposableEffect(lifecycle, mapView) {
         val bridge = MapViewLifecycle(mapView)
@@ -175,17 +208,18 @@ fun UmwegMap(
     }
 
     // A new route is drawn in once; after a theme switch it is simply there.
-    var revealed by remember { mutableStateOf<List<LatLon>>(emptyList()) }
+    // The state remembers it, so a map made again for the same route (the screen came back,
+    // the device turned) does not draw it in again.
     LaunchedEffect(layers, overlay.route) {
         val current = layers ?: return@LaunchedEffect
         current.setRoute(overlay.route)
-        if (overlay.route.isEmpty() || overlay.route == revealed) {
+        if (overlay.route.isEmpty() || overlay.route.hashCode() == state.revealedRoute) {
             current.setReveal(1f)
             return@LaunchedEffect
         }
         current.setReveal(0f)
         Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
-        revealed = overlay.route
+        state.revealedRoute = overlay.route.hashCode()
     }
     LaunchedEffect(layers, overlay.baseline) {
         layers?.setBaseline(overlay.baseline)
@@ -194,14 +228,14 @@ fun UmwegMap(
         layers?.setMarkers(overlay)
     }
 
-    // New stops pop in one after another; the ones already shown stay as they are.
-    var shownStops by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // New stops pop in one after another; the ones already shown stay as they are, also in a
+    // map made again (see the route above).
     LaunchedEffect(layers, overlay.stops) {
         val current = layers ?: return@LaunchedEffect
         val stops = overlay.stops
-        val fresh = stops.map { it.id }.filterNot { it in shownStops }
+        val fresh = stops.map { it.id }.filterNot { it in state.shownStops }
         // Counted as shown at once: interrupted by newer stops, they are simply there.
-        shownStops = stops.map { it.id }.toSet()
+        state.shownStops = stops.map { it.id }.toSet()
         if (fresh.isEmpty()) {
             current.setStops(stops)
         } else {
@@ -217,12 +251,45 @@ fun UmwegMap(
             current.setStops(stops)
         }
     }
+    // The attribution text counts its five seconds while it can be seen: the map drawn and
+    // resumed, its window focused (no sheet or dialog over it), the keyboard closed (the text
+    // stays at the bottom of the screen, under an open keyboard).
+    val fold = AttributionFold.process
+    val visible = layers != null && LocalWindowInfo.current.isWindowFocused && !WindowInsets.isImeVisible
+    LaunchedEffect(lifecycle, visible) {
+        if (!visible || fold.folded) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            fold.resume()
+            try {
+                while (!fold.folded) {
+                    delay(fold.remainingMillis().coerceAtLeast(1L))
+                    fold.check()
+                }
+            } finally {
+                fold.pause()
+            }
+        }
+    }
     val currentOnStopClick by rememberUpdatedState(onStopClick)
-    val stopActions = overlay.stops.map { stop -> stop.id to stringResource(R.string.map_open_stop, stop.label) }
+    // androidx.core has 32 resource ids for custom actions, and the other places of a walk can be
+    // hundreds: the first stops in the list, the route's, get one (see MapAccessibility).
+    val resources = LocalResources.current
+    val stopActions = MapAccessibility.actions(
+        overlay.stops.take(MapAccessibility.MAX_STOP_ACTIONS).map { it.id to it.label },
+        open = { name -> resources.getString(R.string.map_open_stop, name) },
+        openNumbered = { name, n -> resources.getString(R.string.map_open_stop_numbered, name, n) },
+    )
+    val mapAccessibility = remember(mapView) { MapAccessibility(mapView) }
     val hitRadius = with(density) { StopHitRadius.toPx() }
     DisposableEffect(map) {
         val m = map ?: return@DisposableEffect onDispose {}
+        // Any touch on the map folds the attribution text away: a pan or a zoom moves the
+        // camera by a gesture, a tap is a click.
+        val moved = MapLibreMap.OnCameraMoveStartedListener { reason ->
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) fold.touch()
+        }
         val listener = MapLibreMap.OnMapClickListener { latLng ->
+            fold.touch()
             val point = m.projection.toScreenLocation(latLng)
             val area = RectF(point.x - hitRadius, point.y - hitRadius, point.x + hitRadius, point.y + hitRadius)
             val id = m.queryRenderedFeatures(area, OverlayLayers.STOPS).firstNotNullOfOrNull { it.getStringProperty(OverlayLayers.ID) }
@@ -230,24 +297,37 @@ fun UmwegMap(
             id != null
         }
         m.addOnMapClickListener(listener)
-        onDispose { m.removeOnMapClickListener(listener) }
+        m.addOnCameraMoveStartedListener(moved)
+        onDispose {
+            m.removeOnMapClickListener(listener)
+            m.removeOnCameraMoveStartedListener(moved)
+        }
     }
 
-    // MapLibre's attribution control ("i", opens the source list) sits at the bottom end.
+    // MapLibre's attribution control ("i", opens the source list) sits at the bottom end. Its
+    // left and right margins are start and end (the MapView takes Compose's layout direction),
+    // so the safe-area insets and the inset for the controls go by direction, not by side.
+    // The control is a 48 dp target around the 21 dp icon: its margins are smaller by the
+    // difference, so the icon stays where it was (see AttributionTarget.margin).
     val margin = with(density) {
         intArrayOf(
-            (insets.calculateLeftPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
+            (insets.calculateStartPadding(layoutDirection) + AttributionGap).roundToPx(),
             0,
-            (insets.calculateRightPadding(LayoutDirection.Ltr) + AttributionGap).roundToPx(),
-            (attributionBottom + AttributionGap).roundToPx(),
+            AttributionTarget.margin(attributionIconMargin).roundToPx(),
+            AttributionTarget.margin(attributionBottom + AttributionGap).roundToPx(),
         )
     }
-    val attributionTint = colors.inkMuted.toArgb()
+    val attributionTint = MapAttributionColors.text(colors).toArgb()
     LaunchedEffect(map, attributionTint, margin.toList()) {
         val ui = map?.uiSettings ?: return@LaunchedEffect
         ui.setAttributionTintColor(attributionTint)
         ui.attributionGravity = Gravity.BOTTOM or Gravity.END
         ui.setAttributionMargins(margin[0], margin[1], margin[2], margin[3])
+        // Every screen is north-up and flat: no way to turn or tilt the map, and no compass
+        // (it would sit under the headers) to put it right again.
+        ui.isRotateGesturesEnabled = false
+        ui.isTiltGesturesEnabled = false
+        ui.isCompassEnabled = false
     }
     Box(
         modifier.semantics {
@@ -257,17 +337,20 @@ fun UmwegMap(
     ) {
         AndroidView(
             factory = { mapView },
-            modifier = Modifier.fillMaxSize().semantics {
-                contentDescription = description
-                customActions = stopActions.map { (id, label) ->
-                    CustomAccessibilityAction(label) {
-                        currentOnStopClick(id)
-                        true
-                    }
-                }
-            },
+            modifier = Modifier.fillMaxSize(),
+            // On the view itself: semantics set on this modifier do not reach TalkBack.
+            update = { mapAccessibility.update(description, stopActions) { id -> currentOnStopClick(id) } },
         )
-        MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
+        // A short fade, which Compose skips with the system's animations off. A screen reader
+        // focused on the text moves on from where it was once the text is gone.
+        AnimatedVisibility(
+            visible = !fold.folded,
+            modifier = Modifier.align(Alignment.BottomStart).padding(attributionPadding),
+            enter = EnterTransition.None,
+            exit = fadeOut(tween(FoldMillis)),
+        ) {
+            MapAttribution(style.attribution)
+        }
     }
 }
 
@@ -278,6 +361,9 @@ fun UmwegMap(
  * MapLibre GL JS from the same style under the real screen this way (tools/hero).
  */
 val LocalMapStandIn = staticCompositionLocalOf<(@Composable (contentPadding: PaddingValues) -> Unit)?> { null }
+
+/** How long the attribution text takes to fade away. */
+private const val FoldMillis = 400
 
 /** How long the route line takes to draw in (docs/SPEC.md, section 2, "Motion"). */
 private const val RevealMillis = 900
@@ -299,16 +385,29 @@ private val StopHitRadius: Dp = 24.dp
 private val CameraMargin: Dp = 40.dp
 private val AttributionGap: Dp = 8.dp
 
-/** The basemap attribution, always visible (docs/SPEC.md, section 3). */
+/**
+ * The basemap attribution text (docs/SPEC.md, section 3). Over a real map it folds away after
+ * its first seconds ([AttributionFold]); MapLibre's "i" lists the sources from then on.
+ */
 @Composable
 private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier,
-        style = MaterialTheme.typography.labelSmall,
-        color = UmwegTheme.colors.inkMuted,
-    )
+    val colors = UmwegTheme.colors
+    val density = LocalDensity.current
+    // The text follows the font scale only up to 1.3: the attribution must stay a line or two
+    // (docs/SPEC.md, section 3), not a block over the map.
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MaxAttributionFontScale))) {
+        Text(
+            // A "©" at the end of a line is no use: it goes with the word after it.
+            text = text.replace("© ", "©\u00A0"),
+            modifier = modifier.background(MapAttributionColors.backdrop(colors), MaterialTheme.shapes.extraSmall).padding(horizontal = 4.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MapAttributionColors.text(colors),
+        )
+    }
 }
+
+/** How much larger than the default the attribution text gets at most with the system's font scale. */
+private const val MaxAttributionFontScale = 1.3f
 
 /**
  * Previews cannot run MapLibre. They get the bare paper with the route sketched on it, fitted

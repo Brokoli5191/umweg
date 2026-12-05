@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -58,20 +57,26 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.component.LinkKind
+import app.brokoli5191.umweg.core.design.component.linkClickLabel
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.shape.HandDrawnOutline
 import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
+import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
-import app.brokoli5191.umweg.core.design.stop.label
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.unbreakable
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
+import app.brokoli5191.umweg.core.design.text.uiLanguageCode
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Category
 import java.util.Locale
@@ -92,6 +97,18 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         viewModel.onShown()
         onStopOrDispose {}
     }
+    SettingsPages(state, viewModel, onLicensesShown = viewModel::onLicensesShown, onBack = onBack, modifier = modifier)
+}
+
+/** The pages of [SettingsRoute] over a [state]; [onLicensesShown] asks for the licenses to be read. */
+@Composable
+internal fun SettingsPages(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    onLicensesShown: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
     // The id of the license shown on the License page.
     var license by rememberSaveable { mutableStateOf<String?>(null) }
@@ -101,7 +118,13 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
     }
     BackHandler(onBack = back)
     LaunchedEffect(page) {
-        if (page == SettingsPage.Licenses || page == SettingsPage.License) viewModel.onLicensesShown()
+        if (page == SettingsPage.Licenses || page == SettingsPage.License) onLicensesShown()
+    }
+    // A license id that no license has any more (the list changed since it was opened): there is
+    // nothing to show, so go back, as Back would. Not while the licenses are still being read.
+    LaunchedEffect(page, license, state.licenses) {
+        val licenses = state.licenses
+        if (page == SettingsPage.License && licenses != null && licenses.none { it.id == license }) back()
     }
     AnimatedContent(
         targetState = page,
@@ -110,7 +133,7 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         label = "settings page",
     ) { shown ->
         when (shown) {
-            SettingsPage.Main -> SettingsScreen(state, viewModel, onOpen = { page = it }, onBack = back)
+            SettingsPage.Main -> SettingsScreen(state, actions, onOpen = { page = it }, onBack = back)
             SettingsPage.Cities -> CitiesScreen(state, onBack = back)
             SettingsPage.Attribution -> AttributionScreen(state, onLicenses = { page = SettingsPage.Licenses }, onBack = back)
             SettingsPage.Licenses -> LicensesScreen(
@@ -149,13 +172,16 @@ fun SettingsScreen(
 ) {
     val colors = UmwegTheme.colors
     SettingsPageLayout(stringResource(R.string.settings_title), onBack, modifier) {
-        Section(R.string.settings_appearance) {
-            InkChoices(
-                options = Appearance.entries,
-                selected = state.appearance,
-                label = { stringResource(it.label) },
-                onSelect = actions::onAppearanceChange,
-            )
+        // Until the stored settings arrive there is nothing true to show for these two.
+        if (state.loaded) {
+            Section(R.string.settings_appearance) {
+                InkChoices(
+                    options = Appearance.entries,
+                    selected = state.appearance,
+                    label = { stringResource(it.label) },
+                    onSelect = actions::onAppearanceChange,
+                )
+            }
         }
         Section(R.string.settings_language) {
             LanguageChoices(state.languages, state.language, actions::onLanguageChange)
@@ -176,19 +202,21 @@ fun SettingsScreen(
                 )
             }
         }
-        Section(R.string.settings_categories) {
-            for (category in SwitchableCategories) {
-                CategorySwitch(category, shown = category !in state.hidden) { actions.onCategoryShownChange(category, it) }
+        if (state.loaded) {
+            Section(R.string.settings_categories) {
+                for (category in SwitchableCategories) {
+                    CategorySwitch(category, shown = category !in state.hidden) { actions.onCategoryShownChange(category, it) }
+                }
             }
         }
         Section(R.string.settings_more) {
             PageLink(
-                title = stringResource(R.string.settings_cities),
+                title = stringResource(R.string.settings_cities_link),
                 detail = cityNames(state.cities),
                 onClick = { onOpen(SettingsPage.Cities) },
             )
             PageLink(
-                title = stringResource(R.string.settings_attribution),
+                title = stringResource(R.string.settings_attribution_link),
                 detail = stringResource(R.string.settings_version, state.version),
                 onClick = { onOpen(SettingsPage.Attribution) },
             )
@@ -203,7 +231,7 @@ fun CitiesScreen(state: SettingsUiState, onBack: () -> Unit, modifier: Modifier 
         if (state.cities.isEmpty()) {
             Text(
                 stringResource(R.string.settings_no_cities),
-                modifier = Modifier.padding(horizontal = PageMargin),
+                modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = SectionGap),
                 style = MaterialTheme.typography.bodyLarge,
                 color = UmwegTheme.colors.inkMuted,
             )
@@ -232,7 +260,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_code),
-                    detail = stringResource(R.string.credits_code_detail),
+                    detail = stringResource(R.string.credits_code_detail, stringResource(R.string.credits_license_gpl).unbreakable()),
                     link = state.repoUrl.takeIf { it.isNotEmpty() },
                 ),
             )
@@ -240,19 +268,21 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_artwork),
-                    detail = stringResource(R.string.credits_artwork_detail, app),
+                    detail = stringResource(R.string.credits_artwork_detail, app, stringResource(R.string.credits_license_cc_by_sa).unbreakable()),
                     link = stringResource(R.string.credits_link_cc_by_sa),
+                    kind = LinkKind.License,
                 ),
             )
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_font),
-                    detail = stringResource(R.string.credits_font_detail, app),
+                    detail = stringResource(R.string.credits_font_detail, app, stringResource(R.string.credits_license_ofl).unbreakable()),
                     link = stringResource(R.string.credits_link_ofl),
+                    kind = LinkKind.License,
                 ),
             )
             PageLink(
-                title = stringResource(R.string.settings_licenses),
+                title = stringResource(R.string.settings_licenses_link),
                 detail = stringResource(R.string.settings_licenses_detail),
                 onClick = onLicenses,
             )
@@ -266,38 +296,45 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
     }
 }
 
-/** A pack's name, its own attribution lines and its data sets, each linked where it can be. */
+/**
+ * A pack's name, its data sets and then its own attribution lines, each linked where it can be.
+ * A source's notice is left out where an attribution line says the same.
+ */
 @Composable
-private fun CityCredits(pack: CityPack) {
+internal fun CityCredits(pack: CityPack) {
     val languages = uiLanguages(pack)
     Column(Modifier.fillMaxWidth().padding(top = SectionGap)) {
         HandTitle(
             pack.name(languages),
-            modifier = Modifier.padding(horizontal = PageMargin),
+            modifier = Modifier.padding(horizontal = PageMargin, vertical = 4.dp),
             style = MaterialTheme.typography.titleMedium,
+            color = UmwegTheme.colors.inkMuted,
         )
-        Spacer(Modifier.height(4.dp))
         for (source in pack.sources) {
             val name = source.names.inLanguage(languages)
-            val license = source.notice?.let { stringResource(DesignR.string.stop_source_license, source.license, it) } ?: source.license
+            // A license name is one unit: it is never broken over two lines.
+            val licenseName = source.license.unbreakable()
+            val license = source.shownNotice(pack)
+                ?.let { stringResource(DesignR.string.stop_source_license, it, licenseName) } ?: licenseName
             CreditLine(Credit(name, license, source.link))
         }
         for (line in pack.attribution) {
-            CreditLine(Credit(line.text, line.license, line.url))
+            CreditLine(Credit(line.text, line.license?.unbreakable(), line.url))
         }
     }
 }
 
 /**
- * A page of the settings: the back button and the handwritten title, in up to [titleLines]
- * lines, over [body], on paper, clear of the system bars at the top and the sides.
+ * A page of the settings: the back button and the handwritten title, which wraps over up to
+ * [titleLines] lines (it is wide in the hand font, and wider with a large font), over
+ * [body], on paper, clear of the system bars at the top and the sides.
  */
 @Composable
 internal fun SettingsPageFrame(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier,
-    titleLines: Int = 1,
+    titleLines: Int = TITLE_LINES,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = UmwegTheme.colors
@@ -311,13 +348,16 @@ internal fun SettingsPageFrame(
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = PageMargin, top = 4.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
             IconButton(onClick = onBack) {
                 GlyphIcon(Glyph.UiBack, contentDescription = stringResource(R.string.settings_back))
             }
             Spacer(Modifier.width(4.dp))
-            HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = titleLines)
+            // A one-line title is centred on the button, a longer one starts level with it.
+            Box(Modifier.heightIn(min = TitleRowHeight), contentAlignment = Alignment.CenterStart) {
+                HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = titleLines)
+            }
         }
         body()
     }
@@ -359,7 +399,7 @@ internal fun Section(@StringRes title: Int, content: @Composable ColumnScope.() 
 @Composable
 private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
     val colors = UmwegTheme.colors
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = rememberUiLocale()
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = PageMargin - ChoicePadding).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -439,7 +479,7 @@ private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolea
         GlyphIcon(category.glyph, contentDescription = null, tint = if (shown) colors.pen else colors.inkMuted)
         Spacer(Modifier.width(16.dp))
         Text(
-            stringResource(category.label),
+            category.displayLabel(),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.ink,
@@ -480,7 +520,7 @@ internal fun CreditLine(credit: Credit) {
                     Modifier
                 } else {
                     Modifier.clickable(
-                        onClickLabel = stringResource(DesignR.string.link_open),
+                        onClickLabel = linkClickLabel(credit.kind),
                         role = Role.Button,
                         onClick = { open(link) },
                     )
@@ -492,7 +532,8 @@ internal fun CreditLine(credit: Credit) {
         Column(Modifier.weight(1f)) {
             Text(credit.name, style = MaterialTheme.typography.bodyLarge, color = if (link == null) colors.ink else colors.pen)
             if (!credit.detail.isNullOrEmpty()) {
-                Text(credit.detail, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+                // No automatic hyphens: they would cut a name in the detail ("OpenStreet-Map").
+                Text(credit.detail, style = MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted)
             }
         }
         if (link != null) {
@@ -504,9 +545,10 @@ internal fun CreditLine(credit: Credit) {
 
 /** The packs' names in the UI language, joined as the language joins a list. */
 @Composable
-private fun cityNames(cities: List<CityPack>): String {
-    val locale = LocalConfiguration.current.locales[0]
-    val language = stringResource(DesignR.string.ui_language)
+internal fun cityNames(cities: List<CityPack>): String {
+    // The UI's locale, not the phone's: a Turkish phone shows the English UI, and "Wien ve Graz" in it.
+    val locale = rememberUiLocale()
+    val language = uiLanguageCode()
     return remember(cities, locale, language) {
         ListFormatter.getInstance(locale).format(cities.map { it.name(listOf(language)) })
     }
@@ -515,7 +557,7 @@ private fun cityNames(cities: List<CityPack>): String {
 /** The UI language first, then the pack's own languages and English. */
 @Composable
 private fun uiLanguages(pack: CityPack): List<String> {
-    val language = stringResource(DesignR.string.ui_language)
+    val language = uiLanguageCode()
     return remember(pack, language) { (listOf(language) + pack.languages + ENGLISH).distinct() }
 }
 
@@ -540,8 +582,15 @@ private val LauncherIcon.label: Int
 internal val PageMargin = 24.dp
 internal val SectionGap = 20.dp
 private val RowMinHeight = 56.dp
+
+/** The height of the back button, which a one-line title is centred on. */
+private val TitleRowHeight = 48.dp
 private val ChoicePadding = 16.dp
 private const val CHOICE_SEED = 41
+
+/** How many lines a page title may take before it ends in an ellipsis. */
+private const val TITLE_LINES = 3
+
 private const val PAGE_FADE_IN_MS = 220
 private const val PAGE_FADE_OUT_MS = 160
 private const val ENGLISH = "en"

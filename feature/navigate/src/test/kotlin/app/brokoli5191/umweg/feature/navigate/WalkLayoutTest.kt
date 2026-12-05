@@ -1,0 +1,195 @@
+package app.brokoli5191.umweg.feature.navigate
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.design.format.Formats
+import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.route.Maneuver
+import app.brokoli5191.umweg.core.wander.route.ManeuverKind
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The walk screen at large text and on a phone on its side: the bottom bar never cuts, splits or
+ * hyphenates a value, and the bar and the map keep their room under a tall passing card.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+class WalkLayoutTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val turn = Maneuver(ManeuverKind.Left, "Turn left.", 100.0, 80.0, pathIndex = 1)
+
+    private fun walking(minutes: Int, extra: ExtraTime) = NavigateUiState(
+        route = listOf(TestWalk.start, TestWalk.end),
+        destination = TestWalk.end,
+        position = Fix(TestWalk.start, bearing = 0f, accuracyMeters = 5f),
+        next = UpcomingManeuver(index = 1, maneuver = turn, distanceMeters = 120.0),
+        remainingMeters = 3_080.0,
+        remainingSeconds = minutes * 60.0,
+        arrivalMillis = 1_780_324_500_000L,
+        extra = extra,
+    )
+
+    private val actions = object : NavigateActions {
+        override fun onEnd() = Unit
+        override fun onShowOthersChange(show: Boolean) = Unit
+        override fun onFollowChange(follow: Boolean) = Unit
+        override fun onStopClick(id: String) = Unit
+        override fun onStopDismiss() = Unit
+    }
+
+    private val current = mutableStateOf(NavigateUiState())
+
+    /** Draws [state] in a window of the given size; a second call shows another state in the same one. */
+    private fun show(state: NavigateUiState, widthDp: Int, heightDp: Int, fontScale: Float) {
+        if (current.value == NavigateUiState()) {
+            RuntimeEnvironment.setFontScale(fontScale)
+            current.value = state
+            compose.setContent {
+                CompositionLocalProvider(LocalInspectionMode provides true) {
+                    UmwegTheme { Box(Modifier.size(widthDp.dp, heightDp.dp)) { NavigateScreen(current.value, actions) } }
+                }
+            }
+        } else {
+            current.value = state
+        }
+        compose.waitForIdle()
+    }
+
+    private fun layouts(): List<Pair<String, TextLayoutResult>> =
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .map { node ->
+                val result = mutableListOf<TextLayoutResult>()
+                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(result)
+                node.config[SemanticsProperties.Text].joinToString("") { it.text } to result.single()
+            }
+
+    /** The texts of the bar: those under the middle of the window, where the banner does not reach. */
+    private fun barTexts(heightDp: Int, density: Float = 1f) = compose.onAllNodes(
+        SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true,
+    ).fetchSemanticsNodes().filter { it.boundsInRoot.top > heightDp * density / 2 }
+        .map { it.config[SemanticsProperties.Text].joinToString("") { text -> text.text } }
+
+    private fun assertNothingCut(heightDp: Int) {
+        val inBar = barTexts(heightDp).toSet()
+        assertTrue("the bar has texts", inBar.size >= 3)
+        for ((text, layout) in layouts().filter { it.first in inBar }) {
+            // (didOverflowWidth is not used: it also says "wider than the text needs" for a paragraph laid out wide.)
+            assertFalse("'$text' is cut at the bottom", layout.didOverflowHeight)
+            for (line in 0 until layout.lineCount) {
+                assertFalse("'$text' line $line is cut", layout.isLineEllipsized(line))
+                assertTrue("'$text' line $line is wider than its box", layout.getLineRight(line) <= layout.size.width + 1f)
+                val end = layout.getLineEnd(line)
+                if (end < text.length) {
+                    val last = text[end - 1]
+                    val next = text[end]
+                    assertFalse("'$text' breaks inside a word at $end", last.isLetterOrDigit() && next.isLetterOrDigit())
+                    assertFalse("'$text' breaks after a hyphen at $end", last == '-' || last == '‐')
+                }
+            }
+        }
+    }
+
+    private fun assertWhole(duration: String) {
+        val layout = layouts().single { it.first == duration }.second
+        assertEquals("'$duration' is on one line", 1, layout.lineCount)
+        assertFalse(layout.didOverflowHeight)
+        assertFalse(layout.isLineEllipsized(0))
+    }
+
+    private fun checkAt2(locale: Locale) {
+        for (minutes in listOf(41, 105)) {
+            for (extra in listOf(ExtraTime.Left(372.0), ExtraTime.Direct, ExtraTime.Done)) {
+                val state = walking(minutes, extra)
+                show(state, 360, 640, 2f)
+                assertNothingCut(640)
+                assertWhole(Formats.duration(state.remainingSeconds, locale))
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun inEnglishAtLargeTextNoValueIsCutOrSplit() = checkAt2(Locale.ENGLISH)
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun inGermanAtLargeTextNoValueIsCutOrSplit() = checkAt2(Locale.GERMAN)
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun atNormalTextTheExtraTimeIsBesideTheTimeLeft() {
+        val state = walking(41, ExtraTime.Left(372.0))
+        show(state, 411, 891, 1f)
+        val time = compose.onNodeWithText(Formats.duration(state.remainingSeconds, Locale.ENGLISH), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val extra = compose.onNodeWithText("+" + Formats.duration(372.0, Locale.ENGLISH), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the extra time starts after the time left ends", extra.left >= time.right)
+        assertTrue("on the same line", extra.top < time.bottom && extra.bottom > time.top)
+    }
+
+    private fun stop() = Poi("p", Category.Historic, TestWalk.start, Attribution(SourceKind.OpenStreetMap), name = "Denkmal für die Gefallenen der Gemeinde Oberhaching-Deisenhofen")
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp")
+    fun onItsSideAtLargeTextTheBarIsWholeAndTheMapKeepsItsRoom() {
+        show(walking(41, ExtraTime.Left(372.0)).copy(passing = stop()), 891, 411, 2f)
+        val arrival = compose.onAllNodes(SemanticsMatcher("the arrival line") { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("arrive") } == true
+        }, useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
+        val end = compose.onNodeWithContentDescription("End walk", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the end button is inside the window: ${end.bottom}", end.bottom <= 411f)
+        assertTrue("the bar's second line is inside the window: ${arrival.bottom}", arrival.bottom <= 411f)
+        val eye = compose.onNodeWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        // The map is what lies above the bottom stack.
+        assertTrue("the map keeps room: it ends at ${eye.bottom + 12}", eye.bottom + 12 >= 411 * 0.45f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun theRailSaysHowManyPlacesWerePassedNotAPercentage() {
+        val rail = listOf(
+            RailStop(TestWalk.fountain, 0.3f, reached = true),
+            RailStop(TestWalk.statue, 0.6f, reached = false),
+            RailStop(TestWalk.bench, 0.8f, reached = false),
+        )
+        show(walking(41, ExtraTime.Direct).copy(stops = rail, walked = 0.37f), 360, 640, 1f)
+        fun state() = compose.onNodeWithContentDescription("Progress of the walk", useUnmergedTree = true).fetchSemanticsNode().config
+        assertEquals("1 of 3 places passed", state()[SemanticsProperties.StateDescription])
+        assertEquals(null, state().getOrNull(SemanticsProperties.ProgressBarRangeInfo))
+        // A step on the way changes nothing it says.
+        show(walking(41, ExtraTime.Direct).copy(stops = rail, walked = 0.38f), 360, 640, 1f)
+        assertEquals("1 of 3 places passed", state()[SemanticsProperties.StateDescription])
+    }
+}

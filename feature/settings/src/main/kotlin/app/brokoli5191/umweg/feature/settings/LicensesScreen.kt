@@ -19,12 +19,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.component.LinkKind
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
@@ -52,19 +55,21 @@ fun LicensesScreen(licenses: List<LicenseNotice>?, onOpen: (LicenseNotice) -> Un
  */
 @Composable
 fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val locale = LocalConfiguration.current.locales[0]
-    val parts = remember(notice, locale) { notice?.let { ListFormatter.getInstance(locale).format(it.parts) }.orEmpty() }
+    val locale = rememberUiLocale()
+    val plainParts = remember(notice, locale) { notice?.let { ListFormatter.getInstance(locale).format(it.parts) }.orEmpty() }
+    val parts = remember(notice, locale) { notice?.let { ListFormatter.getInstance(locale).format(it.parts.map(String::breakable)) }.orEmpty() }
     val paragraphs = remember(notice, locale) { notice?.let { shownParagraphs(it, ListFormatter.getInstance(locale)) }.orEmpty() }
     val title = notice?.let { noticeName(it) } ?: stringResource(R.string.settings_licenses)
     val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-    SettingsPageFrame(title, onBack, modifier, titleLines = 2) {
+    SettingsPageFrame(title, onBack, modifier, titleLines = Int.MAX_VALUE) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = bottom + SectionGap)) {
             if (notice == null) return@LazyColumn
             item(key = "parts") {
                 Section(R.string.licenses_parts_title) {
                     Text(
                         parts,
-                        modifier = Modifier.padding(horizontal = PageMargin),
+                        // The names carry break points; screen readers get them plain.
+                        modifier = Modifier.padding(horizontal = PageMargin).semantics { contentDescription = plainParts },
                         style = MaterialTheme.typography.bodyMedium,
                         color = UmwegTheme.colors.inkMuted,
                     )
@@ -74,7 +79,7 @@ fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier
             if (notice.texts.isEmpty() && url != null) {
                 item(key = "link") {
                     Spacer(Modifier.height(SectionGap))
-                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = url, link = url))
+                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = url, link = url, kind = LinkKind.License))
                 }
             } else if (notice.texts.isNotEmpty()) {
                 item(key = "text") { Section(R.string.licenses_text_title) {} }
@@ -104,11 +109,15 @@ private fun LicenseParagraphText(paragraph: LicenseParagraph) {
     val colors = UmwegTheme.colors
     when (paragraph) {
         is LicenseParagraph.Heading -> Text(
-            paragraph.text,
+            paragraph.text.breakable(),
             modifier = Modifier
                 .padding(start = PageMargin, end = PageMargin, top = 16.dp, bottom = 4.dp)
-                .semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
+                .semantics {
+                    heading()
+                    contentDescription = paragraph.text
+                },
+            // The licence's own headings are text, in sans: the app's are in the hand font.
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             color = colors.ink,
         )
         is LicenseParagraph.Body -> Text(
@@ -120,3 +129,9 @@ private fun LicenseParagraphText(paragraph: LicenseParagraph) {
         LicenseParagraph.Rule -> HorizontalDivider(Modifier.padding(horizontal = PageMargin, vertical = 16.dp), color = colors.rule)
     }
 }
+
+/**
+ * A part's name with a break allowed after each "." and ":" (a zero-width space), so a long name
+ * such as "androidx.customview:poolingcontainer" wraps there and not inside a word.
+ */
+internal fun String.breakable(): String = replace(".", ".\u200B").replace(":", ":\u200B")

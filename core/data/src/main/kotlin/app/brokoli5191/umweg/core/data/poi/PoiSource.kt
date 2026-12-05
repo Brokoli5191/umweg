@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -29,6 +30,12 @@ interface PoiSource {
     suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch
 
     /**
+     * [fetch] with how many features the box holds in all, if the source says so. When an answer
+     * is [PoiBatch.truncated], the cache uses that to cut the box into enough parts at once.
+     */
+    suspend fun fetchCounted(box: BoundingBox, languages: List<String>): Counted = Counted(fetch(box, languages))
+
+    /**
      * Whom to credit for the street trees [fetch] returns, named in the first of [languages]
      * the source has: a tree-lined stretch made of them is shown with it. Null if the source
      * has no trees.
@@ -40,6 +47,15 @@ interface PoiSource {
         val POI_TTL: Duration = 7.days
     }
 }
+
+/** What a source found, and how many features the area holds in all ([matched]) where the source knows. */
+data class Counted(val batch: PoiBatch, val matched: Int? = null)
+
+/**
+ * A place as the detail sheet shows it. [final] is false when a lookup it depends on failed and
+ * the place is shown with what there was instead: it is not worth keeping, the next look asks again.
+ */
+data class Details(val poi: Poi, val final: Boolean = true)
 
 /** The first of [languages] that [values] has a non-blank entry for, with that language. */
 internal fun pick(values: Map<String, String>, languages: List<String>): Pair<String, String>? =

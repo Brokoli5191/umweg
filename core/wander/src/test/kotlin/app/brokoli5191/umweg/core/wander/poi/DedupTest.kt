@@ -35,6 +35,45 @@ class DedupTest {
     }
 
     @Test
+    fun anArticleDoesNotMakeAWikipediaRecordBeatTheObjectItDescribes() {
+        val osm = Poi("osm:node/9", Category.Art, here, Attribution(SourceKind.OpenStreetMap, "x"), name = "Stephansdom", wikidata = "Q5943")
+        val article = Article("de", "Stephansdom")
+        val wiki = Poi(
+            "wikipedia:de:9", Category.Notable, north(200.0), Attribution(SourceKind.Wikipedia, "x"),
+            name = "Stephansdom", wikidata = "Q5943", article = article,
+        )
+        // Art 1.0, Notable 0.9, and a bonus for an article.
+        val score: (Poi) -> Double = { (if (it.category == Category.Art) 1.0 else 0.9) * (if (it.article != null) 1.25 else 1.0) }
+        val kept = dedupe(listOf(wiki, osm), score).single()
+        assertEquals("osm:node/9", kept.id)
+        assertEquals(Category.Art, kept.category)
+        assertEquals(here, kept.position)
+        assertEquals(SourceKind.OpenStreetMap, kept.attribution.source)
+        assertEquals(article, kept.article)
+    }
+
+    @Test
+    fun ofTwoArticlesTheKeptPlaceTakesTheOneThatScoresHigher() {
+        val osm = place("osm:node/5", "Stephansdom", wikidata = "Q5943", article = Article("de", "Stephansdom"))
+        val wiki = place("wikipedia:en:5", "Stephansdom", wikidata = "Q5943", source = SourceKind.Wikipedia, article = Article("en", "St. Stephen's Cathedral"))
+        fun scoreFor(language: String): (Poi) -> Double = { (if (it.article?.language == language) 1.25 else 1.0) + if (it.id == osm.id) 0.01 else 0.0 }
+        val en = dedupe(listOf(osm, wiki), scoreFor("en")).single()
+        assertEquals("osm:node/5", en.id)
+        assertEquals("en", en.article?.language)
+        assertEquals("de", dedupe(listOf(osm, wiki), scoreFor("de")).single().article?.language)
+    }
+
+    @Test
+    fun aPlaceKeepsItsOwnArticleWhenTheOtherHasADifferentItem() {
+        val osm = place("osm:node/6", "Leopoldsbrunnen", wikidata = "Q1", article = Article("de", "Leopoldsbrunnen"))
+        val other = place("wikipedia:en:6", "Der Leopoldsbrunnen", at = north(10.0), wikidata = "Q2", source = SourceKind.Wikipedia, article = Article("en", "Leopold Fountain"))
+        val score: (Poi) -> Double = { (if (it.article?.language == "en") 1.25 else 1.0) + if (it.id == osm.id) 0.01 else 0.0 }
+        val kept = dedupe(listOf(osm, other), score).single()
+        assertEquals("osm:node/6", kept.id)
+        assertEquals(Article("de", "Leopoldsbrunnen"), kept.article)
+    }
+
+    @Test
     fun similarNamesMergeOnlyClose() {
         val city = place("wien/kunstwerke:1", "Leopoldsbrunnen", source = SourceKind.CityData)
         val osm = place("osm:way/2", "Der Leopoldsbrunnen", at = north(20.0))
@@ -65,6 +104,17 @@ class DedupTest {
     }
 
     @Test
+    fun anUnnamedWinnerTakesTheName() {
+        val unnamed = place("osm:node/5", null, wikidata = "Q1")
+        val named = place("osm:node/6", "Stock im Eisen", wikidata = "Q1")
+        assertEquals("Stock im Eisen", dedupe(listOf(unnamed, named), scores("osm:node/5", "osm:node/6")).single().name)
+        val blank = place("osm:node/7", " ", wikidata = "Q1")
+        assertEquals("Stock im Eisen", dedupe(listOf(blank, named), scores("osm:node/7", "osm:node/6")).single().name)
+        // A name the winner has stays.
+        assertEquals("Stock im Eisen", dedupe(listOf(named, place("osm:node/8", "Other", wikidata = "Q1")), scores("osm:node/6", "osm:node/8")).single().name)
+    }
+
+    @Test
     fun anArticleThatMayNotBeAPlaceOnlyEnriches() {
         val vague = place("wikipedia:en:1", "Haas House", wikidata = "Q697572", source = SourceKind.Wikipedia, article = Article("en", "Haas House"))
             .copy(enrichOnly = true)
@@ -83,5 +133,48 @@ class DedupTest {
         assertEquals("strasse", nameKey("Straße"))
         assertEquals("st stephen s cathedral", nameKey("St. Stephen's Cathedral"))
         assertNull(nameKey("Ab"))
+    }
+
+    @Test
+    fun twoStumblingStonesWithTheSameNameStayTwo() {
+        val group = "stolperstein|danziger strasse|41"
+        val a = place("osm:node/1", "Meta Wagner", wikidata = "Q1").copy(group = group)
+        val b = place("osm:node/2", "Meta Wagner", at = north(1.0), wikidata = "Q2").copy(group = group)
+        val c = place("osm:node/3", "Natan Stern", at = north(1.0)).copy(group = group)
+        val d = place("osm:node/4", "Naftali Natan Stern", at = north(2.0)).copy(group = group)
+        val kept = dedupe(listOf(a, b, c, d), scores("osm:node/1", "osm:node/2", "osm:node/3", "osm:node/4"))
+        assertEquals(listOf("osm:node/1", "osm:node/2", "osm:node/3", "osm:node/4"), kept.map { it.id })
+        // They still bundle into one stop that lists both names.
+        val stop = bundle(kept).single()
+        assertEquals(listOf("Meta Wagner", "Meta Wagner", "Naftali Natan Stern", "Natan Stern"), stop.members.map { it.name })
+    }
+
+    @Test
+    fun aStumblingStoneStillMergesWithAPlaceThatIsNoStone() {
+        val stone = place("osm:node/1", "Meta Wagner").copy(group = "stolperstein")
+        val other = place("wikipedia:de:1", "Meta Wagner", at = north(5.0), source = SourceKind.Wikipedia, article = Article("de", "Meta Wagner"))
+        val kept = dedupe(listOf(stone, other), scores("osm:node/1", "wikipedia:de:1")).single()
+        assertEquals("osm:node/1", kept.id)
+        assertEquals(Article("de", "Meta Wagner"), kept.article)
+    }
+
+    @Test
+    fun aDescriptionBeatsAnInscriptionWhicheverPlaceStays() {
+        val inscription = Text("Hier wohnte|Anna", "de", inscription = true)
+        val description = Text("Ein Denkmal fuer Anna.", "de")
+        val osm = place("osm:node/1", "Annadenkmal", text = inscription)
+        val city = place("wien/kunstwerke:1", "Annadenkmal", source = SourceKind.CityData, text = description)
+        // The OSM place stays (it ranks first) and takes the city's description.
+        val osmFirst = dedupe(listOf(osm, city), scores("osm:node/1", "wien/kunstwerke:1")).single()
+        assertEquals("osm:node/1", osmFirst.id)
+        assertEquals(description.copy(credit = city.attribution), osmFirst.text)
+        // The city place stays and keeps its own.
+        assertEquals(description, dedupe(listOf(osm, city), scores("wien/kunstwerke:1", "osm:node/1")).single().text)
+        // Without any other text the inscription stays.
+        val bare = place("wien/kunstwerke:1", "Annadenkmal", source = SourceKind.CityData)
+        assertEquals(inscription, dedupe(listOf(osm, bare), scores("osm:node/1", "wien/kunstwerke:1")).single().text)
+        // Two inscriptions: the kept place's own.
+        val other = place("osm:node/2", "Annadenkmal", text = inscription.copy(value = "Anderer Text", inscription = true))
+        assertEquals(inscription, dedupe(listOf(osm, other), scores("osm:node/1", "osm:node/2")).single().text)
     }
 }

@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.data.fixture
+import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -8,13 +9,17 @@ import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.poi.Text
+import app.brokoli5191.umweg.core.wander.poi.bundle
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -73,9 +78,21 @@ class OverpassTest {
         assertEquals(Category.Fountain, places.single { it.name == "Leopoldsbrunnen" }.category)
         val stone = places.single { it.id == "osm:node/8672771733" }
         assertEquals("Erinnerungsstein_für_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG", stone.image?.file)
-        assertEquals("https://commons.wikimedia.org/wiki/File:Erinnerungsstein_für_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG", stone.image?.page)
+        assertEquals("https://commons.wikimedia.org/wiki/File:Erinnerungsstein_f%C3%BCr_Dr._Herbert_Hallwig_und_Margarethe_Hallwig.JPG", stone.image?.page)
         assertTrue(stone.image!!.url.startsWith("https://commons.wikimedia.org/wiki/Special:FilePath/"))
         assertNull(stone.image?.license)
+    }
+
+    @Test
+    fun theCommonsPageEncodesTheFileName() {
+        val image = commonsImage("File:What? Where #2 100%.jpg")!!
+        assertEquals("What?_Where_#2_100%.jpg", image.file)
+        assertEquals("https://commons.wikimedia.org/wiki/File:What%3F_Where_%232_100%25.jpg", image.page)
+        // The link reads back as one path segment: nothing leaks into the query or fragment.
+        val url = image.page!!.toHttpUrl()
+        assertEquals(listOf("wiki", "File:What?_Where_#2_100%.jpg"), url.pathSegments)
+        assertNull(url.query)
+        assertNull(url.fragment)
     }
 
     @Test
@@ -121,5 +138,262 @@ class OverpassTest {
         server.enqueue(MockResponse.Builder().code(429).body("rate_limited").build())
         val error = runCatching { OverpassPoiSource(client, server.url("/").toString()).fetch(box, listOf("de")) }.exceptionOrNull()
         assertTrue(error is SourceUnavailableException)
+    }
+
+    @Test
+    fun aRuntimeErrorRemarkIsNoAnswer() = runTest {
+        // Recorded from an Overpass API 0.7.62.4: HTTP 200, no elements, "runtime error: Query ran out of memory".
+        val body = fixture("overpass/overpass_runtime_error.json")
+        assertThrows(QueryTooBigException::class.java) { parse(body) }
+
+        server.enqueue(ok(body))
+        server.enqueue(ok(body))
+        val base = server.url("/").toString()
+        assertTrue(runCatching { OverpassPoiSource(client, base).fetch(box, listOf("de")) }.exceptionOrNull() is SourceUnavailableException)
+        assertTrue(runCatching { OverpassTreeSource(client, base).fetch(box, listOf("de")) }.exceptionOrNull() is SourceUnavailableException)
+    }
+
+    @Test
+    fun onlyATimeoutOrOutOfMemoryIsTooBig() {
+        fun remark(text: String) = "{\"elements\": [], \"remark\": \"$text\"}"
+        assertThrows(QueryTooBigException::class.java) { parse(remark("runtime error: Query timed out in \\\"query\\\" at line 3 after 26 seconds.")) }
+        assertThrows(QueryTooBigException::class.java) { parse(remark("runtime error: Query ran out of memory in \\\"query\\\" at line 3.")) }
+        val busy = assertThrows(SourceUnavailableException::class.java) {
+            parse(remark("runtime error: Dispatcher_Client::request_read_and_idx::timeout. The server is probably too busy to handle your request."))
+        }
+        assertTrue(busy !is QueryTooBigException)
+    }
+
+    @Test
+    fun anArticleTagLosesItsSection() {
+        assertEquals(Article("de", "Stephansdom"), article("de:Stephansdom#Geschichte"))
+        assertEquals(Article("de", "Stephansdom"), article("de: Stephansdom #Geschichte"))
+        assertEquals(Article("en", "Haas House"), article("en:Haas House"))
+        assertNull(article("de:#Geschichte"))
+        assertNull(article("de: "))
+        assertNull(article("Stephansdom"))
+    }
+
+    @Test
+    fun anUnreadableBodyIsNoAnswer() {
+        val bodies = listOf("<html><body>504 Gateway Time-out</body></html>", "", "[]", "{\"elements\": [", "{}")
+        for (body in bodies) {
+            assertThrows(body, SourceUnavailableException::class.java) { parse(body) }
+        }
+    }
+
+    @Test
+    fun otherRemarksAndEmptyAnswersAreAnswers() {
+        assertTrue(parse("{\"elements\": [], \"remark\": \"runtime remark: something harmless\"}").isEmpty())
+        assertTrue(parse("{\"elements\": []}").isEmpty())
+        assertEquals(39, parse(fixture("overpass/overpass_places_stephansplatz.json")).size)
+        assertTrue(parse(fixture("overpass/overpass_trees_neubau.json")).isNotEmpty())
+    }
+
+    private fun node(id: Long, lat: Double, lon: Double, vararg tags: Pair<String, String>) =
+        Element(type = "node", id = id, lat = lat, lon = lon, tags = mapOf(*tags))
+
+    @Test
+    fun aBlankLocalizedNameFallsBackToTheName() {
+        val tags = arrayOf("tourism" to "artwork", "name" to "Brunnen", "description" to "Ein Brunnen.")
+        assertEquals("Brunnen", node(1, 48.2, 16.37, *tags, "name:de" to "").toPoi("de")?.name)
+        assertEquals("Brunnen", node(1, 48.2, 16.37, *tags, "name:de" to "  ").toPoi("de")?.name)
+        assertEquals("Fountain", node(1, 48.2, 16.37, *tags, "name:de" to "Fountain").toPoi("de")?.name)
+        // The same for the description, and a blank name stays no name.
+        val described = node(1, 48.2, 16.37, *tags, "description:de" to " ").toPoi("de")
+        assertEquals(Text("Ein Brunnen."), described?.text)
+        assertNull(node(1, 48.2, 16.37, "tourism" to "artwork", "name" to " ", "name:de" to "").toPoi("de")?.name)
+    }
+
+    @Test
+    fun severalCommonsFilesTakeTheFirst() {
+        assertEquals("A.jpg", commonsImage("File:A.jpg;File:B.jpg")?.file)
+        assertEquals("A_b.jpg", commonsImage("File:A b.jpg; File:B.jpg")?.file)
+        assertEquals("B.jpg", commonsImage("Category:Stuff;File:B.jpg")?.file)
+        assertNull(commonsImage("Category:Stuff"))
+        assertNull(commonsImage("File:;"))
+        assertEquals(Article("de", "Stephansdom"), article("de:Stephansdom;en:St. Stephen's"))
+    }
+
+    @Test
+    fun treesOfARowAlsoMappedAsNodesAreNotCountedTwice() {
+        // A 100 m row going north from 48.0, and the trees at its 0, 20, 40, ... m mapped as nodes too.
+        val line = listOf(Point(48.0, 16.0), Point(48.0009, 16.0))
+        val row = Element(type = "way", id = 7, geometry = line, tags = mapOf("natural" to "tree_row"))
+        val mapped = (0..5).map { i -> node(100L + i, 48.0 + i * 0.00018, 16.0, "natural" to "tree") }
+        val trees = treesOf(listOf(row) + mapped)
+        // The six nodes, and of the row's ten points the ones not within 5 m of a node.
+        val rowTrees = trees.filter { it.id.startsWith("osm-trees:way/") }
+        assertEquals(6, trees.count { it.id.startsWith("osm-trees:node/") })
+        assertTrue(rowTrees.isNotEmpty() && rowTrees.size < 11)
+        assertTrue(trees.all { a -> trees.none { b -> a !== b && a.position.distanceTo(b.position) < OverpassTreeSource.ROW_SPACING_METERS / 2 - 0.01 } })
+        // A row without nodes keeps all its trees.
+        assertEquals(11, treesOf(listOf(row)).size)
+    }
+
+    private fun stone(vararg tags: Pair<String, String>) =
+        node(7, 48.2, 16.37, "historic" to "memorial", "memorial" to "stolperstein", *tags).toPoi("de")!!
+
+    @Test
+    fun aStumblingStoneIsGroupedByItsAddress() {
+        assertEquals("stolperstein|spiegelgasse|3", stone("object:street" to "Spiegelgasse", "object:housenumber" to "3").group)
+        assertEquals("stolperstein|spiegelgasse|3", stone("addr:street" to "Spiegelgasse", "addr:housenumber" to "3").group)
+        assertEquals("stolperstein|spiegelgasse|3", stone("memorial:addr:street" to "Spiegelgasse", "memorial:addr:housenumber" to "3").group)
+        // The object's address comes first, then addr:*, then memorial:addr:*.
+        assertEquals(
+            "stolperstein|a|1",
+            stone(
+                "memorial:addr:street" to "C", "memorial:addr:housenumber" to "3",
+                "addr:street" to "B", "addr:housenumber" to "2",
+                "object:street" to "A", "object:housenumber" to "1",
+            ).group,
+        )
+        // A family needs both parts; otherwise the next one is looked at.
+        assertEquals("stolperstein|b|2", stone("object:street" to "A", "addr:street" to "B", "addr:housenumber" to "2").group)
+        assertEquals("stolperstein|b|2", stone("object:street" to " ", "object:housenumber" to "1", "addr:street" to "B", "addr:housenumber" to "2").group)
+    }
+
+    @Test
+    fun theWholeAddressOfMemorialAddMeetsTheStreetAndNumberPairs() {
+        val pairs = stone("object:street" to "Grindelallee", "object:housenumber" to "132").group
+        assertEquals("stolperstein|grindelallee|132", pairs)
+        assertEquals(pairs, stone("memorial:addr" to "Grindelallee 132").group)
+        assertEquals(pairs, stone("memorial:addr" to "  Grindelallee   132 ").group)
+        assertEquals("stolperstein|marktstrasse|44a", stone("memorial:addr" to "Marktstrasse 44a").group)
+        assertEquals("stolperstein|x|3-5", stone("memorial:addr" to "X 3-5").group)
+        assertEquals("stolperstein|x|12/3", stone("memorial:addr" to "X 12/3").group)
+        assertEquals("stolperstein|straße des 17. juni|5", stone("memorial:addr" to "Straße des 17. Juni 5").group)
+        // The street and number tags come first; memorial:addr is the last resort.
+        assertEquals(pairs, stone("memorial:addr" to "Other 1", "object:street" to "Grindelallee", "object:housenumber" to "132").group)
+        assertEquals("stolperstein|b|2", stone("memorial:addr" to "Other 1", "addr:street" to "B", "addr:housenumber" to "2").group)
+        // A street without a usable number in the pairs falls through to it.
+        assertEquals(pairs, stone("object:street" to "Zeile", "memorial:addr" to "Grindelallee 132").group)
+    }
+
+    @Test
+    fun theWritingOfMemorialAddrDoesNotSplitOneHouse() {
+        // A comma after the street, as written in many countries.
+        assertEquals("stolperstein|via roma|12", stone("memorial:addr" to "Via Roma, 12").group)
+        assertEquals(stone("addr:street" to "Via Roma", "addr:housenumber" to "12").group, stone("memorial:addr" to "Via Roma, 12").group)
+        assertEquals("stolperstein|via roma|12", stone("memorial:addr" to "Via Roma , 12").group)
+        // A number range with spaces around the dash is the range without them.
+        val range = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "3-5").group
+        assertEquals("stolperstein|hauptstraße|3-5", range)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 3 - 5").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 3-5").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 3 \u2013 5").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße, 3 - 5").group)
+        // A street with a number in its name keeps it.
+        assertEquals("stolperstein|straße des 17. juni|5-7", stone("memorial:addr" to "Straße des 17. Juni 5 - 7").group)
+    }
+
+    @Test
+    fun moreWaysOfWritingMemorialAddrMeetTheStreetAndNumberPair() {
+        val roma = stone("addr:street" to "Via Roma", "addr:housenumber" to "12").group
+        assertEquals(roma, stone("memorial:addr" to "Via Roma,12").group)
+        val range = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "12-14").group
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 12 -14").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 12- 14").group)
+        assertEquals(range, stone("memorial:addr" to "Hauptstraße 12 - 14").group)
+        val letter = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "5a").group
+        assertEquals(letter, stone("memorial:addr" to "Hauptstraße 5 a").group)
+        assertEquals(letter, stone("memorial:addr" to "Hauptstraße 5a").group)
+        val five = stone("addr:street" to "Hauptstraße", "addr:housenumber" to "5").group
+        assertEquals(five, stone("memorial:addr" to "Hauptstraße 5, Wien").group)
+        assertEquals(letter, stone("memorial:addr" to "Hauptstraße 5 a, Wien").group)
+        assertEquals("stolperstein|straße des 17. juni|5", stone("memorial:addr" to "Straße des 17. Juni 5, Wien").group)
+    }
+
+    @Test
+    fun aLongMemorialAddrIsReadInLinearTime() {
+        // 20,000 spaces took quadratic time with the regex this replaces.
+        val value = "A" + " ".repeat(20_000) + "x"
+        val start = System.nanoTime()
+        stone("memorial:addr" to value)
+        stone("memorial:addr" to "A " + "1 ".repeat(10_000) + "x")
+        assertTrue("took ${(System.nanoTime() - start) / 1_000_000} ms", System.nanoTime() - start < 2_000_000_000L)
+    }
+
+    @Test
+    fun aMemorialAddrWithoutANumberGroupsAsAWhole() {
+        assertEquals("stolperstein|dorfplatz", stone("memorial:addr" to " Dorfplatz ").group)
+        assertEquals(stone("memorial:addr" to "Dorfplatz").group, stone("memorial:addr" to "dorfplatz").group)
+        assertEquals("stolperstein|straße des 17. juni", stone("memorial:addr" to "Straße des 17. Juni").group)
+        assertEquals("stolperstein", stone("memorial:addr" to "  ").group)
+    }
+
+    @Test
+    fun theAddressKeyIgnoresCaseAndSpacing() {
+        val spaced = stone("object:street" to "  Kleine   Stadtgutgasse ", "object:housenumber" to " 12 A ")
+        val plain = stone("object:street" to "kleine stadtgutgasse", "object:housenumber" to "12a")
+        assertEquals("stolperstein|kleine stadtgutgasse|12a", spaced.group)
+        assertEquals(plain.group, spaced.group)
+        // Not locale dependent: in Turkish an "I" would become a dotless "ı".
+        val default = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"))
+        try {
+            assertEquals("stolperstein|iii|1", stone("object:street" to "III", "object:housenumber" to "1").group)
+        } finally {
+            java.util.Locale.setDefault(default)
+        }
+    }
+
+    @Test
+    fun aStoneWithoutStreetAndNumberHasTheBareGroup() {
+        assertEquals("stolperstein", stone().group)
+        assertEquals("stolperstein", stone("object:street" to "Spiegelgasse").group)
+        assertEquals("stolperstein", stone("object:housenumber" to "3", "object:postcode" to "1010").group)
+        assertEquals("stolperstein", stone("object:street" to "Spiegelgasse", "object:housenumber" to "  ").group)
+    }
+
+    @Test
+    fun otherMemorialsAreNoStones() {
+        val plaque = node(1, 48.2, 16.37, "historic" to "memorial", "memorial" to "plaque", "object:street" to "A", "object:housenumber" to "1")
+        assertNull(plaque.toPoi("de")?.group)
+        assertNull(node(1, 48.2, 16.37, "tourism" to "artwork").toPoi("de")?.group)
+    }
+
+    @Test
+    fun aMemorialsInscriptionIsItsTextUnlessItHasADescription() {
+        val inscription = arrayOf("inscription" to "Hier wohnte\nAnna", "inscription:en" to "Here lived\nAnna")
+        assertEquals(Text("Hier wohnte\nAnna", inscription = true), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("de")?.text)
+        assertEquals(Text("Here lived\nAnna", "en", inscription = true), node(1, 48.2, 16.37, "historic" to "memorial", *inscription).toPoi("en")?.text)
+        // A language the map lacks falls back to the plain tag, as with the description.
+        assertEquals(Text("Hier wohnte\nAnna", inscription = true), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("fr")?.text)
+        assertEquals(Text("Anna Roth lived here."), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription, "description" to "Anna Roth lived here.").toPoi("de")?.text)
+        assertEquals(Text("Desc.", "en"), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription, "description:en" to "Desc.").toPoi("en")?.text)
+        // A blank one is none.
+        assertNull(node(1, 48.2, 16.37, "memorial" to "plaque", "inscription" to " ").toPoi("de")?.text)
+        // Only memorials: the inscription of a church bell is not an extract.
+        assertNull(node(1, 48.2, 16.37, "historic" to "yes", *inscription).toPoi("de")?.text)
+    }
+
+    @Test
+    fun anInscriptionsPipesAreLineBreaks() {
+        fun text(inscription: String) = node(1, 48.2, 16.37, "memorial" to "plaque", "inscription" to inscription).toPoi("de")?.text
+        assertEquals(Text("Hier wohnte\nMeta Wagner\nJg. 1897\nermordet", inscription = true), text("Hier wohnte|Meta Wagner|Jg. 1897|ermordet"))
+        // `||` is a paragraph break; spaces around a break and breaks at the ends go.
+        assertEquals(Text("Hier wohnte\nAnna\n\nErmordet", inscription = true), text("|Hier wohnte | Anna || Ermordet|"))
+        assertNull(text("|| | |"))
+        // The language version too; the description is left as written.
+        assertEquals(Text("Here lived\nAnna", "en", inscription = true), node(1, 48.2, 16.37, "memorial" to "plaque", "inscription:en" to "Here lived|Anna").toPoi("en")?.text)
+        assertEquals(Text("A|B"), node(1, 48.2, 16.37, "memorial" to "plaque", "description" to "A|B", "inscription" to "x|y").toPoi("de")?.text)
+    }
+
+    @Test
+    fun theStumblingStonesOfTheFixtureAreOneAddress() = runTest {
+        server.enqueue(ok(fixture("overpass/overpass_places_stephansplatz.json")))
+        val places = OverpassPoiSource(client, server.url("/").toString()).fetch(box, listOf("de", "en")).places
+        val stones = places.filter { it.group != null }
+        assertEquals(6, stones.size)
+        assertEquals(setOf("stolperstein|spiegelgasse|3"), stones.map { it.group }.toSet())
+        // The inscription is the text of a stone.
+        assertTrue(stones.single { it.id == "osm:node/8672771733" }.text!!.value.startsWith("In diesem Hause lebten"))
+        val bundled = bundle(places)
+        assertEquals(places.size - 5, bundled.size)
+        val one = bundled.single { it.isBundle }
+        assertEquals("osm:node/8672771729", one.id)
+        assertEquals(6, one.members.size)
+        assertEquals(listOf("Dr. Edith Ball", "Dr. Egon Ball", "Dr. Herbert Hallwig", "Johann (Hans) Ball", "Margarethe Hallwig", null), one.members.map { it.name })
     }
 }

@@ -75,6 +75,39 @@ private fun LicensesNightPreview() = UmwegTheme(darkTheme = true) { LicensesScre
 @Composable
 private fun LicensesPseudoRtlPreview() = UmwegTheme(darkTheme = false) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
 
+// The page titles at the largest font scale on a narrow phone: they wrap, and are not cut off.
+@Preview(name = "attribution, 360 dp, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun AttributionLargeFontPreview() = UmwegTheme(darkTheme = false) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+
+@Preview(
+    name = "attribution, 360 dp, font 2.0, night, de",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 640,
+    fontScale = 2f,
+    locale = "de",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun AttributionLargeFontNightPreview() = UmwegTheme(darkTheme = true) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+
+@Preview(name = "licenses, 360 dp, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun LicensesLargeFontPreview() = UmwegTheme(darkTheme = false) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+
+@Preview(
+    name = "licenses, 360 dp, font 2.0, night, de",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 640,
+    fontScale = 2f,
+    locale = "de",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun LicensesLargeFontNightPreview() = UmwegTheme(darkTheme = true) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+
 @Preview(name = "license, paper", showBackground = true, heightDp = 1000)
 @Composable
 private fun LicensePaperPreview() = UmwegTheme(darkTheme = false) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
@@ -132,6 +165,7 @@ private object PreviewSettings {
     )
 
     val state = SettingsUiState(
+        loaded = true,
         appearance = Appearance.System,
         languages = listOf("en", "de"),
         language = "de",
@@ -139,7 +173,7 @@ private object PreviewSettings {
         icon = LauncherIcon.HandDrawn,
         hidden = setOf(Category.Tree),
         cities = listOf(city),
-        version = "0.1.0",
+        version = "1.0.0",
         repoUrl = "",
     )
 

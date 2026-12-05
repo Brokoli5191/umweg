@@ -40,7 +40,7 @@ class NavigateViewModelTest {
 
     /** A session with a walk started, and its screen's view model, collected as the screen does. */
     private fun TestScope.walking(walk: Walk = TestWalk.walk()): Pair<NavigationSession, NavigateViewModel> {
-        val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime })
+        val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime }, compute = StandardTestDispatcher(testScheduler))
         val vm = NavigateViewModel(session, places, wallClock = { NOON })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         session.start(walk)
@@ -106,6 +106,52 @@ class NavigateViewModelTest {
     }
 
     @Test
+    fun detailsThatFailInAnyWayLeaveTheCardAsItWas() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        places.failure = IllegalStateException("unexpected")
+        walkTo(250.0, 0.0)
+        walkTo(290.0, 0.0)
+        assertEquals(TestWalk.fountain, vm.state.value.passing)
+    }
+
+    @Test
+    fun detailsThatFailInAnyWayLeaveTheSheetAsItWas() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        // SerializationException, which a details parser may throw, is an IllegalArgumentException.
+        places.failure = IllegalArgumentException("not json")
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertEquals(TestWalk.statue, vm.state.value.selected)
+    }
+
+    @Test
+    fun theSheetSaysItsDetailsAreLoadingUntilTheyAreThere() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        places.detailsMillis = 1_000
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+        assertNotNull(vm.state.value.selected?.image)
+
+        // Known details open without loading; a failed lookup ends it.
+        vm.onStopDismiss()
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+        vm.onStopDismiss()
+        places.failure = IllegalStateException("unexpected")
+        vm.onStopClick(TestWalk.fountain.id)
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+    }
+
+    @Test
     fun aTappedStopOpensItsSheetWithTheDetails() = runTest(dispatcher) {
         val (_, vm) = walking()
         vm.onStopClick(TestWalk.statue.id)
@@ -116,6 +162,67 @@ class NavigateViewModelTest {
         vm.onStopDismiss()
         runCurrent()
         assertNull(vm.state.value.selected)
+    }
+
+    @Test
+    fun aStopLeftBehindByARerouteStillOpensItsSheet() = runTest(dispatcher) {
+        val (session, vm) = walking()
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+        val walking = session.state.value as NavigationState.Walking
+        assertEquals(listOf(TestWalk.fountain), walking.behind.map { it.poi })
+        assertTrue(walking.stops.none { it.poi.id == TestWalk.fountain.id })
+
+        // The rail still draws it, so a tap on it must open something.
+        vm.onStopClick(TestWalk.fountain.id)
+        runCurrent()
+        assertEquals(TestWalk.fountain.id, vm.state.value.selected?.id)
+    }
+
+    @Test
+    fun aStopTheNewPlanDroppedStillOpensItsSheet() = runTest(dispatcher) {
+        // Without a detour the new plan keeps only the stops on its way; the walker is led far from the statue.
+        val direct = TestWalk.walk().let { Walk(it.plan, it.end, detour = 0.0, score = it.score, others = emptyList(), languages = it.languages) }
+        val (session, vm) = walking(direct)
+        walkTo(100.0, 0.0)
+        repeat(11) { walkTo(100.0, 400.0) }
+        val walking = session.state.value as NavigationState.Walking
+        assertTrue(walking.route != TestWalk.route)
+        assertTrue(walking.stops.none { it.poi.id == TestWalk.statue.id })
+        assertTrue(walking.behind.none { it.poi.id == TestWalk.statue.id })
+
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertEquals(TestWalk.statue.id, vm.state.value.selected?.id)
+    }
+
+    @Test
+    fun theBannerShowsTheStartInstructionUntilTheWalkerIs30MetersOn() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        walkTo(5.0, 0.0)
+        // The depart maneuver counts as passed on the first fix, but the banner says where to start.
+        assertEquals(ManeuverKind.Depart, vm.state.value.next?.maneuver?.kind)
+        assertEquals("Walk east.", vm.state.value.next?.maneuver?.instruction)
+        assertEquals(395.0, vm.state.value.next!!.distanceMeters, 1.0)
+
+        walkTo(40.0, 0.0)
+        assertEquals(ManeuverKind.Left, vm.state.value.next?.maneuver?.kind)
+        assertEquals(360.0, vm.state.value.next!!.distanceMeters, 1.0)
+    }
+
+    @Test
+    fun atTheEndOfTheRouteTheBannerKeepsTheLastManeuverWhileFixesComeInThatDoNotArrive() = runTest(dispatcher) {
+        val (session, vm) = walking()
+        for (x in listOf(100.0, 290.0, 500.0, 600.0, 700.0)) walkTo(x, 0.0)
+        repeat(3) {
+            advanceTimeBy(1_000)
+            location.send(at(795.0, 0.0), accuracyMeters = 120f)
+            runCurrent()
+            // Not "waiting for your position": that is for no progress at all.
+            assertTrue(session.state.value is NavigationState.Walking)
+            assertEquals(ManeuverKind.Arrive, vm.state.value.next?.maneuver?.kind)
+        }
     }
 
     @Test
@@ -185,8 +292,41 @@ class NavigateViewModelTest {
         walkTo(200.0, 0.0)
         val left = vm.state.value.extra as ExtraTime.Left
         assertTrue(left.seconds < 160.0)
-        for (x in listOf(400.0, 600.0, 700.0)) walkTo(x, 0.0)
+        // Past the fountain (20 m off the street) and the statue (15 m): both are reached.
+        for (x in listOf(300.0, 400.0, 600.0, 700.0)) walkTo(x, 0.0)
         assertEquals(ExtraTime.Done, vm.state.value.extra)
+    }
+
+    @Test
+    fun aRerouteThatDropsTheStopsLeftIsDirectNotWalked() = runTest(dispatcher) {
+        // A detour so tight that the re-route from off the street cannot keep the statue.
+        val (session, vm) = walking(TestWalk.walk(detour = 0.02))
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+        // On the new route, straight to the destination: no extra time is left.
+        walkTo(500.0, 67.5)
+        val walking = session.state.value as NavigationState.Walking
+        assertEquals(listOf(TestWalk.fountain), walking.behind.map { it.poi })
+        assertTrue(walking.stops.none { it.poi.id == TestWalk.statue.id })
+        assertTrue(walking.extraSeconds < 30.0) // under the half minute that reads as direct
+        assertEquals(ExtraTime.Direct, vm.state.value.extra)
+    }
+
+    @Test
+    fun aStopStillAheadAfterARerouteIsNotWalked() = runTest(dispatcher) {
+        // The re-route keeps the statue at little extra time: the walk is not done before it.
+        val (session, vm) = walking()
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+        // On the new route's first leg, towards the statue.
+        walkTo(500.0, 37.5)
+        val walking = session.state.value as NavigationState.Walking
+        assertTrue(walking.stops.any { it.poi.id == TestWalk.statue.id })
+        assertTrue(TestWalk.statue.id !in walking.reached)
+        assertTrue(walking.extraSeconds < 30.0) // under the half minute that reads as direct
+        assertEquals(ExtraTime.Direct, vm.state.value.extra)
     }
 
     @Test

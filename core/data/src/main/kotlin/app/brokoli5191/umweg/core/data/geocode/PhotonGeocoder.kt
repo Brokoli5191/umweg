@@ -1,7 +1,9 @@
 package app.brokoli5191.umweg.core.data.geocode
 
+import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -45,13 +47,16 @@ class PhotonGeocoder(
             .addQueryParameter("lang", lang)
             .apply {
                 if (near != null) {
-                    addQueryParameter("lat", near.lat.toString())
-                    addQueryParameter("lon", near.lon.toString())
+                    addQueryParameter("lat", bias(near.lat))
+                    addQueryParameter("lon", bias(near.lon))
                 }
             }
             .build()
         return Request.Builder().url(url).get().build()
     }
+
+    /** The walker's position goes to a third party: three decimals (about 100 m) are plenty for a bias. */
+    private fun bias(degrees: Double): String = String.format(Locale.ROOT, "%.3f", degrees)
 
     private companion object {
         const val SOURCE = "Photon"
@@ -63,8 +68,14 @@ class PhotonGeocoder(
 
 private val json = Json { ignoreUnknownKeys = true }
 
-internal fun parsePhoton(body: String): List<Place> =
-    json.decodeFromString<PhotonResponse>(body).features.mapNotNull { it.toPlace() }.distinctBy { it.id }
+internal fun parsePhoton(body: String): List<Place> {
+    val response = try {
+        json.decodeFromString<PhotonResponse>(body)
+    } catch (e: IllegalArgumentException) { // SerializationException is one
+        throw SourceUnavailableException("Photon answered something unreadable", e)
+    }
+    return response.features.mapNotNull { it.toPlace() }.distinctBy { it.id }
+}
 
 private fun PhotonFeature.toPlace(): Place? {
     if (geometry.type != "Point" || geometry.coordinates.size < 2) return null

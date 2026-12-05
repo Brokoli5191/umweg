@@ -4,9 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.wander.nav.shownOn
 import app.brokoli5191.umweg.core.wander.poi.Poi
-import java.io.IOException
 import kotlin.math.roundToLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,12 +35,17 @@ class NavigateViewModel(
         val showOthers: Boolean = false,
         val following: Boolean = true,
         val selected: Poi? = null,
+        /** The details of [selected] are being looked up. */
+        val selectedLoading: Boolean = false,
         /** Stops with their details looked up, by id. */
         val complete: Map<String, Poi> = emptyMap(),
     )
 
     private val local = MutableStateFlow(Local())
     private var detailsJob: Job? = null
+
+    /** Counts the details lookups, so one that was replaced does not end the loading of the next. */
+    private var detailsRequest = 0
 
     val state: StateFlow<NavigateUiState> = combine(session.state, local, ::uiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), uiState(session.state.value, local.value))
@@ -72,34 +78,46 @@ class NavigateViewModel(
 
     override fun onStopClick(id: String) {
         val walk = session.state.value.walk ?: return
-        val stops = (session.state.value as? NavigationState.Walking)?.stops?.map { it.poi } ?: walk.plan.stops.map { it.poi }
-        val poi = (stops + walk.others).firstOrNull { it.id == id } ?: return
-        local.update { it.copy(selected = it.complete[id] ?: poi) }
+        // The map and the rail draw the stops of this route, the ones left behind by re-routing, and the
+        // places off the route; a stop the new plan dropped is among the last.
+        val walking = session.state.value as? NavigationState.Walking
+        val known = walking?.stops.orEmpty() + walking?.behind.orEmpty() + walk.plan.stops
+        val poi = (known.map { it.poi } + walk.others).firstOrNull { it.id == id } ?: return
+        local.update { it.copy(selected = it.complete[id] ?: poi, selectedLoading = id !in it.complete) }
+        // Counted before the old lookup is cancelled: on the immediate main dispatcher its end
+        // can run inside cancel(), and must then see that it was replaced.
+        val request = ++detailsRequest
         if (id in local.value.complete) return
         detailsJob?.cancel()
         detailsJob = viewModelScope.launch {
-            val done = complete(poi) ?: return@launch
-            local.update { it.copy(complete = it.complete + (id to done), selected = if (it.selected?.id == id) done else it.selected) }
+            try {
+                val done = complete(poi) ?: return@launch
+                local.update { it.copy(complete = it.complete + (id to done), selected = if (it.selected?.id == id) done else it.selected) }
+            } finally {
+                if (request == detailsRequest) local.update { it.copy(selectedLoading = false) }
+            }
         }
     }
 
     override fun onStopDismiss() {
         detailsJob?.cancel()
-        local.update { it.copy(selected = null) }
+        local.update { it.copy(selected = null, selectedLoading = false) }
     }
 
     private suspend fun complete(poi: Poi): Poi? {
         val walk = session.state.value.walk ?: return null
         return try {
             places.details(poi, walk.languages)
-        } catch (_: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             // The card and the sheet show what is known.
             null
         }
     }
 
     private fun uiState(navigation: NavigationState, local: Local): NavigateUiState = when (navigation) {
-        NavigationState.Idle -> NavigateUiState(selected = local.selected)
+        NavigationState.Idle -> NavigateUiState(selected = local.selected, selectedLoading = local.selectedLoading)
         is NavigationState.Arrived -> NavigateUiState(
             route = navigation.walk.plan.route.path,
             destination = navigation.walk.end,
@@ -107,6 +125,7 @@ class NavigateViewModel(
             reachedCount = navigation.reached.size,
             following = local.following,
             selected = local.selected,
+            selectedLoading = local.selectedLoading,
         )
         is NavigationState.Walking -> {
             val progress = navigation.progress
@@ -120,7 +139,7 @@ class NavigateViewModel(
                 route = navigation.route.path,
                 destination = navigation.walk.end,
                 position = navigation.fix,
-                next = progress?.next,
+                next = progress?.shownOn(navigation.route),
                 rerouting = navigation.rerouting,
                 stops = navigation.behind.map { RailStop(it.poi, share(it.alongMeters, total), reached = true) } +
                     navigation.stops.map { RailStop(it.poi, share(behind + it.alongMeters, total), it.poi.id in navigation.reached) },
@@ -130,14 +149,17 @@ class NavigateViewModel(
                 arrivalMillis = wallClock() + (remainingSeconds * 1_000).roundToLong(),
                 extra = when {
                     navigation.walk.plan.extraSeconds < DIRECT_BELOW_SECONDS -> ExtraTime.Direct
-                    navigation.extraSeconds < DIRECT_BELOW_SECONDS -> ExtraTime.Done
-                    else -> ExtraTime.Left(navigation.extraSeconds)
+                    navigation.extraSeconds >= DIRECT_BELOW_SECONDS -> ExtraTime.Left(navigation.extraSeconds)
+                    // Walked only when every stop was: a re-route may have dropped the ones left.
+                    navigation.walk.plan.stops.all { it.poi.id in navigation.reached } -> ExtraTime.Done
+                    else -> ExtraTime.Direct
                 },
                 passing = navigation.near.firstOrNull()?.poi?.let { local.complete[it.id] ?: it },
                 others = if (local.showOthers) navigation.walk.others.filter { it.id !in onRoute } else emptyList(),
                 showOthers = local.showOthers,
                 following = local.following,
                 selected = local.selected,
+                selectedLoading = local.selectedLoading,
                 reachedCount = navigation.reached.size,
             )
         }

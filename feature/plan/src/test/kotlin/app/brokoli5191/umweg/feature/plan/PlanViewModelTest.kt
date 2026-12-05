@@ -1,10 +1,16 @@
 package app.brokoli5191.umweg.feature.plan
 
+import androidx.lifecycle.SavedStateHandle
 import app.brokoli5191.umweg.core.city.CityPacks
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
+import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
 import app.brokoli5191.umweg.core.wander.geo.Vec
+import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
+import app.brokoli5191.umweg.core.wander.nav.RouteTracker
+import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
@@ -12,6 +18,7 @@ import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +51,9 @@ class PlanViewModelTest {
     private val visits = FakeVisits()
     private val hidden = MutableStateFlow<Set<Category>>(emptySet())
 
+    /** The elapsed-realtime clock of the view model, in milliseconds. */
+    private var now = 0L
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -54,8 +64,8 @@ class PlanViewModelTest {
      * A view model whose state is collected, as the screen does. The state is derived on the
      * main dispatcher, so a test lets it run ([runCurrent]) before reading it.
      */
-    private fun TestScope.viewModel(): PlanViewModel {
-        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = dispatcher)
+    private fun TestScope.viewModel(saved: SavedStateHandle = SavedStateHandle(), compute: CoroutineDispatcher = dispatcher): PlanViewModel {
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = compute, saved = saved, elapsedRealtime = { now })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()
         return vm
@@ -98,7 +108,7 @@ class PlanViewModelTest {
         advanceUntilIdle()
         assertNull(geocoder.requests.last().near)
 
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         vm.onQueryChange(PlanField.Destination, "Parkhaus")
@@ -116,9 +126,22 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun aSearchThatFailsInAnyWayIsAFailedSearch() = runTest(dispatcher) {
+        // SerializationException, which the geocoder's parser may throw, is an IllegalArgumentException.
+        for (failure in listOf(IllegalStateException("unexpected"), IllegalArgumentException("not json"))) {
+            geocoder.failure = failure
+            val vm = viewModel()
+            vm.onQueryChange(PlanField.Destination, "Fairground")
+            advanceUntilIdle()
+            assertEquals(failure.toString(), SearchStatus.Failed, vm.state.value.search)
+            assertTrue(vm.state.value.suggestions.isEmpty())
+        }
+    }
+
+    @Test
     fun pickingADestinationRoutesFromThePosition() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         vm.onEditingChange(PlanField.Destination)
@@ -137,7 +160,7 @@ class PlanViewModelTest {
     fun withoutPermissionTheScreenAsksOnceAndPlansOnYes() = runTest(dispatcher) {
         location.current = Fix(Here, bearing = null, accuracyMeters = 20f)
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
@@ -147,7 +170,7 @@ class PlanViewModelTest {
         vm.onLocationAskShown()
         runCurrent()
         assertFalse(vm.state.value.askForLocation)
-        vm.onLocationPermissionResult(granted = true)
+        vm.onLocationPermissionResult(LocationAccess.Granted)
         advanceUntilIdle()
         assertEquals(Here, router.requests.single().first().position)
         assertTrue(vm.state.value.route is RouteState.Ready)
@@ -156,12 +179,12 @@ class PlanViewModelTest {
     @Test
     fun aRefusedPermissionOpensTheStartField() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
         vm.onLocationAskShown()
-        vm.onLocationPermissionResult(granted = false)
+        vm.onLocationPermissionResult(LocationAccess.NotGranted)
         advanceUntilIdle()
 
         val state = vm.state.value
@@ -181,7 +204,7 @@ class PlanViewModelTest {
     fun noPositionInTimeOpensTheStartField() = runTest(dispatcher) {
         location.current = null
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
@@ -215,7 +238,7 @@ class PlanViewModelTest {
     @Test
     fun clearingTheStartGoesBackToThePosition() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         vm.onShowStartField()
@@ -232,6 +255,36 @@ class PlanViewModelTest {
         assertFalse(vm.state.value.startFieldShown)
         assertNull(vm.state.value.start)
         assertEquals(Here, router.requests.last().first().position)
+    }
+
+    @Test
+    fun clearingTheStartFieldRestoresTheDestinationText() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Zoo")
+        vm.onShowStartField()
+        runCurrent()
+        assertEquals("Zoo", vm.state.value.destinationQuery)
+
+        vm.onClearField(PlanField.Start)
+        advanceUntilIdle()
+        assertNull(vm.state.value.editing)
+        assertEquals("Fairground", vm.state.value.destinationQuery)
+    }
+
+    @Test
+    fun aLocationSourceThatThrowsMeansNoStart() = runTest(dispatcher) {
+        location.failure = IllegalStateException("provider died")
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertTrue(vm.state.value.startFieldShown)
     }
 
     @Test
@@ -281,10 +334,10 @@ class PlanViewModelTest {
     @Test
     fun positionsAreOnlyAskedForWithThePermission() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         runCurrent()
         assertEquals(0, location.updatesRequested)
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         runCurrent()
         assertEquals(1, location.updatesRequested)
         location.fixes.emit(Fix(Here, bearing = 90f, accuracyMeters = 5f))
@@ -294,7 +347,7 @@ class PlanViewModelTest {
 
     /** A route from [Here] to [There] through the position, and the places found for it. */
     private fun TestScope.planned(vm: PlanViewModel) {
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
@@ -338,6 +391,35 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun stonesAtOneAddressAreOneCandidateAndTakeOneStop() = runTest(dispatcher) {
+        router.answer = ::walked
+        val middle = LatLon(48.205, 16.375)
+        fun stone(node: Int, name: String, at: LatLon, key: String = "stolperstein|spiegelgasse|3") =
+            poi("osm:node/$node", Category.Historic, at, name = name).copy(group = key)
+        places.places = listOf(
+            stone(105, "Eva Roth", LatLon(middle.lat + 0.000004, middle.lon)),
+            stone(101, "Anna Roth", middle),
+            stone(104, "Dora Roth", LatLon(middle.lat + 0.000003, middle.lon)),
+            stone(102, "Berta Roth", LatLon(middle.lat + 0.000001, middle.lon)),
+            stone(103, "Carl Roth", LatLon(middle.lat + 0.000002, middle.lon)),
+            poi("osm:fountain", Category.Fountain, LatLon(48.2045, 16.3755), name = "Fountain"),
+        )
+        val vm = viewModel()
+        planned(vm)
+
+        val stops = vm.state.value.stops
+        val bundle = stops.single { it.isBundle }
+        assertEquals("osm:node/101", bundle.id)
+        assertEquals(listOf("Anna Roth", "Berta Roth", "Carl Roth", "Dora Roth", "Eva Roth"), bundle.members.map { it.name })
+        assertNull(bundle.name)
+        // No stone is a stop of its own, nor one of the places the eye button shows.
+        assertEquals(setOf("osm:node/101", "osm:fountain"), stops.map { it.id }.toSet())
+        val walk = vm.walk ?: throw AssertionError("no walk to start")
+        assertTrue(walk.others.none { it.id.startsWith("osm:node/10") && it.id != "osm:node/101" })
+        assertEquals(1, walk.others.count { it.id == "osm:node/101" })
+    }
+
+    @Test
     fun aPlaceWalkedPastLatelyCountsForLess() = runTest(dispatcher) {
         router.answer = ::walked
         val frame = LocalFrame(Here)
@@ -363,7 +445,7 @@ class PlanViewModelTest {
         router.answer = ::walked
         places.findMillis = 1_000
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
@@ -504,6 +586,95 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun aLookupThatFailsInAnyWayKeepsTheDirectWalk() = runTest(dispatcher) {
+        for (failure in listOf(IllegalStateException("unexpected"), IllegalArgumentException("not json"))) {
+            places.failure = failure
+            val vm = viewModel()
+            planned(vm)
+            // The same state as for an IOException: the direct walk without stops.
+            val ready = vm.state.value.route as RouteState.Ready
+            assertEquals(failure.toString(), listOf(Here, There), ready.route.path)
+            assertTrue(vm.state.value.stops.isEmpty())
+        }
+    }
+
+    @Test
+    fun theSheetSaysItsDetailsAreLoadingUntilTheLookupEnds() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
+        places.detailsMillis = 1_000
+        val vm = viewModel()
+        planned(vm)
+
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+
+        // A failed lookup ends it too.
+        places.detailsFailure = IllegalStateException("unexpected")
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+        places.detailsFailure = null
+
+        // So does closing the sheet.
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        vm.onStopDismiss()
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+
+        // Tapped again while loading: the lookup it replaced does not end the new one's loading.
+        vm.onStopClick("osm:statue")
+        advanceTimeBy(500)
+        vm.onStopClick("osm:statue")
+        advanceTimeBy(600)
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+        assertEquals("More about Statue.", vm.state.value.selected?.text?.value)
+    }
+
+    @Test
+    fun aStopTappedAgainWhileLoadingKeepsLoadingOnAnImmediateMainDispatcher() = runTest(dispatcher) {
+        // viewModelScope runs on Dispatchers.Main.immediate: a lookup that is cancelled there can
+        // end inside cancel(), before the new one has started. An unconfined dispatcher does the same.
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
+        places.detailsMillis = 1_000
+        val vm = viewModel()
+        planned(vm)
+
+        vm.onStopClick("osm:statue")
+        advanceTimeBy(500)
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+        assertEquals("More about Statue.", vm.state.value.selected?.text?.value)
+    }
+
+    @Test
+    fun detailsThatFailInAnyWayLeaveTheSheetAsItIs() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
+        places.detailsFailure = IllegalStateException("unexpected")
+        val vm = viewModel()
+        planned(vm)
+        vm.onStopClick("osm:statue")
+        advanceUntilIdle()
+        assertEquals("osm:statue", vm.state.value.selected?.id)
+        assertNull(vm.state.value.selected?.text)
+
+        // Planning on goes on: no crash, the plan is still there.
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
     fun aReadyPlanIsTheWalkTheStartButtonSetsOffOn() = runTest(dispatcher) {
         router.answer = ::walked
         places.places = listOf(
@@ -596,6 +767,906 @@ class PlanViewModelTest {
         assertEquals(listOf(further, There), router.requests.first().map { it.position })
         assertEquals("Fairground", vm.state.value.destinationQuery)
         assertNotNull(vm.walk)
+    }
+
+    @Test
+    fun theSearchKeyIgnoresSuggestionsForAnOlderQuery() = runTest(dispatcher) {
+        geocoder.places = { query -> listOf(place(if (query == "Kar") "Karlsruhe" else "Karlsplatz")) }
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Kar")
+        advanceUntilIdle()
+        assertEquals(listOf("Karlsruhe"), vm.state.value.suggestions.map { it.name })
+
+        vm.onQueryChange(PlanField.Destination, "Karlsplatz")
+        advanceTimeBy(100) // Within the pause: the list is still the old one.
+        vm.onSubmit(PlanField.Destination)
+        advanceUntilIdle()
+        assertEquals("Karlsplatz", vm.state.value.destination?.name)
+        assertEquals(listOf("Kar", "Karlsplatz"), geocoder.requests.map { it.query })
+    }
+
+    @Test
+    fun theSearchKeyTakesTheFirstOfCurrentSuggestions() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Karlsplatz")
+        advanceUntilIdle()
+        vm.onSubmit(PlanField.Destination)
+        advanceUntilIdle()
+        assertEquals("Karlsplatz", vm.state.value.destination?.name)
+        assertEquals(1, geocoder.requests.size)
+    }
+
+    @Test
+    fun afterArrivingTheNextWalkStartsWhereTheWalkerIs() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
+        runCurrent()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+
+        vm.onWalkEnded(arrived = true)
+        runCurrent()
+        val elsewhere = LatLon(48.3, 16.5)
+        location.current = Fix(elsewhere, bearing = null, accuracyMeters = 10f)
+        router.requests.clear()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(elsewhere, router.requests.first().first().position)
+    }
+
+    @Test
+    fun editingWithoutANewPickRestoresTheFieldsPlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        for ((field, name) in listOf(PlanField.Destination to "Fairground", PlanField.Start to "Station")) {
+            for (typed in listOf("Stephan", "")) {
+                val revision = vm.state.value.queryRevision
+                vm.onEditingChange(field)
+                vm.onQueryChange(field, typed)
+                vm.onEditingChange(null)
+                runCurrent()
+                val state = vm.state.value
+                assertEquals(name, state.query(field))
+                assertEquals(revision + 1, state.queryRevision)
+                assertTrue(state.route is RouteState.Ready)
+            }
+        }
+    }
+
+    @Test
+    fun aSearchKeyResultDoesNotLandInTheFieldOpenedMeanwhile() = runTest(dispatcher) {
+        geocoder.places = { query -> listOf(place(if (query == "Kar") "Karlsruhe" else "Karlsplatz")) }
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Kar")
+        advanceUntilIdle()
+        vm.onQueryChange(PlanField.Destination, "Karlsplatz")
+        geocoder.millis = 1_000
+        vm.onSubmit(PlanField.Destination) // Stale suggestions: a search starts.
+        runCurrent()
+        vm.onShowStartField()
+        advanceUntilIdle()
+        val state = vm.state.value
+        assertNull(state.start)
+        assertNull(state.destination)
+        assertEquals(PlanField.Start, state.editing)
+        assertTrue(router.requests.isEmpty())
+    }
+
+    @Test
+    fun anEditedDestinationIsRestoredWhenAStartIsPicked() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Stephan")
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        advanceUntilIdle()
+        assertEquals("Fairground", vm.state.value.destinationQuery)
+        assertEquals(There, router.requests.last().last().position)
+    }
+
+    @Test
+    fun aStartThatWasNeverPickedIsEmptyOnceEditingEnds() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onShowStartField()
+        vm.onQueryChange(PlanField.Start, "Westbahnhof")
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        val state = vm.state.value
+        assertEquals("", state.startQuery)
+        assertTrue(state.startFieldShown)
+        assertEquals(Here, router.requests.first().first().position)
+    }
+
+    @Test
+    fun movingBetweenTheFieldsKeepsWhatIsTyped() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onEditingChange(PlanField.Start)
+        vm.onQueryChange(PlanField.Start, "Westb")
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Pra")
+        vm.onEditingChange(PlanField.Start)
+        runCurrent()
+        assertEquals("Westb", vm.state.value.startQuery)
+        assertEquals("Pra", vm.state.value.destinationQuery)
+        vm.onEditingChange(null)
+        runCurrent()
+        assertEquals("Station", vm.state.value.startQuery)
+        assertEquals("Fairground", vm.state.value.destinationQuery)
+    }
+
+    @Test
+    fun aRouterThatFailsInAnyWayIsUnavailable() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        router.answer = { throw IllegalStateException("unexpected") }
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+
+        // The direct walk is there, the wander walk's router call fails.
+        router.answer = { waypoints -> if (waypoints.size > 2) throw IllegalStateException("unexpected") else route(waypoints.map { it.position }) }
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertNull(vm.walk)
+    }
+
+    @Test
+    fun aFieldWithoutAPickedPlaceKeepsItsText() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditingChange(PlanField.Destination)
+        vm.onQueryChange(PlanField.Destination, "Stephan")
+        vm.onEditingChange(null)
+        runCurrent()
+        assertEquals("Stephan", vm.state.value.destinationQuery)
+        assertEquals(0, vm.state.value.queryRevision)
+    }
+
+    @Test
+    fun visitsThatCannotBeReadCountAsNoVisits() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
+        visits.failure = IllegalStateException("database or disk is full")
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun aFailedSecondLookupKeepsTheFirst() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK.replace("\"timezone\"", "\"circuity\": 1.1, \"timezone\"")))
+        places.failureFromFind = 2
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(2, places.finds.size)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    // A plan without stops says why.
+
+    /** The statue of the walks of these tests: on the direct walk, so it is a stop at any detour. */
+    private val statue = poi("osm:statue", Category.Art, LatLon(48.205, 16.375))
+
+    private fun TestScope.ready(vm: PlanViewModel) = vm.state.value.route as RouteState.Ready
+
+    @Test
+    fun placesThatCouldNotBeLoadedLeaveTheDirectWalkWithANoteAndANewTryPlansTheDetourAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.failure = IOException("offline")
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteNote.PlacesFailed, ready(vm).note)
+        assertTrue(vm.state.value.stops.isEmpty())
+        // The direct walk can be walked.
+        assertNotNull(vm.walk)
+
+        places.failure = null
+        places.places = listOf(statue)
+        val directRoutes = router.requests.count { it.size == 2 }
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertNull(ready(vm).note)
+        // The baseline is not asked for again.
+        assertEquals(directRoutes, router.requests.count { it.size == 2 })
+    }
+
+    @Test
+    fun aSourceThatCouldNotBeAskedIsNoPlacesLoadedUnlessThereAreStops() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.failedSources = listOf("osm")
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteNote.PlacesFailed, ready(vm).note)
+
+        // What the others had is enough for a walk: no note.
+        places.places = listOf(statue)
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertNull(ready(vm).note)
+    }
+
+    @Test
+    fun aDetourWithNothingWorthItSaysSoButADirectWalkDoesNot() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteNote.NoPlaces, ready(vm).note)
+
+        // At 0 % direct is what was asked, whether the places came or not.
+        vm.onDetourChange(0)
+        advanceUntilIdle()
+        assertNull(ready(vm).note)
+        places.failure = IOException("offline")
+        vm.onNewPlan()
+        planned(vm)
+        assertNull(ready(vm).note)
+    }
+
+    @Test
+    fun aWalkTooLongForTheSearchIsPlannedDirectWithoutSearching() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Faraway", LatLon(49.2, 16.37)))
+        advanceUntilIdle()
+
+        assertTrue(places.finds.isEmpty())
+        assertEquals(RouteNote.TooLong, ready(vm).note)
+        assertTrue(vm.state.value.stops.isEmpty())
+        assertNotNull(vm.walk)
+
+        // At 0 % there is no note, and the places are not searched either.
+        vm.onDetourChange(0)
+        advanceUntilIdle()
+        assertTrue(places.finds.isEmpty())
+        assertNull(ready(vm).note)
+    }
+
+    @Test
+    fun aWalkJustWithinTheCapIsSearched() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Across town", LatLon(Here.lat + 0.08, Here.lon)))
+        advanceUntilIdle()
+        assertEquals(1, places.finds.size)
+        assertTrue(SearchCells.count(places.finds.single().box) <= SearchCells.MAX)
+    }
+
+    @Test
+    fun theWiderSecondSearchIsSkippedOverTheCapAndTheFirstResultStays() = runTest(dispatcher) {
+        router.answer = ::walked
+        val circuity = 1.1
+        // The distance north where the first box is within the cap and the wider one is not.
+        fun cells(north: Double, circuity: Double): Long {
+            val end = LatLon(Here.lat + north, Here.lon)
+            val path = walked(listOf(Waypoint(Here), Waypoint(end)))
+            val budget = path.lengthMeters * (1 + 0.3)
+            val box = Corridor.forBudget(Here, end, budget, circuity).bounds() union path.path.boundsWidenedBy(WanderPlanner.ON_THE_WAY_METERS)!!
+            return SearchCells.count(box)
+        }
+        val north = generateSequence(0.05) { it + 0.005 }.takeWhile { it < 1.0 }
+            .first { cells(it, Corridor.CIRCUITY) <= SearchCells.MAX && cells(it, circuity) > SearchCells.MAX }
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK.replace("\"timezone\"", "\"circuity\": $circuity, \"timezone\"")))
+        val middle = LatLon(Here.lat + north / 2, Here.lon)
+        places.places = listOf(poi("osm:middle", Category.Art, middle))
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Far north", LatLon(Here.lat + north, Here.lon)))
+        advanceUntilIdle()
+
+        assertEquals(1, places.finds.size)
+        assertTrue(SearchCells.count(places.finds.single().box) <= SearchCells.MAX)
+        assertEquals(listOf("osm:middle"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun theStopsAreChosenOnTheComputeDispatcherNotOnMain() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val compute = StandardTestDispatcher(testScheduler)
+        val vm = viewModel(compute = compute)
+        planned(vm)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        // The direct walk is asked for from Main; the walk through the stops from the compute dispatcher.
+        val (direct, wander) = router.requests.indices.partition { router.requests[it].size == 2 }
+        assertTrue(direct.all { router.dispatchers[it] !== compute })
+        assertTrue(wander.isNotEmpty() && wander.all { router.dispatchers[it] === compute })
+    }
+
+    // The same spot.
+
+    @Test
+    fun startAndDestinationAtTheSameSpotAreAlreadyThere() = runTest(dispatcher) {
+        router.answer = { waypoints -> route(waypoints.map { it.position }, meters = RouteTracker.ARRIVAL_METERS) }
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteState.Failed(RouteFailure.AlreadyThere), vm.state.value.route)
+        assertNull(vm.walk)
+        assertTrue(vm.state.value.baseline.isEmpty())
+        // No detour search.
+        assertTrue(places.finds.isEmpty())
+        assertEquals(1, router.requests.size)
+
+        // A little further is a walk.
+        router.answer = { waypoints -> route(waypoints.map { it.position }, meters = RouteTracker.ARRIVAL_METERS + 1) }
+        vm.onNewPlan()
+        planned(vm)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    // Positions age.
+
+    private val Elsewhere = LatLon(48.3, 16.5)
+
+    @Test
+    fun aPositionOlderThanTwoMinutesIsNotTheStart() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
+        runCurrent()
+        now += PlanViewModel.FIX_MAX_AGE_MS
+        location.current = Fix(Elsewhere, bearing = null, accuracyMeters = 10f)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.last().first().position)
+
+        now += 1
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(Elsewhere, router.requests.last().first().position)
+    }
+
+    @Test
+    fun anOldPositionIsNotShownAndNoLongerBiasesTheSearch() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        val fix = Fix(Here, bearing = null, accuracyMeters = 10f)
+        location.fixes.emit(fix)
+        runCurrent()
+        assertEquals(fix, vm.state.value.position)
+        vm.onMapMoved(There, zoom = 14.0)
+        vm.onQueryChange(PlanField.Destination, "Park")
+        advanceUntilIdle()
+        assertEquals(Here, geocoder.requests.last().near)
+
+        now += PlanViewModel.FIX_MAX_AGE_MS + 1
+        // Any change of the state shows the position is gone.
+        vm.onEditingChange(null)
+        runCurrent()
+        assertNull(vm.state.value.position)
+        vm.onQueryChange(PlanField.Destination, "Parkhaus")
+        advanceUntilIdle()
+        assertEquals(There, geocoder.requests.last().near)
+    }
+
+    // No way out of "no start".
+
+    @Test
+    fun noPositionWithPermissionOffersANewTry() = runTest(dispatcher) {
+        location.current = null
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertTrue(canRetry(vm.state.value))
+
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
+    fun permissionGrantedLaterInTheSettingsPlansAgainAfterNoStart() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onLocationAskShown()
+        vm.onLocationPermissionResult(LocationAccess.NotGranted)
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        // Without the permission, a new try would only fail again.
+        assertFalse(canRetry(vm.state.value))
+
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
+    fun aStartTypedInIsNotPlannedOverWhenTheScreenChecksThePermission() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+        vm.onLocationAskShown()
+        vm.onLocationPermissionResult(LocationAccess.NotGranted)
+        vm.onEditingChange(PlanField.Start)
+        vm.onPlacePicked(place("Station", Elsewhere))
+        advanceUntilIdle()
+        val requests = router.requests.size
+
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(requests, router.requests.size)
+        assertEquals(Elsewhere, router.requests.last().first().position)
+    }
+
+    // Process death.
+
+    @Test
+    fun thePicksAreWrittenToTheSavedState() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved)
+        vm.onShowStartField()
+        vm.onPlacePicked(place("Station", Here))
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        vm.onDetourChange(4)
+        advanceUntilIdle()
+
+        val picks = Picks.from(saved)
+        assertEquals(place("Station", Here), picks.start)
+        assertEquals(place("Fairground"), picks.destination)
+        assertEquals(4, picks.detourStop)
+        assertTrue(picks.startFieldShown)
+
+        vm.onNewPlan()
+        advanceUntilIdle()
+        assertNull(Picks.from(saved).destination)
+        assertNull(Picks.from(saved).start)
+        // The detour stays with a new plan.
+        assertEquals(4, Picks.from(saved).detourStop)
+    }
+
+    @Test
+    fun aViewModelBuiltFromSavedStateRestoresItsPicksAndPlans() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val saved = SavedStateHandle()
+        Picks(place("Fairground"), place("Station", Here), detourStop = 3, startFieldShown = true).saveTo(saved)
+
+        val vm = viewModel(saved)
+        val before = vm.state.value
+        assertEquals("Fairground", before.destinationQuery)
+        assertEquals("Station", before.startQuery)
+        assertEquals(3, before.detourStop)
+        assertTrue(before.startFieldShown)
+        assertNull(before.editing)
+        advanceUntilIdle()
+
+        assertEquals(Here, router.requests.first().first().position)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertNotNull(vm.walk)
+    }
+
+    @Test
+    fun theFirstStateOfARestoredPlanHasItsPlacesBeforeAnyoneCollects() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        Picks(place("Fairground"), place("Station", Here), detourStop = 3, startFieldShown = true).saveTo(saved)
+        // No collector: all the screen has, when it is first composed, is the state's current value,
+        // and the place fields are made from that. They must not start out empty.
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = dispatcher, saved = saved, elapsedRealtime = { now })
+        val first = vm.state.value
+        assertEquals("Fairground", first.destinationQuery)
+        assertEquals("Station", first.startQuery)
+        assertEquals(place("Fairground"), first.destination)
+        assertTrue(first.startFieldShown)
+        assertEquals(3, first.detourStop)
+    }
+
+    @Test
+    fun aRestoredPlanWithoutAStartWaitsForThePermissionCheck() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        Picks(place("Fairground"), start = null, detourStop = 1, startFieldShown = false).saveTo(saved)
+        val vm = viewModel(saved)
+        advanceUntilIdle()
+        assertEquals(RouteState.Idle, vm.state.value.route)
+        assertFalse(vm.state.value.askForLocation)
+
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    // An approximate position is not a start.
+
+    private fun TestScope.pickFairground(vm: PlanViewModel) {
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+    }
+
+    /** The screen showed the request and the user answered it with [access]. */
+    private fun TestScope.answered(vm: PlanViewModel, access: LocationAccess) {
+        vm.onLocationAskShown()
+        vm.onLocationPermissionResult(access)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun approximateAccessIsAskedToBecomePreciseOnceThenRoughStart() = runTest(dispatcher) {
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        pickFairground(vm)
+        assertTrue(vm.state.value.askForLocation)
+        assertEquals(RouteState.Locating, vm.state.value.route)
+
+        answered(vm, LocationAccess.Approximate)
+        val state = vm.state.value
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), state.route)
+        assertTrue(state.startFieldShown)
+        assertFalse(state.askForLocation)
+        assertEquals(0, location.currentCalls)
+        assertTrue(router.requests.isEmpty())
+        assertFalse(canRetry(state))
+
+        // Not asked again.
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        vm.onRetry()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.askForLocation)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+    }
+
+    @Test
+    fun anApproximateFixIsNeverTheStartButStillBiasesTheSearchAndHidesTheDot() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        runCurrent()
+        assertEquals(1, location.updatesRequested)
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 1_500f))
+        runCurrent()
+        assertNull(vm.state.value.position)
+        vm.onQueryChange(PlanField.Destination, "Park")
+        advanceUntilIdle()
+        assertEquals(Here, geocoder.requests.last().near)
+    }
+
+    private val rough = Fix(Here, bearing = null, accuracyMeters = 1_500f)
+    private val gps = Fix(Here, bearing = null, accuracyMeters = 12f)
+
+    @Test
+    fun aRoughBalancedFixAndAPreciseAnswerPlanFromThePreciseOne() = runTest(dispatcher) {
+        location.current = rough
+        location.preciseCurrent = Fix(Elsewhere, bearing = null, accuracyMeters = 12f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(Elsewhere, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(1, location.preciseCalls)
+    }
+
+    @Test
+    fun aRoughBalancedFixAndNoPreciseAnswerIsARoughStartWithOnePreciseAsk() = runTest(dispatcher) {
+        location.current = rough
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+        assertEquals(1, location.preciseCalls)
+        assertTrue(router.requests.isEmpty())
+    }
+
+    @Test
+    fun aPreciseAskThatThrowsKeepsTheBalancedFix() = runTest(dispatcher) {
+        location.current = rough
+        location.preciseFailure = IllegalStateException("gps broke")
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+    }
+
+    @Test
+    fun noBalancedFixButAPreciseOneStillPlans() = runTest(dispatcher) {
+        location.preciseCurrent = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(1, location.currentCalls)
+        assertEquals(1, location.preciseCalls)
+    }
+
+    @Test
+    fun noFixAtAllIsNoStart() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertEquals(1, location.preciseCalls)
+    }
+
+    @Test
+    fun withoutThePrecisePermissionThereIsNeverAPreciseAsk() = runTest(dispatcher) {
+        location.current = gps
+        location.preciseCurrent = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        pickFairground(vm)
+        answered(vm, LocationAccess.Approximate)
+        val denied = viewModel()
+        denied.onLocationAccessChecked(LocationAccess.NotGranted)
+        pickFairground(denied)
+        answered(denied, LocationAccess.NotGranted)
+        assertEquals(0, location.preciseCalls)
+    }
+
+    @Test
+    fun withLocationOffThereIsNoStartAtOnceAndNoAsk() = runTest(dispatcher) {
+        location.readiness = LocationReadiness.LocationOff
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertEquals(0, location.currentCalls)
+        assertEquals(0, location.preciseCalls)
+    }
+
+    @Test
+    fun aBalancedAskThatTimesOutIsNotFollowedByAPreciseAsk() = runTest(dispatcher) {
+        location.hangs = true
+        location.preciseCurrent = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertEquals(0, location.preciseCalls)
+        assertEquals(PlanViewModel.LOCATE_TIMEOUT_MS, testScheduler.currentTime)
+    }
+
+    @Test
+    fun aRoughUpdateFarFromTheKeptPreciseFixReplacesIt() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        location.fixes.emit(gps)
+        runCurrent()
+        assertEquals(gps, vm.state.value.position)
+        // 900 m accuracy, 1.3 km away: the precise fix is outside that circle.
+        now += 110_000
+        location.fixes.emit(Fix(LatLon(Here.lat + 0.0117, Here.lon), bearing = null, accuracyMeters = 900f))
+        runCurrent()
+        assertNull(vm.state.value.position)
+    }
+
+    @Test
+    fun aPreciseBalancedFixIsNotFollowedByAPreciseAsk() = runTest(dispatcher) {
+        location.current = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(0, location.preciseCalls)
+    }
+
+    @Test
+    fun aRoughUpdateAfterAPreciseFixDoesNotReplaceIt() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        location.fixes.emit(gps)
+        runCurrent()
+        location.fixes.emit(rough)
+        runCurrent()
+        assertEquals(gps, vm.state.value.position)
+        // An old precise fix does not hold the place: the rough one is all there is by then.
+        now += PlanViewModel.FIX_MAX_AGE_MS + 1
+        location.fixes.emit(rough)
+        runCurrent()
+        assertNull(vm.state.value.position)
+    }
+
+    @Test
+    fun theDotShowsOnlyAPreciseFix() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 1_000f))
+        runCurrent()
+        assertNull(vm.state.value.position)
+        location.fixes.emit(gps)
+        runCurrent()
+        assertEquals(gps, vm.state.value.position)
+    }
+
+    @Test
+    fun tryAgainForgetsFailedPlaceSourcesBeforeItPlansAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        planned(vm)
+        places.calls.clear()
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("forget", "find"), places.calls)
+    }
+
+    @Test
+    fun tryAgainForgetsFailedPlaceSourcesBeforeItWandersAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.failure = IOException("offline")
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteNote.PlacesFailed, ready(vm).note)
+        places.failure = null
+        places.calls.clear()
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("forget", "find"), places.calls)
+    }
+
+    @Test
+    fun aFreshFixOfFifteenHundredMetersIsARoughStart() = runTest(dispatcher) {
+        location.current = Fix(Here, bearing = null, accuracyMeters = 1_500f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        val state = vm.state.value
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), state.route)
+        assertTrue(state.startFieldShown)
+        assertTrue(router.requests.isEmpty())
+        assertTrue(canRetry(state))
+
+        // A better fix on the next try is a start.
+        location.current = Fix(Here, bearing = null, accuracyMeters = 30f)
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
+    fun aGoodOrUnmeasuredFixIsTheStart() = runTest(dispatcher) {
+        for (accuracy in listOf(50f, PlanViewModel.START_ACCURACY_METERS, null)) {
+            router.requests.clear()
+            location.current = Fix(Here, bearing = null, accuracyMeters = accuracy)
+            val vm = viewModel()
+            vm.onLocationAccessChecked(LocationAccess.Granted)
+            pickFairground(vm)
+            assertEquals("$accuracy", Here, router.requests.first().first().position)
+            assertTrue("$accuracy", vm.state.value.route is RouteState.Ready)
+        }
+    }
+
+    @Test
+    fun aRecentRoughFixIsNoReasonToGiveUpTheFreshOneMayBeBetter() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.fixes.emit(Fix(Elsewhere, bearing = null, accuracyMeters = 900f))
+        runCurrent()
+        location.current = Fix(Here, bearing = null, accuracyMeters = 12f)
+        pickFairground(vm)
+        assertEquals(1, location.currentCalls)
+        assertEquals(Here, router.requests.first().first().position)
+    }
+
+    @Test
+    fun theUpgradeToPreciseReplansFromARoughStart() = runTest(dispatcher) {
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        pickFairground(vm)
+        answered(vm, LocationAccess.Approximate)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+
+        // Granted in the system settings, or by the walk starter's request, then back on this screen.
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
+    fun aRoughStartWithATypedStartIsLeftAlone() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        vm.onEditingChange(PlanField.Start)
+        vm.onPlacePicked(place("Station", Here))
+        pickFairground(vm)
+        val requests = router.requests.size
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(requests, router.requests.size)
+        assertEquals(0, location.currentCalls)
+    }
+
+    @Test
+    fun anAccessChangeForgetsTheFixFromBefore() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        runCurrent()
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 1_500f))
+        runCurrent()
+
+        // The new request starts silent (the fake would replay the old fix).
+        location.fixes.resetReplayCache()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        assertEquals(2, location.updatesRequested)
+        assertNull(vm.state.value.position)
+
+        val fix = Fix(There, bearing = null, accuracyMeters = 8f)
+        location.fixes.emit(fix)
+        runCurrent()
+        assertEquals(fix, vm.state.value.position)
+    }
+
+    @Test
+    fun theSameAccessCheckedAgainKeepsTheFix() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        val fix = Fix(Here, bearing = null, accuracyMeters = 8f)
+        location.fixes.emit(fix)
+        runCurrent()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        assertEquals(fix, vm.state.value.position)
+        assertEquals(1, location.updatesRequested)
+    }
+
+    @Test
+    fun savedStateThatIsNotAPlaceIsNoPlace() = runTest(dispatcher) {
+        val saved = SavedStateHandle(mapOf("destination.id" to "x", "detourStop" to 99, "destination.position" to doubleArrayOf(1.0)))
+        val picks = Picks.from(saved)
+        assertNull(picks.destination)
+        assertEquals(DetourPercents.lastIndex, picks.detourStop)
+        val vm = viewModel(saved)
+        advanceUntilIdle()
+        assertEquals(RouteState.Idle, vm.state.value.route)
     }
 
     private companion object {

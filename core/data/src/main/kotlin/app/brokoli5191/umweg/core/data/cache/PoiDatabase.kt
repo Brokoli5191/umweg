@@ -19,8 +19,9 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
  */
 @Database(
     entities = [PlaceRow::class, TreeRow::class, CoverageRow::class, DetailRow::class],
-    version = 1,
-    // A cache: a new schema simply starts empty.
+    // A cache: a new version simply starts empty. 2: rows from before the bundling of stones
+    // (no group, no inscription) are dropped once instead of serving for up to seven days.
+    version = 2,
     exportSchema = false,
 )
 abstract class PoiDatabase : RoomDatabase() {

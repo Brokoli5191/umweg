@@ -1,62 +1,156 @@
 package app.brokoli5191.umweg.core.data.cache
 
+import app.brokoli5191.umweg.core.data.net.QueryTooBigException
+import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
+import app.brokoli5191.umweg.core.data.poi.Counted
+import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.poi.Article
+import app.brokoli5191.umweg.core.wander.poi.Attribution
+import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Answers from the cache where it is fresh and asks the source for the rest. Each request
  * covers a grid-aligned block of cells, so panning a little or changing the detour mostly hits
  * the cache. Where a source has more than it returns at once (a dense city center), the block
- * is asked for again in smaller parts, so every part of the area gets its share.
+ * is asked for again in smaller parts, so every part of the area gets its share. A source that
+ * says how many features the block holds is asked in enough parts at once, not in quarters again
+ * and again.
  */
 class PoiRepository internal constructor(
     private val dao: PoiDao,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Milliseconds on a monotonic clock, to time requests; [clock] only dates the cache and the back-off. */
+    private val ticker: () -> Long = { System.nanoTime() / 1_000_000 },
     private val maxBlockCells: Int = MAX_BLOCK_CELLS,
 ) {
     constructor(database: PoiDatabase) : this(database.dao())
 
+    /** When each source key (see [load]) last failed, by [clock]; in memory only, so an app start asks again. */
+    private val failedAt = ConcurrentHashMap<String, Long>()
+
     /**
-     * What [source] has inside [box]. When the source fails, what the cache still holds is
-     * returned with [Loaded.failed] set, even if it is older than the source's TTL.
+     * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
+     * still holds is returned with [Loaded.failed] set, even if it is older than the source's TTL.
+     * A failure stops the load at once, except a query the server found too big: the first such
+     * answer of a load makes that block be asked again in quarters, and every later block of
+     * the load is asked in quarters straight away. A quarter, a part or a single cell that is
+     * too big fails the load. So a load waits for at most two too-big answers.
+     *
+     * A source is not asked again for [FAILURE_BACK_OFF] after a request of it that failed
+     * after [SLOW_FAILURE] or longer (that one request is timed, on a monotonic clock, not the
+     * whole load: several blocks that each took a while are no slow failure; a request's time
+     * includes any wait in the HTTP client's queue, which holds two calls per host while a
+     * source asks for its blocks one at a time), or that the server answered with 429, 503 or
+     * 504 (busy), however fast: a slow or overloaded server would otherwise keep every replan
+     * waiting for its timeout or be asked again while it is refusing. Within that time the
+     * answer comes from the cache at once, with [Loaded.failed] set, as after a failure. Any
+     * other fast failure (no network for a moment, a refused connection, an unreadable answer)
+     * starts no back-off, so the next load asks again. A success ends the back-off, and so does
+     * [forgetFailures]. A cancelled load is no failure.
+     *
+     * @param skip true for the box of a cell that need not be asked for (another source has it
+     *   all); a block holds such a cell only when it has others to ask for. Not for whole sources.
      */
-    suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>): Loaded {
+    suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>, skip: (BoundingBox) -> Boolean = { false }): Loaded {
         val key = "${source.id}|${languages.joinToString(",")}"
         val now = clock()
+        val lastFailure = failedAt[key]
+        if (lastFailure != null && now - lastFailure in 0 until FAILURE_BACK_OFF.inWholeMilliseconds) return Loaded(read(key, box), true)
         val freshSince = now - source.ttl.inWholeMilliseconds
+        val timing = Timing()
         val failed = try {
-            if (source.whole) refreshWhole(source, key, languages, now, freshSince) else refreshCells(source, key, box, languages, now, freshSince)
+            if (source.whole) refreshWhole(source, key, languages, now, freshSince, timing) else refreshCells(source, key, box, languages, now, freshSince, skip, timing)
+            failedAt.remove(key)
             false
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // An unreadable answer or a full disk is a failed source like an unreachable one.
+            // Only a slow request or a busy server starts the back-off (see [SLOW_FAILURE]).
+            val slow = timing.failure === e && timing.tookMillis >= SLOW_FAILURE.inWholeMilliseconds
+            val busy = e is SourceUnavailableException && e.serverBusy
+            if (slow || busy) failedAt[key] = clock() else failedAt.remove(key)
             true
         }
         return Loaded(read(key, box), failed)
     }
 
-    private suspend fun refreshWhole(source: PoiSource, key: String, languages: List<String>, now: Long, freshSince: Long) {
+    /** How long the request that failed took, and its exception, for [load]. */
+    private class Timing(var failure: Exception? = null, var tookMillis: Long = 0)
+
+    /** Runs a request of a source, noting how long it took if it fails. */
+    private suspend fun <T> timed(timing: Timing, request: suspend () -> T): T {
+        val start = ticker()
+        try {
+            return request()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            timing.failure = e
+            timing.tookMillis = ticker() - start
+            throw e
+        }
+    }
+
+    private suspend fun refreshWhole(source: PoiSource, key: String, languages: List<String>, now: Long, freshSince: Long, timing: Timing) {
         if (dao.freshCells(key, listOf(Cells.WHOLE), freshSince).isNotEmpty()) return
-        val batch = source.fetch(WORLD, languages)
+        val batch = timed(timing) { source.fetch(WORLD, languages) }
         dao.replaceAll(key, placeRows(key, batch.places, now), treeRows(key, batch.trees, now), CoverageRow(key, Cells.WHOLE, now))
     }
 
-    private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long) {
-        val cells = Cells.covering(box)
-        val fresh = dao.freshCells(key, cells, freshSince).toSet()
-        for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now)
+    private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long, skip: (BoundingBox) -> Boolean, timing: Timing) {
+        val cells = Cells.covering(box).filterNot { skip(Cells.bounds(listOf(it))) }
+        val fresh = freshCells(key, cells, freshSince)
+        val tooBig = TooBig()
+        for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now, tooBig, timing)
     }
 
-    /** Asks for [block]; an answer cut off at the source's limit is asked for again in quarters, down to single cells. */
-    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long) {
-        val batch = source.fetch(block.box, languages)
+    /** The cells of [cells] fetched since [freshSince], asked for in chunks that stay below SQLite's limit on variables. */
+    private suspend fun freshCells(key: String, cells: List<Long>, freshSince: Long): Set<Long> =
+        cells.chunked(MAX_CELLS_PER_QUERY).flatMapTo(HashSet()) { dao.freshCells(key, it, freshSince) }
+
+    /** Whether the server has found a block of this load too big. */
+    private class TooBig(var seen: Boolean = false)
+
+    /**
+     * Asks for [block]; an answer cut off at the source's limit is asked for again in quarters,
+     * or, where the source said how many features the block holds, in as many equal parts as
+     * that takes at the size of the answer, down to single cells. So is a query the server found too big, but only the first of the
+     * load ([tooBig]): after that, a block of more than one cell asked with [retry] is asked in
+     * quarters at once, without waiting for the server to refuse it whole. A quarter, a part
+     * asked without [retry], or a single cell that is too big fails the load, so that an
+     * overloaded server is not asked dozens of times.
+     */
+    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long, tooBig: TooBig, timing: Timing, retry: Boolean = true) {
+        if (retry && tooBig.seen && block.cells.size > 1) {
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, timing, retry = false)
+            return
+        }
+        val counted = try {
+            timed(timing) { source.fetchCounted(block.box, languages) }
+        } catch (e: QueryTooBigException) {
+            if (!retry || block.cells.size == 1) throw e
+            tooBig.seen = true
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, timing, retry = false)
+            return
+        }
+        val batch = counted.batch
         if (batch.truncated && block.cells.size > 1) {
-            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now)
+            for (part in Cells.split(block, partsFor(counted))) fetch(source, key, part, languages, now, tooBig, timing, retry)
             return
         }
         val b = block.box
@@ -68,20 +162,38 @@ class PoiRepository internal constructor(
         )
     }
 
+    /** How many parts of equal size hold what a cut-off answer left out; four without a count to go by. */
+    private fun partsFor(counted: Counted): Int {
+        val returned = counted.batch.places.size + counted.batch.trees.size
+        val matched = counted.matched ?: return 4
+        if (returned == 0) return 4
+        return ((matched + returned - 1) / returned).coerceAtLeast(4)
+    }
+
     private suspend fun read(key: String, box: BoundingBox): PoiBatch = PoiBatch(
         places = dao.places(key, box.south, box.west, box.north, box.east).mapNotNull { decode(it) },
         trees = dao.trees(key, box.south, box.west, box.north, box.east).map { TreePoint(it.id, LatLon(it.lat, it.lon), it.species) },
     )
 
-    /** [poi] as [complete] fills it in for [languages], cached for [ttl]. */
-    suspend fun details(poi: Poi, languages: List<String>, ttl: Duration = PoiSource.POI_TTL, complete: suspend (Poi) -> Poi): Poi {
+    /**
+     * [poi] as [complete] fills it in for [languages], cached for [ttl] unless the result is not [Details.final].
+     * Only what [complete] added is cached (see [Completion]) and applied to the [poi] passed in,
+     * so a place merged anew in the meantime keeps its new fields. If the cached completion was
+     * made from another article, item or picture than [poi] has now, it is asked for again.
+     */
+    suspend fun details(poi: Poi, languages: List<String>, ttl: Duration = PoiSource.POI_TTL, complete: suspend (Poi) -> Details): Poi {
         val now = clock()
         val key = "${poi.id}|${languages.joinToString(",")}"
-        dao.detail(key, now - ttl.inWholeMilliseconds)?.let { cached -> decode(cached)?.let { return it } }
-        val completed = complete(poi)
-        dao.upsertDetail(DetailRow(key, json.encodeToString(Poi.serializer(), completed), now))
+        dao.detail(key, now - ttl.inWholeMilliseconds)?.let { cached ->
+            decodeCompletion(cached)?.takeIf { it.madeFrom(poi) }?.let { return it.applyTo(poi) }
+        }
+        val (completed, final) = complete(poi)
+        if (final) dao.upsertDetail(DetailRow(key, json.encodeToString(Completion.serializer(), Completion.of(poi, completed)), now))
         return completed
     }
+
+    /** Ends the back-off of every failed source, so that the next [load] asks them again; for a "try again" the user asked for. */
+    fun forgetFailures() = failedAt.clear()
 
     /** Drops what no source would still use; call now and then, e.g. at app start. */
     suspend fun purge(olderThan: Duration) = dao.purge(clock() - olderThan.inWholeMilliseconds)
@@ -97,6 +209,10 @@ class PoiRepository internal constructor(
     /** A row written by an older app version may not decode any more; it is then skipped. */
     private fun decode(payload: String): Poi? = runCatching { json.decodeFromString(Poi.serializer(), payload) }.getOrNull()
 
+    /** A detail row written by an older app version (a whole place) or by a newer one does not decode: it counts as missing. */
+    private fun decodeCompletion(payload: String): Completion? =
+        runCatching { json.decodeFromString(Completion.serializer(), payload) }.getOrNull()
+
     /** What a source returned for an area, and whether asking it failed. */
     data class Loaded(val batch: PoiBatch, val failed: Boolean)
 
@@ -104,8 +220,69 @@ class PoiRepository internal constructor(
         /** 6 × 6 cells, about 6.7 by 4.4 km at 48° north: one request covers a usual walk. */
         const val MAX_BLOCK_CELLS = 6
 
+        /** Below the 999 variables per statement SQLite allowed before 3.32 (Android 9 to 11); one is bound per cell. */
+        const val MAX_CELLS_PER_QUERY = 900
+
+        /** How long a source whose load failed slowly is left alone; a timeout of the slowest source is 35 s, so this spares several replans. */
+        val FAILURE_BACK_OFF = 3.minutes
+
+        /**
+         * How long a request must have taken before it failed to start the back-off. The clients wait 10 s at
+         * most for a connection, and Overpass up to 35 s for an answer (see `AppContainer`), so a
+         * server that does not answer costs at least this much per request; a lost network fails
+         * in less (no address, no route, a refused connection) and is no reason to stop asking.
+         */
+        val SLOW_FAILURE = 10.seconds
+
         private val WORLD = BoundingBox(-90.0, -180.0, 90.0, 180.0)
 
         private val json = Json { ignoreUnknownKeys = true }
+    }
+}
+
+/**
+ * What completing a place added to it, with what it was made from: the fields [Poi.article],
+ * [Poi.text], [Poi.image] and [Poi.attribution] where completion changed them. The rest of the
+ * place is the caller's own. [version] has no default on purpose: a row of the first format, a
+ * whole [Poi], lacks it and does not decode.
+ */
+@Serializable
+internal class Completion(
+    val version: Int,
+    val fromWikidata: String? = null,
+    val fromArticle: Article? = null,
+    val fromImage: String? = null,
+    val article: Article? = null,
+    val text: Text? = null,
+    val image: Image? = null,
+    val attribution: Attribution? = null,
+) {
+    /** Whether [poi] has the item, article and picture this was made from. */
+    fun madeFrom(poi: Poi): Boolean =
+        version == VERSION && fromWikidata == poi.wikidata && fromArticle == poi.article && fromImage == imageKey(poi.image)
+
+    fun applyTo(poi: Poi): Poi = poi.copy(
+        article = article ?: poi.article,
+        text = text ?: poi.text,
+        image = image ?: poi.image,
+        attribution = attribution ?: poi.attribution,
+    )
+
+    companion object {
+        const val VERSION = 2
+
+        fun of(poi: Poi, completed: Poi) = Completion(
+            version = VERSION,
+            fromWikidata = poi.wikidata,
+            fromArticle = poi.article,
+            fromImage = imageKey(poi.image),
+            article = completed.article.takeIf { it != poi.article },
+            text = completed.text.takeIf { it != poi.text },
+            image = completed.image.takeIf { it != poi.image },
+            attribution = completed.attribution.takeIf { it != poi.attribution },
+        )
+
+        /** Which picture: its Commons file, else its address. */
+        private fun imageKey(image: Image?): String? = image?.let { it.file ?: it.url }
     }
 }

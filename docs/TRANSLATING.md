@@ -15,6 +15,8 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
    - `ui_language` to the language's ISO 639 code (`fr`, `it`, …). Search results, walking
      directions and map labels are asked for in this language; services that do not have it
      fall back to local names or English.
+   - Both are plain codes, without region or spaces: a value that is not one (the pseudo-locales
+     of debug builds garble these strings too) counts as `en` and `Latn`.
 3. Run `./gradlew testDebugUnitTest lintDebug`:
    - `FontCoverageTest` lists every character the hand font does not have. The hand font
      covers Latin-1 letters and common punctuation, not `…` (write `...`), `œ` or anything

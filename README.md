@@ -3,7 +3,7 @@
 [![CI](https://github.com/Brokoli5191/umweg/actions/workflows/ci.yml/badge.svg)](https://github.com/Brokoli5191/umweg/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Brokoli5191/umweg)](https://github.com/Brokoli5191/umweg/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
-[![Android 9+](https://img.shields.io/badge/Android-9%2B%20(API%2028)-green)](#building)
+[![Android 9+](https://img.shields.io/badge/Android-9%2B%20(API%2028)-green)](#install)
 
 Umweg is a walking app for Android that takes the long way round on purpose. Tell it where
 you're going and how much longer you're willing to walk, and it finds a route past things
@@ -33,8 +33,19 @@ in the titles are drawn by hand.
   Material launcher icon; categories on and off; the installed city packs; a page that
   credits every source of data, and one with the licenses of everything the app is built on.
 
-Umweg runs on Android 9 or newer. Your position comes from Google Play services; on a phone
-without them you can still plan a walk from an address, but not follow it.
+Your position comes from Google Play services; on a phone without them you can still plan a
+walk from an address, but not follow it.
+
+## Install
+
+1. Download `umweg-v<version>.apk` from the [latest release](https://github.com/Brokoli5191/umweg/releases/latest).
+2. Open the file. Android asks you to allow installs from the browser or file manager you used; allow it for that app.
+3. Install.
+
+You need Android 9 or newer. An update installs over the old version and keeps your data.
+
+To check the download, run `apksigner verify --print-certs` on the APK and compare the
+SHA-256 certificate fingerprint with the one in the release notes.
 
 ## How the detour works
 
@@ -95,9 +106,12 @@ own source and license. The services' terms, and how Umweg keeps to them, are in
 
 Umweg has no accounts, ads or analytics, and each service gets only what it needs to answer.
 The router sees the start, the stops and the destination. The search sees what you type and
-where you are, or where the map is, to put nearby results first. The map and the place sources
-see the area on screen or along the walk, and Wikipedia sees which places you open. Nothing
-else leaves the phone.
+where you are, or where the map is. The map sees the area on screen, and the place sources see
+the area around your start and destination. Wikipedia sees which places you open and the
+stops you pass on a walk. Apart from that, and from what Google Play services does to find
+your position, nothing leaves the phone.
+[docs/PRIVACY.md](docs/PRIVACY.md) has the details, including what stays on the phone and
+what happens to it in a backup.
 
 ## Building
 
@@ -112,45 +126,16 @@ You need JDK 21 and the Android SDK with platform 37.2 and build tools 36.0.0:
 Besides the app's logic, the unit tests check that every character of every string is in the
 hand font, that the colors keep their contrast, that city packs match their schema and that
 no text the user sees is written into the code. The service endpoints are in
-[gradle.properties](gradle.properties) (`umweg.*`); to use your own instances, change them
-there.
+[gradle.properties](gradle.properties) (`umweg.*`), except the city data endpoints, which are
+in the city packs (`app/src/main/assets/cities/`); to use your own instances, change them
+there. They need a public HTTPS address: Android blocks plain HTTP for this app, and Android 17
+asks apps for a local-network permission (`ACCESS_LOCAL_NETWORK`) that Umweg doesn't request.
 
 CI builds a debug APK from every push. Open the run in the Actions tab; the APK is under
-Artifacts for 14 days. It is signed with a debug key, not the release key, so it won't install
-over a release. Uninstall one before installing the other.
-
-### Releasing
-
-[The release workflow](.github/workflows/release.yml) builds the release APK and publishes a
-GitHub release with it. It starts in one of two ways:
-
-- **Run workflow.** In the Actions tab, pick "Release", then "Run workflow". The release gets
-  the `versionName` in [app/build.gradle.kts](app/build.gradle.kts), `0.1.0` for now, as tag
-  `v0.1.0` on the newest commit of the branch you chose. If that tag exists, the run stops;
-  raise `versionName` and `versionCode` first. GitHub shows the button once the workflow is on
-  the default branch.
-- **A tag.** Push a tag made of `v` and the `versionName`. The run checks that the two match.
-
-To sign the APK, the workflow needs four repository secrets:
-
-| Secret | Value |
-|---|---|
-| `SIGNING_KEY_BASE64` | the keystore file, base64-encoded |
-| `SIGNING_STORE_PASSWORD` | the keystore's password |
-| `SIGNING_KEY_ALIAS` | the key's alias |
-| `SIGNING_KEY_PASSWORD` | the key's password |
-
-```sh
-keytool -genkeypair -keystore release.jks -alias umweg -keyalg RSA -keysize 4096 -validity 10000
-base64 < release.jks | tr -d '\n'        # the value of SIGNING_KEY_BASE64
-```
-
-keytool writes a PKCS12 keystore, which has one password for the store and the key, so both
-password secrets get the same value. Keep the keystore and the password somewhere safe: every
-update of the app has to be signed with the same key. Without the secrets, the release gets an
-unsigned APK, and its notes say so. To sign on your own machine, set `SIGNING_STORE_FILE` to
-the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
-`SIGNING_KEY_PASSWORD`, then run `./gradlew assembleRelease`.
+Artifacts for 14 days. Downloading it needs a GitHub login. Debug and release builds are
+signed with different keys, so Android won't install one over the other: uninstall one before
+installing the other. Every CI run signs with a debug key of its own, too, so one CI APK
+won't install over another either: uninstall first.
 
 ## Documentation
 
@@ -161,8 +146,10 @@ the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
   uses them.
 - [docs/ASSETS.md](docs/ASSETS.md): the glyphs, the icons and the font, and how the build uses
   them.
-- [docs/SPEC.md](docs/SPEC.md): what the app is meant to be.
-- [docs/IDEAS.md](docs/IDEAS.md): ideas beyond that, for the owner to decide on.
+- [docs/PRIVACY.md](docs/PRIVACY.md): what each service receives, what stays on the phone, and
+  backups.
+- [docs/SPEC.md](docs/SPEC.md): the full product specification.
+- [docs/IDEAS.md](docs/IDEAS.md): ideas that are not part of the app yet.
 
 ## License
 
@@ -183,7 +170,10 @@ the keystore's path, plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and
   attribution). The build collects them; a library under a license it doesn't know stops the
   build.
 
-## Contact
+## Contributing and contact
 
-E-mail: [brokoli5191@gmx.de](mailto:brokoli5191@gmx.de). Bugs and ideas are best filed as
-[GitHub issues](https://github.com/Brokoli5191/umweg/issues).
+Bugs and ideas are best filed as [GitHub issues](https://github.com/Brokoli5191/umweg/issues).
+New city packs are welcome; [docs/ADDING_A_CITY.md](docs/ADDING_A_CITY.md) explains how.
+Translations follow [docs/TRANSLATING.md](docs/TRANSLATING.md).
+
+E-mail: [brokoli5191@gmx.de](mailto:brokoli5191@gmx.de).

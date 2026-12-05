@@ -31,6 +31,7 @@ class NavigationService : LifecycleService() {
         val session = host.navigation
         if (intent?.action == ACTION_END) {
             session.end()
+            notifications.cancelAlong()
             stop()
             return START_NOT_STICKY
         }
@@ -52,6 +53,8 @@ class NavigationService : LifecycleService() {
             stop()
             return START_NOT_STICKY
         }
+        // A new walk starts clean: the arrival and the places of the last one are gone.
+        notifications.cancelAlong()
         if (!observing) {
             observing = true
             observe(session)
@@ -68,7 +71,10 @@ class NavigationService : LifecycleService() {
                         if (!session.uiVisible.value) notifications.arrived()
                         stop()
                     }
-                    NavigationState.Idle -> stop()
+                    NavigationState.Idle -> {
+                        notifications.cancelAlong()
+                        stop()
+                    }
                 }
             }
         }

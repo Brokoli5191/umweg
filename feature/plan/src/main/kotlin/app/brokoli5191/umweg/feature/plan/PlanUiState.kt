@@ -9,8 +9,12 @@ import app.brokoli5191.umweg.core.wander.route.Route
 /** The two place fields of the plan screen. */
 enum class PlanField { Destination, Start }
 
-/** Whether the app may read the position. Unknown until the screen has checked. */
-enum class LocationAccess { Unknown, Granted, NotGranted }
+/**
+ * Whether the app may read the position. Unknown until the screen has checked.
+ * [Approximate] is the coarse permission without the fine one: positions then are good for
+ * biasing a search, not for starting a walk.
+ */
+enum class LocationAccess { Unknown, Granted, Approximate, NotGranted }
 
 enum class SearchStatus { Idle, Searching, NoResults, Failed }
 
@@ -18,6 +22,9 @@ enum class SearchStatus { Idle, Searching, NoResults, Failed }
 enum class RouteFailure {
     /** No start: no position, and none typed in. */
     NoStart,
+
+    /** Only a rough position (approximate permission, or a poor fix): not a start, one can be typed in. */
+    RoughStart,
 
     /** The router found no walkable way. */
     NoRoute,
@@ -27,6 +34,21 @@ enum class RouteFailure {
 
     /** The router did not answer. Worth retrying. */
     Unavailable,
+
+    /** Start and destination are the same spot: nothing to walk. */
+    AlreadyThere,
+}
+
+/** Why a detour has no stops. */
+enum class RouteNote {
+    /** The places could not be loaded: worth trying again. */
+    PlacesFailed,
+
+    /** The walk is too long for the places to be searched. */
+    TooLong,
+
+    /** The places were searched and none was worth the detour. */
+    NoPlaces,
 }
 
 sealed interface RouteState {
@@ -39,8 +61,9 @@ sealed interface RouteState {
 
     /**
      * @property baselineSeconds the walking time of the direct way, for the extra minutes.
+     * @property note why a detour was asked for and the walk has no stops, if so.
      */
-    data class Ready(val route: Route, val baselineSeconds: Double) : RouteState {
+    data class Ready(val route: Route, val baselineSeconds: Double, val note: RouteNote? = null) : RouteState {
         val extraSeconds: Double get() = (route.durationSeconds - baselineSeconds).coerceAtLeast(0.0)
     }
 
@@ -53,6 +76,8 @@ sealed interface RouteState {
  * @property editing the field that has focus; its suggestions are shown.
  * @property queryRevision counts the times the view model set the queries itself (a picked
  *   place, a cleared field), as opposed to the user typing; the fields then take them over.
+ * @property suggestionsFor the (trimmed) query the [suggestions] were found for; they are stale
+ *   while the field says something else.
  * @property start null: the walk starts at the current position.
  * @property askForLocation the screen should ask for the location permission now.
  * @property detourStop index into the detour levels of the detour control.
@@ -61,6 +86,7 @@ sealed interface RouteState {
  * @property replanning the detour changed; [route] is the last plan until the new one is there.
  * @property stops the stops on the route in walking order, drawn with their glyphs.
  * @property selected the stop whose sheet is open, as complete as its details are so far.
+ * @property selectedLoading the details of [selected] are still being looked up.
  */
 data class PlanUiState(
     val destinationQuery: String = "",
@@ -68,6 +94,7 @@ data class PlanUiState(
     val queryRevision: Int = 0,
     val editing: PlanField? = null,
     val suggestions: List<Place> = emptyList(),
+    val suggestionsFor: String = "",
     val search: SearchStatus = SearchStatus.Idle,
     val startFieldShown: Boolean = false,
     val start: Place? = null,
@@ -81,10 +108,17 @@ data class PlanUiState(
     val replanning: Boolean = false,
     val stops: List<Poi> = emptyList(),
     val selected: Poi? = null,
+    val selectedLoading: Boolean = false,
 ) {
     fun query(field: PlanField): String = when (field) {
         PlanField.Destination -> destinationQuery
         PlanField.Start -> startQuery
+    }
+
+    /** The place picked for [field], if any. */
+    fun picked(field: PlanField): Place? = when (field) {
+        PlanField.Destination -> destination
+        PlanField.Start -> start
     }
 
     companion object {

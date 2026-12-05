@@ -77,6 +77,22 @@ class WanderPlannerTest {
     }
 
     @Test
+    fun aWalkTooLongDropsAsManyStopsAsItsOwnLengthSays() = runTest {
+        val left = place("left", 250.0, 120.0)
+        val middle = place("middle", 500.0, 120.0)
+        val right = place("right", 750.0, 120.0)
+        // The router's detour is nine times the estimate; the direct part is exact.
+        router.extraMeters = { waypoints -> 8 * 1.25 * (waypoints.map { it.position }.lengthMeters() - 1_000.0) }
+        val plan = plan(0.3, left, middle, right)
+
+        // One retry: the first walk says how many of the three can stay. The old loop dropped
+        // one stop per request and needed a third.
+        assertEquals(2, router.requests.size)
+        assertEquals(listOf("middle"), plan.stops.map { it.poi.id })
+        assertTrue(plan.route.durationSeconds <= 1_300.0)
+    }
+
+    @Test
     fun aWalkTheRouterCannotFindLosesAStop() = runTest {
         val near = place("near", 500.0, 50.0)
         val better = place("better", 300.0, 200.0, score = 2.0)
@@ -95,7 +111,9 @@ class WanderPlannerTest {
             place("d", 600.0, -10.0),
             place("e", 750.0, 40.0),
         )
-        router.extraMeters = { waypoints -> if (waypoints.size > 2) 10_000.0 else 0.0 }
+        router.failure = { waypoints ->
+            RoutingException(RoutingException.Reason.NoRoute, "no path").takeIf { waypoints.size > 2 }
+        }
         val plan = plan(0.3, *candidates)
 
         assertEquals(4, router.requests.size)
@@ -115,6 +133,23 @@ class WanderPlannerTest {
         assertEquals(2, router.requests.size)
         assertEquals(listOf("first", "second"), plan.stops.map { it.poi.id })
         assertTrue(plan.route.durationSeconds <= 1_300.0)
+    }
+
+    @Test
+    fun aRouterThatFailsOnTheExtraStopTryKeepsTheStopsThatFit() = runTest {
+        val first = place("first", 500.0, 300.0)
+        val second = place("second", 800.0, -200.0)
+        router.factor = 1.0
+        // Only the second request, the one with the extra stop, fails.
+        router.failure = { if (router.requests.size == 2) RoutingException(RoutingException.Reason.Unavailable, "429") else null }
+        val plan = plan(0.3, first, second)
+
+        assertEquals(2, router.requests.size)
+        // The stop of the first request, the one that fit, is kept; the second one is not.
+        val fitted = router.requests.first().filter { it.passThrough }.map { it.position }
+        assertEquals(1, plan.stops.size)
+        assertEquals(listOf(plan.stops.single().poi.position), fitted)
+        assertTrue(plan.isDetour)
     }
 
     @Test
@@ -148,9 +183,10 @@ class WanderPlannerTest {
         }
         val plaque = place("plaque", 500.0, 50.0)
         val nextPlaque = place("next plaque", 500.3, 50.2)
-        val plan = plan(0.3, plaque, nextPlaque)
+        // A plan never picks both (they are one spot); a reroute keeps the stops it was given.
+        val plan = planner.reroute(strayed, end, listOf(plaque, nextPlaque), detour = 0.5, score = score)
         assertEquals(setOf("plaque", "next plaque"), plan.stops.map { it.poi.id }.toSet())
-        assertEquals(3, router.requests.single().size)
+        assertEquals(3, router.requests.last().size)
     }
 
     @Test
@@ -158,11 +194,11 @@ class WanderPlannerTest {
         // Like Valhalla on the FOSSGIS servers, which answers error 150 past 10 locations.
         val most = 10
         router.failure = { if (it.size > most) RoutingException(RoutingException.Reason.Unavailable, "Exceeded max locations") else null }
-        val points = (1..6).map { place("p$it", it * 120.0, 5.0) }
+        val points = (1..6).map { place("p$it", it * 100.0 + 50.0, 10.0) }
         val stretches = (1..4).map { i ->
             Candidate(
-                Poi("s$i", Category.Tree, at(i * 200.0, 10.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
-                ends = at(i * 200.0 - 25, 10.0) to at(i * 200.0 + 25, 10.0),
+                Poi("s$i", Category.Tree, at(i * 200.0, 5.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+                ends = at(i * 200.0 - 25, 5.0) to at(i * 200.0 + 25, 5.0),
             )
         }
         // Six places and one stretch fill the eight waypoints; a second stretch would not fit.
@@ -172,11 +208,66 @@ class WanderPlannerTest {
     }
 
     @Test
+    fun oneRoundOfDropsLeavesTheRouterOneStopToJudge() = runTest {
+        val good = (1..7).map { place("g$it", it * 110.0, 30.0) }
+        // The stop of the lowest score is the worst; the router's walk to it is far over the estimate.
+        val river = place("river", 880.0, 30.0, score = 0.5)
+        router.extraMeters = { waypoints -> if (waypoints.any { it.position == river.poi.position }) 20_000.0 else 0.0 }
+        val plan = plan(0.8, *(good + river).toTypedArray())
+
+        // The scaled estimate wants all but one gone; the old loop dropped every stop and gave up unasked.
+        assertTrue(plan.isDetour)
+        assertEquals(1, plan.stops.size)
+        assertTrue(plan.route.durationSeconds <= 1_800.0)
+        assertEquals(2, router.requests.size)
+        assertTrue(router.requests.size <= WanderPlanner.MAX_DROPS + 1)
+    }
+
+    @Test
+    fun aSingleStopThatNeverFitsEndsInTheDirectWalkWithinTheDropLimit() = runTest {
+        val bad = place("bad", 500.0, 40.0)
+        router.extraMeters = { waypoints -> if (waypoints.size > 2) 20_000.0 else 0.0 }
+        val plan = plan(0.8, bad)
+        assertTrue(!plan.isDetour)
+        assertEquals(1, router.requests.size)
+    }
+
+    @Test
+    fun aPlaceWorthNothingIsNoStop() = runTest {
+        val worthless = place("worthless", 500.0, 40.0, score = 0.0)
+        val good = place("good", 300.0, 40.0)
+        assertEquals(listOf("good"), plan(0.8, worthless, good).stops.map { it.poi.id })
+        // Alone it is no reason to leave the direct walk.
+        router.requests.clear()
+        val alone = plan(0.8, worthless)
+        assertEquals(0, router.requests.size)
+        assertSame(baseline, alone.route)
+        assertTrue(alone.stops.isEmpty())
+        // Nor is it shown on a walk without a detour, even right on the way.
+        val onTheWay = place("on the way", 500.0, 5.0, score = 0.0)
+        assertTrue(plan(0.0, onTheWay).stops.isEmpty())
+        assertTrue(WanderPlanner.onTheWay(baseline, listOf(onTheWay), score, start, end).stops.isEmpty())
+    }
+
+    @Test
     fun placesAtTheEndsAreNoStopsAndNothingToVisitIsTheDirectWalk() = runTest {
         val plan = plan(0.3, place("start", 10.0, 5.0), place("end", 995.0, 0.0))
         assertEquals(0, router.requests.size)
         assertSame(baseline, plan.route)
-        assertEquals(listOf("start", "end"), plan.stops.map { it.poi.id })
+        assertTrue(plan.stops.isEmpty())
+    }
+
+    @Test
+    fun theDirectWalkLeavesOutPlacesAtTheEndsLikeAPlannedDetourDoes() = runTest {
+        val atStart = place("fountain at start", 10.0, 5.0)
+        val atEnd = place("fountain at end", 980.0, 0.0)
+        val between = place("between", 500.0, 5.0)
+        val candidates = listOf(atStart, atEnd, between)
+        // Without a detour, and the fallback of a detour that did not fit, give the same stops.
+        assertEquals(listOf("between"), plan(0.0, *candidates.toTypedArray()).stops.map { it.poi.id })
+        assertEquals(listOf("between"), WanderPlanner.onTheWay(baseline, candidates, score, start, end).stops.map { it.poi.id })
+        router.failure = { RoutingException(RoutingException.Reason.NoRoute, "no way") }
+        assertEquals(listOf("between"), plan(0.3, *candidates.toTypedArray()).stops.map { it.poi.id })
     }
 
     @Test

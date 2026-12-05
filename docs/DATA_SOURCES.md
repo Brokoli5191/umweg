@@ -32,8 +32,11 @@ gets no request from the app until that time has passed (at most an hour;
 - Interactive map use is the intended use. Automated bulk collection is not allowed; offline
   downloads are limited (at most 3,000 tiles / 50 MB, at most 4 parallel requests, unique
   User-Agent). Umweg only loads tiles for the visible map.
-- Attribution: `© OpenMapTiles © OpenStreetMap contributors`, always visible on the map
-  (text label plus MapLibre's attribution control). The text lives in the style metadata.
+- Attribution: `© OpenMapTiles © OpenStreetMap contributors` on the map: a text label over the
+  first maps of each app start, folded away after five seconds on screen or at the first touch
+  (the OSMF attribution guidelines allow both), and MapLibre's attribution control ("i") at all
+  times, which lists the sources from the TileJSON with their links. The text lives in the style
+  metadata.
 - The styles in `app/src/main/assets/styles/` are derived from OpenFreeMap's *positron*
   style by `tools/map-styles/derive_map_styles.py`.
 
@@ -88,21 +91,48 @@ gets no request from the app until that time has passed (at most an hour;
   cannot be reached, the old route stays.
 - Service URLs should not be hard-coded in the app (they are configurable, see above).
 - Apps must publish an operator contact e-mail address that is easy to find on the app's
-  website and store listings. Umweg's is brokoli5191@gmx.de, in the README's Contact section;
+  website and store listings. Umweg's is brokoli5191@gmx.de, in the README's "Contributing and contact" section;
   a store listing needs it too.
 - Commercial use only if the services are not a substantial part of an online offering; no
   bulk downloads; no availability guarantee, permission revocable.
 - Overpass public instance guidance (<https://dev.overpass-api.de/overpass-doc/en/preface/commons.html>):
-  roughly 10,000 requests and under 1 GB per day per user; quotas answer with HTTP 429.
+  roughly 10,000 requests and under 1 GB per day per user; quotas answer with HTTP 429. The
+  same page names "an app for more than just OSM mappers relying on the public instances as
+  backend" as a case that only an instance of one's own serves sustainably (checked
+  2026-12-05). Umweg keeps its load small (the cache, blocks, output limits), but a wide
+  release should point `umweg.overpassBaseUrl` at an instance of its own.
 - How Umweg asks Overpass (`OverpassPoiSource`, `OverpassTreeSource`): one POST to
   `<umweg.overpassBaseUrl>/api/interpreter` per block of the cache grid, with a server-side
   `[timeout:25]` and an output limit (2,000 places, 5,000 trees). Overpass answers only once
-  the query is done, so the app waits up to 35 s for it. Trees are only asked for where no
-  active city pack has a tree inventory.
+  the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
+  areas of the active city packs that have a tree inventory: cells wholly inside such an area
+  are not asked for, and the OSM trees that fall inside one are dropped.
+- Stumbling stones (`memorial=stolperstein`) at one address become one stop. The address comes
+  from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
+  `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
+  common of these tags (on about half of all stones in taginfo, 2026-12-05): "Grindelallee 132"
+  gives the same key as the pairs, and so do "Via Roma, 12" and "Via Roma,12" (the comma after
+  the street goes), "Hauptstraße 3 - 5" or "3 -5" (a number range with spaces around the dash is
+  the same as 3-5), "Hauptstraße 5 a" (the same as 5a) and "Hauptstraße 5, Wien" (a place after
+  the number goes). A value with no house number after its street is used whole. A stone more than 50 m from the first
+  stone of its address counts as another address, and stones without an address join one within
+  10 m, at most 8 to a stop. Two stones are never taken for duplicates by their names, since each
+  stands for one person. The stop lists the stones' names (`name`); their `wikidata` and
+  `wikipedia` tags are not looked up for it, only the picture's license.
+- A memorial without a `description` shows its `inscription`, with `|` as a line break and `||`
+  as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
+  memorial comes from another source too, a description there beats the inscription.
 - The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
   cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
   serve when the source is unreachable. An answer that reaches the output limit is asked for
-  again in quarters, down to single cells, so a dense center is not cut off on one side.
+  again in quarters, down to single cells, so a dense center is not cut off on one side. A
+  city source whose answer says how many features match (WFS `numberMatched`, GeoServer
+  `totalFeatures`) is asked straight away in as many parts as that count needs. A source is not
+  asked again for 3 minutes after one of its requests failed after 10 s or more (a timeout; the
+  request is timed, not the whole load) or was answered with HTTP 429, 503 or 504 (the server is
+  busy), however fast; the cache answers meanwhile. Any other failure that comes at once (no
+  network for a moment) starts no back-off, so the next load asks again. "Try again" on the plan
+  screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,
@@ -166,3 +196,16 @@ How Umweg uses the APIs (all action API, `umweg.wikipediaApiUrl` with `%s` for t
   `ogdwien:KUNSTWERKOGD`.
 - Endpoint: `https://data.wien.gv.at/daten/geo` (WFS 1.1.0, `outputFormat=json`,
   `srsName=EPSG:4326`, bbox filter). The URLs live in the city pack, not in code.
+- The Baumkataster is dense (37,298 trees in one 6 × 6-cell block of the center), so its
+  `limit` is 12,000 features (about 3 MB an answer): such a block takes one cut-off answer and
+  four parts, where the default of 5,000, split in quarters, took 21 requests (measured
+  2026-12-05).
+
+## Recorded places in the planner's tests
+
+`core/wander/src/test/resources/live/` holds the places around three walks in Vienna as the
+app found and scored them on 2026-12-05, for `LiveWalksTest`: the direct walk, the positions
+and scores of the places and the ends of tree stretches, without names or source ids. The
+places come from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), Wikipedia and Stadt
+Wien's open data ("Datenquelle: Stadt Wien – data.wien.gv.at", CC BY 4.0); the direct walks
+from Valhalla on OpenStreetMap data.

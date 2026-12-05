@@ -5,7 +5,9 @@
 
     <string name="map_content_description">Karte</string>
     <string name="map_open_stop">%1$s öffnen</string>
-    <string name="link_open">öffnen</string>
+    <string name="map_open_stop_numbered">%1$s (%2$d) öffnen</string>
+    <string name="link_open_page">im Browser öffnen</string>
+    <string name="link_open_license">Lizenz öffnen</string>
 
     <string name="category_art">Kunst</string>
     <string name="category_tree">Allee</string>
@@ -15,6 +17,15 @@
     <string name="category_park">Park</string>
     <string name="category_notable">einen Blick wert</string>
 
+    <plurals name="stop_stones">
+        <item quantity="one">%1$d Stolperstein</item>
+        <item quantity="other">%1$d Stolpersteine</item>
+    </plurals>
+    <plurals name="stop_members_more">
+        <item quantity="one">noch&#160;%1$d</item>
+        <item quantity="other">noch&#160;%1$d</item>
+    </plurals>
+
     <string name="stop_from_wikipedia">aus der Wikipedia</string>
     <string name="stop_from_openstreetmap">aus OpenStreetMap</string>
     <string name="stop_from_dataset">aus dem Datensatz „%1$s“</string>
@@ -23,5 +34,7 @@
     <string name="stop_text_from">Text: %1$s</string>
     <string name="stop_picture_by">Bild: %1$s</string>
     <string name="stop_picture">Bild</string>
-    <string name="stop_picture_of">Bild von %1$s</string>
+    <string name="stop_dismiss">Schließen</string>
+    <string name="stop_loading">Ich hole die Details...</string>
+    <string name="stop_picture_of">Bild: %1$s</string>
 </resources>

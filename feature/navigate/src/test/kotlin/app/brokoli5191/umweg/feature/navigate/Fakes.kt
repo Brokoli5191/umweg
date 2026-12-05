@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.feature.navigate
 
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.location.LocationSource
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.visit.RecentVisits
@@ -26,16 +27,20 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
-import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 internal class FakeLocationSource : LocationSource {
     val fixes = MutableSharedFlow<Fix>(extraBufferCapacity = 64)
 
-    override suspend fun current(): Fix? = null
+    override suspend fun current(precise: Boolean): Fix? = null
 
     override fun updates(precise: Boolean): Flow<Fix> = fixes
+
+    var readiness = LocationReadiness.Ready
+
+    override fun readiness(): LocationReadiness = readiness
 
     /** A fix at [position] with a good accuracy. */
     fun send(position: LatLon, accuracyMeters: Float = 5f) {
@@ -46,12 +51,20 @@ internal class FakeLocationSource : LocationSource {
 /** Walks straight from waypoint to waypoint at 1.25 m/s. */
 internal class FakeRouter : Router {
     val requests = mutableListOf<List<Waypoint>>()
-    var failure: RoutingException? = null
+    var failure: Exception? = null
+
+    /** Where the route starts instead of at the first waypoint, as when the router snaps it onto a way. */
+    var snapStart: LatLon? = null
+
+    /** How long (virtual milliseconds) the router takes for a request, as a slow server does. */
+    var latency: (List<Waypoint>) -> Long = { 0L }
 
     override suspend fun route(waypoints: List<Waypoint>): Route {
         requests += waypoints
+        latency(waypoints).takeIf { it > 0 }?.let { delay(it) }
         failure?.let { throw it }
-        val path = waypoints.map { it.position }
+        val path = waypoints.map { it.position }.toMutableList()
+        snapStart?.let { path[0] = it }
         val meters = path.lengthMeters()
         return Route(path, lengthMeters = meters, durationSeconds = meters / 1.25, maneuvers = emptyList())
     }
@@ -59,8 +72,10 @@ internal class FakeRouter : Router {
 
 internal class FakeVisits : VisitLog {
     val recorded = mutableListOf<Poi>()
+    var failure: Exception? = null
 
     override suspend fun record(places: List<Poi>) {
+        failure?.let { throw it }
         recorded += places
     }
 
@@ -69,12 +84,14 @@ internal class FakeVisits : VisitLog {
 
 internal class FakePlaces : PlaceCatalog {
     val details = mutableListOf<Pair<String, List<String>>>()
-    var failure: IOException? = null
+    var failure: Exception? = null
+    var detailsMillis = 0L
 
     override suspend fun find(box: BoundingBox, appLanguage: String): PlaceCatalog.Found = error("not used on the way")
 
     override suspend fun details(poi: Poi, languages: List<String>): Poi {
         details += poi.id to languages
+        delay(detailsMillis)
         failure?.let { throw it }
         return poi.copy(image = Image("https://example.org/${poi.id}.jpg", license = "CC BY-SA 4.0"))
     }
@@ -115,10 +132,10 @@ internal object TestWalk {
         baseline = Route(listOf(start, end), lengthMeters = 800.0, durationSeconds = 640.0 - extraSeconds, maneuvers = emptyList()),
     )
 
-    fun walk(extraSeconds: Double = 160.0) = Walk(
+    fun walk(extraSeconds: Double = 160.0, detour: Double = 0.3) = Walk(
         plan = plan(extraSeconds),
         end = end,
-        detour = 0.3,
+        detour = detour,
         score = { 1.0 },
         others = listOf(fountain, statue, bench),
         languages = listOf("de", "en"),

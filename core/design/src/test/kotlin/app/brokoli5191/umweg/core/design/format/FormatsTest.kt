@@ -1,10 +1,18 @@
 package app.brokoli5191.umweg.core.design.format
 
+import android.content.Context
+import android.provider.Settings
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /** ICU on Robolectric's Android; spaces are normalized (ICU puts no-break spaces before units). */
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +62,91 @@ class FormatsTest {
         assertEquals("1 hr, 5 min", duration(3_900.0, us))
     }
 
-    private fun distance(meters: Double, locale: Locale) = Formats.distance(meters, locale).normalized()
+    @Test
+    fun theUnitsAreThoseOfTheSystemsRegionNotOfTheAppLanguage() {
+        val english = Locale.forLanguageTag("en")
+        // A user in Austria who picks English in the app: the picker sets the bare tag "en", ICU's US.
+        assertEquals(UnitSystem.Us, UnitSystem.of(english))
+        assertEquals(UnitSystem.Metric, UnitSystem.forDevice(english, system = Locale.forLanguageTag("de-AT")))
+        assertEquals(UnitSystem.Metric, UnitSystem.forDevice(english, system = Locale.forLanguageTag("en-AT")))
+        assertEquals(UnitSystem.Us, UnitSystem.forDevice(english, system = us))
+        assertEquals(UnitSystem.Uk, UnitSystem.forDevice(english, system = uk))
+        assertEquals(UnitSystem.Us, UnitSystem.forDevice(austria, system = us))
+    }
+
+    @Test
+    fun aSystemLocaleWithoutARegionLeavesTheUnitsToTheAppLocale() {
+        assertEquals(UnitSystem.Uk, UnitSystem.forDevice(uk, system = Locale.forLanguageTag("de")))
+        assertEquals(UnitSystem.Metric, UnitSystem.forDevice(austria, system = Locale.forLanguageTag("en")))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "de-rAT")
+    fun theSystemLocaleIsReadWithTheLocaleManagerOnAndroid13AndUp() {
+        // Robolectric's LocaleManager answers with the system configuration, so this cannot tell it
+        // from the app's per-app language; it checks that the call works and reads the region.
+        assertEquals(austria, systemLocale(context))
+        val system = systemLocale(context)
+        assertEquals("850 m", Formats.distance(851.0, Locale.forLanguageTag("en"), UnitSystem.forDevice(Locale.forLanguageTag("en"), system)).normalized())
+    }
+
+    @Test
+    @Config(sdk = [28], qualifiers = "en-rUS")
+    fun theSystemLocaleBelowAndroid13IsTheConfigurationsFirstLocale() {
+        assertEquals(us, systemLocale(context))
+        val english = Locale.forLanguageTag("en")
+        assertEquals("2.1 mi", Formats.distance(3_412.0, english, UnitSystem.forDevice(english, systemLocale(context))).normalized())
+        // A German-speaking user in the US still gets what the region uses.
+        assertEquals("2,1 mi", Formats.distance(3_412.0, austria, UnitSystem.forDevice(austria, systemLocale(context))).normalized())
+    }
+
+    @Test
+    fun aValueIsNotBrokenOverTwoLines() {
+        // ICU separates number and unit by a plain space in some languages: a line must not end there.
+        for (locale in listOf(austria, us, uk, Locale.forLanguageTag("de"), Locale.forLanguageTag("fr-FR"))) {
+            val values = listOf(
+                Formats.distance(851.0, locale, UnitSystem.Metric),
+                Formats.distance(3_412.0, locale, UnitSystem.Us),
+                Formats.duration(2_478.5, locale),
+                Formats.duration(3_900.0, locale),
+                Formats.duration(7_200.0, locale),
+                Formats.timeOfDay(noon, locale, is24Hour = false, zone = ZoneOffset.UTC),
+            )
+            for (value in values) assertFalse("\"$value\" ($locale) has a breakable space", ' ' in value)
+        }
+    }
+
+    private val noon = ZonedDateTime.of(2026, 3, 1, 14, 35, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    @Test
+    fun theArrivalTimeIsInTheHoursTheUserWantsAndTheLanguageOfTheApp() {
+        val english = Locale.forLanguageTag("en")
+        assertEquals("14:35", Formats.timeOfDay(noon, english, is24Hour = true, zone = ZoneOffset.UTC).normalized())
+        assertEquals("2:35 PM", Formats.timeOfDay(noon, english, is24Hour = false, zone = ZoneOffset.UTC).normalized())
+        assertEquals("14:35", Formats.timeOfDay(noon, austria, is24Hour = true, zone = ZoneOffset.UTC).normalized())
+        assertEquals("2:35 PM", Formats.timeOfDay(noon, austria, is24Hour = false, zone = ZoneOffset.UTC).normalized())
+        // The zone is the phone's by default, here the one of the arrival.
+        assertEquals("16:35", Formats.timeOfDay(noon, english, is24Hour = true, zone = ZoneOffset.ofHours(2)))
+    }
+
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun theClockIsThatOfTheSystemsRegionUnlessTheUserChoseOne() {
+        assertFalse(Formats.is24Hour(context, system = us))
+        assertTrue(Formats.is24Hour(context, system = austria))
+        assertTrue(Formats.is24Hour(context, system = Locale.forLanguageTag("en-AT")))
+    }
+
+    @Test
+    fun anExplicitClockSettingWins() {
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
+        assertTrue(Formats.is24Hour(context, system = us))
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
+        assertFalse(Formats.is24Hour(context, system = austria))
+    }
+
+    private fun distance(meters: Double, locale: Locale) = Formats.distance(meters, locale, UnitSystem.of(locale)).normalized()
 
     private fun duration(seconds: Double, locale: Locale) = Formats.duration(seconds, locale).normalized()
 

@@ -1,10 +1,13 @@
 package app.brokoli5191.umweg.core.design.stop
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.glyph.Glyph
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Poi
 
@@ -33,6 +36,32 @@ val Category.label: Int
         Category.Notable -> R.string.category_notable
     }
 
-/** What a place is called: its name, or its category's for a place without one. */
+/**
+ * The category's name for running text: [label] with its first letter capitalised in the UI
+ * language ([rememberUiLocale]); the labels themselves are written to be used as titles, which
+ * are lowercase.
+ */
 @Composable
-fun Poi.title(): String = name ?: stringResource(category.label)
+fun Category.displayLabel(): String {
+    val locale = rememberUiLocale()
+    return stringResource(label).replaceFirstChar { it.titlecase(locale) }
+}
+
+/**
+ * What a place is called: its name, or for a bundle how many places it holds ("5 stumbling
+ * stones"), or its category's for a place without a name.
+ */
+@Composable
+fun Poi.title(): String = when {
+    isBundle -> pluralStringResource(R.plurals.stop_stones, members.size, members.size)
+    else -> name ?: stringResource(category.label)
+}
+
+/** [title] for code outside a composition, such as a notification; [resources] speak the app's language. */
+fun Poi.title(resources: Resources): String = when {
+    isBundle -> resources.getQuantityString(R.plurals.stop_stones, members.size, members.size)
+    else -> name ?: resources.getString(category.label)
+}
+
+/** Whether [title] is something other than the category's name, so the category is worth showing under it. */
+val Poi.hasOwnTitle: Boolean get() = isBundle || name != null

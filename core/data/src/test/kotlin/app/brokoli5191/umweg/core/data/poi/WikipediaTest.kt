@@ -8,16 +8,20 @@ import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
+import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -119,7 +123,7 @@ class WikipediaTest {
             article = Article("de", "Haas-Haus"),
         )
         val wikidata = server.url("/wikidata/w/api.php").toString()
-        val complete = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
+        val complete = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de")).poi
 
         val links = server.takeRequest().url
         assertEquals("/wikidata/w/api.php", links.encodedPath)
@@ -172,7 +176,7 @@ class WikipediaTest {
             article = Article("de", "Virgilkapelle"),
             image = Image(url = "https://thumb.example/virgil.jpg", file = "Virgilkapelle_bwmarchitekten_05.jpg"),
         )
-        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en"))
+        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en")).poi
 
         val url = server.takeRequest().url
         assertEquals("/de/w/api.php", url.encodedPath)
@@ -191,6 +195,43 @@ class WikipediaTest {
     }
 
     @Test
+    fun aBundleAsksOnlyForItsPicturesCredits() = runTest {
+        val commons = server.url("/commons/w/api.php").toString()
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        val bundle = Poi(
+            id = "osm:node/9",
+            category = Category.Historic,
+            position = LatLon(48.2, 16.37),
+            attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+            image = Image(url = "https://thumb.example/s.jpg", file = "Stones.jpg"),
+            members = listOf(Member("osm:node/9", "Anna Roth"), Member("osm:node/10", "Karl Roth")),
+            group = "stolperstein|a|1",
+        )
+        server.enqueue(
+            ok(
+                """{"query":{"pages":[{"ns":6,"title":"File:Stones.jpg","imageinfo":[{"thumburl":"https://thumb.example/960.jpg",""" +
+                    """"descriptionurl":"https://commons.example/File:Stones.jpg","extmetadata":{"LicenseShortName":{"value":"CC BY 4.0"},""" +
+                    """"Artist":{"value":"Wren"}}}]}]}}""",
+            ),
+        )
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons).complete(bundle, listOf("de", "en"))
+
+        // One request, to Commons, for the picture: no article, no Wikidata item per member.
+        assertEquals(1, server.requestCount)
+        assertEquals("/commons/w/api.php", server.takeRequest().url.encodedPath)
+        assertTrue(details.final)
+        assertEquals("CC BY 4.0", details.poi.image?.license)
+        assertEquals("Wren", details.poi.image?.credit)
+        assertEquals(bundle.members, details.poi.members)
+        assertNull(details.poi.text)
+
+        // Without a picture there is nothing to ask.
+        val bare = bundle.copy(image = null)
+        assertEquals(Details(bare), WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons).complete(bare, listOf("de")))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun aPlaceWithNothingToLookUpCostsNoRequest() = runTest {
         val poi = Poi(
             id = "osm:node/1",
@@ -199,12 +240,197 @@ class WikipediaTest {
             attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
             text = Text("A statue."),
         )
-        assertEquals(poi, WikipediaDetails(client, api()).complete(poi, listOf("de", "en")))
+        assertEquals(Details(poi), WikipediaDetails(client, api()).complete(poi, listOf("de", "en")))
         assertEquals(0, server.requestCount)
     }
 
     @Test
     fun htmlInTheMetadataBecomesText() {
         assertEquals("Jane & John Doe", plain("<a href=\"//x\">Jane</a> &amp; <b>John</b>\n Doe"))
+    }
+
+    private val virgilkapelle = Poi(
+        id = "wikipedia:de:44568",
+        category = Category.Notable,
+        position = LatLon(48.20833333, 16.37222222),
+        attribution = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0", link = "https://de.wikipedia.org/wiki/Virgilkapelle"),
+        name = "Virgilkapelle",
+        article = Article("de", "Virgilkapelle"),
+    )
+
+    @Test
+    fun anApiErrorOnTheDetailsPathIsAnError() = runTest {
+        // A real MediaWiki error answer (HTTP 200, `error` object); any query can get one.
+        server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
+        val error = runCatching { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }.exceptionOrNull()
+        assertTrue(error.toString(), error is SourceUnavailableException && "toobig" in error.message.orEmpty())
+    }
+
+    @Test
+    fun anApiErrorForAnImageWithoutAnArticleIsAnError() = runTest {
+        server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
+        val photo = virgilkapelle.copy(article = null, image = Image(url = "https://thumb.example/v.jpg", file = "Virgilkapelle_bwmarchitekten_05.jpg"))
+        val commons = server.url("/commons/w/api.php").toString()
+        val error = runCatching { WikipediaDetails(client, api(), commonsUrl = commons).complete(photo, listOf("de")) }.exceptionOrNull()
+        assertTrue(error.toString(), error is SourceUnavailableException)
+        assertEquals("/commons/w/api.php", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
+    fun anUnreadableBodyIsAnErrorOnBothPaths() = runTest {
+        val html = "<html><body>Service Unavailable</body></html>"
+        server.enqueue(ok(html))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { WikipediaPoiSource(client, api()).fetch(box, listOf("de")) }
+        }
+        server.enqueue(ok(html))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }
+        }
+    }
+
+    @Test
+    fun withoutAnswerFromWikidataThePlacesOwnArticleIsUsed() = runTest {
+        // Wikidata answers with an error object (the real shape of a MediaWiki error answer).
+        server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
+        server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+        val poi = virgilkapelle.copy(wikidata = "Q1516408")
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
+        assertEquals("/wikidata/w/api.php", server.takeRequest().url.encodedPath)
+        assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
+        // Shown, but not an answer worth keeping.
+        assertFalse(details.final)
+        assertEquals(Article("de", "Virgilkapelle"), details.poi.article)
+    }
+
+    @Test
+    fun anItemWithoutAnArticleInTheWantedLanguageKeepsTheOwnOneAsAFinalAnswer() = runTest {
+        server.enqueue(ok("""{"entities":{"Q1516408":{"type":"item","id":"Q1516408"}}}"""))
+        server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+        assertTrue(details.final)
+        assertEquals("de", details.poi.text?.language)
+    }
+
+    @Test
+    fun detailsWithoutAQueryObjectAreNoAnswerButNoGeosearchResultsAre() = runTest {
+        // A captive portal or proxy may answer 200 with `{}`; a titles query always has `query.pages`.
+        server.enqueue(ok("{}"))
+        assertThrows(SourceUnavailableException::class.java) {
+            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }
+        }
+        // GeoSearch leaves `query` out when nothing is there.
+        server.enqueue(ok("{}"))
+        assertTrue(WikipediaPoiSource(client, api()).fetch(box, listOf("de")).places.isEmpty())
+    }
+
+    @Test
+    fun noSitelinkIsAFinalAnswerWhetherWikidataSaysItAsAnObjectOrAnArray() = runTest {
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        for (empty in listOf("{}", "[]")) {
+            server.enqueue(ok("""{"entities":{"Q1516408":{"type":"item","id":"Q1516408","sitelinks":$empty}}}"""))
+            server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+            assertTrue(empty, details.final)
+            assertEquals(empty, "de", details.poi.text?.language)
+        }
+    }
+
+    @Test
+    fun aTitleThatNamesARedirectGetsTheTargetsText() = runTest {
+        // Not recorded (Wikipedia answered 429 from the sandbox): the fixture follows the documented
+        // format, mediawiki.org/wiki/API:Query, "Resolving redirects". The redirect's own page is not in it.
+        server.enqueue(ok(fixture("wikipedia/details_stephansdom_redirect_de.json")))
+        val poi = Poi(
+            id = "osm:way/212496461",
+            category = Category.Historic,
+            position = LatLon(48.2086, 16.3731),
+            attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+            name = "Stephansdom",
+            article = Article("de", "Wiener Stephansdom"),
+        )
+        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en")).poi
+
+        val url = server.takeRequest().url
+        assertEquals("1", url.queryParameter("redirects"))
+        assertEquals("Wiener Stephansdom", url.queryParameter("titles"))
+        assertTrue(complete.text!!.value.startsWith("Der Stephansdom ist die Domkirche"))
+        assertEquals("https://de.wikipedia.org/wiki/Stephansdom", complete.text?.credit?.link)
+        assertEquals(Article("de", "Wiener Stephansdom"), complete.article)
+    }
+
+    private fun article(title: String) = Poi(
+        id = "osm:way/1",
+        category = Category.Historic,
+        position = LatLon(48.2117, 16.3647),
+        attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+        name = "Bastei",
+        article = Article("de", title),
+    )
+
+    // The answers below are not recorded: they follow the documented format,
+    // mediawiki.org/wiki/API:Query, "Normalizing titles" and "Resolving redirects".
+    @Test
+    fun aDecomposedTitleIsSentComposedAndFindsItsPage() = runTest {
+        val nfd = "Mo\u0308lker Bastei"
+        val nfc = "M\u00f6lker Bastei"
+        // What a wiki answers to the decomposed title: two normalization steps, one after the other.
+        server.enqueue(ok("""{"batchcomplete":true,"query":{"normalized":[
+            {"fromencoded":true,"from":"Mo%CC%88lker_Bastei","to":"M\u00f6lker_Bastei"},
+            {"from":"M\u00f6lker_Bastei","to":"$nfc"}],
+            "pages":[{"pageid":1,"ns":0,"title":"$nfc","extract":"Die Bastei.","fullurl":"https://de.wikipedia.org/wiki/M%C3%B6lker_Bastei"}]}}"""))
+        val complete = WikipediaDetails(client, api()).complete(article(nfd), listOf("de")).poi
+        assertEquals(nfc, server.takeRequest().url.queryParameter("titles"))
+        assertEquals("Die Bastei.", complete.text?.value)
+    }
+
+    @Test
+    fun theOnlyArticlePageIsTheOneAskedForWhateverTheTitleChanges() = runTest {
+        server.enqueue(ok("""{"query":{"normalized":[{"from":"x","to":"y"}],"pages":[{"pageid":1,"ns":0,"title":"Elsewhere","extract":"Text."}]}}"""))
+        assertEquals("Text.", WikipediaDetails(client, api()).complete(article("Bastei"), listOf("de")).poi.text?.value)
+    }
+
+    @Test
+    fun normalizationAndARedirectInOneAnswerResolveToTheTarget() = runTest {
+        server.enqueue(ok("""{"batchcomplete":true,"query":{
+            "normalized":[{"from":"Wiener_Stephansdom","to":"Wiener Stephansdom"}],
+            "redirects":[{"from":"Wiener Stephansdom","to":"Stephansdom"}],
+            "pages":[{"pageid":2,"ns":0,"title":"Stephansdom","extract":"Der Dom."},
+                     {"pageid":3,"ns":0,"title":"Other","extract":"Not this."}]}}"""))
+        assertEquals("Der Dom.", WikipediaDetails(client, api()).complete(article("Wiener_Stephansdom"), listOf("de")).poi.text?.value)
+    }
+
+    @Test
+    fun wikidataWithoutEntitiesIsNoAnswer() = runTest {
+        // wbgetentities echoes every id asked for, a missing one as {"id":..,"missing":""}; `{}` is a portal.
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        for (body in listOf("{}", """{"entities":{}}""")) {
+            server.enqueue(ok(body))
+            server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+            assertFalse(body, details.final)
+            assertEquals(body, "de", details.poi.text?.language)
+        }
+        // A missing item is an answer.
+        server.enqueue(ok("""{"entities":{"Q1516408":{"id":"Q1516408","missing":""}}}"""))
+        server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
+        assertTrue(WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de")).final)
+    }
+
+    @Test
+    fun theArticleLinkEncodesTheTitle() {
+        assertEquals("https://de.wikipedia.org/wiki/Stock_im_Eisen", articleLink("de", "Stock im Eisen"))
+        assertEquals("https://de.wikipedia.org/wiki/Peterskirche_(Wien)", articleLink("de", "Peterskirche (Wien)"))
+        assertEquals("https://en.wikipedia.org/wiki/Rock_'n'_Roll_Circus", articleLink("en", "Rock 'n' Roll Circus"))
+        assertEquals("https://de.wikipedia.org/wiki/Wer_war_Karl_Lueger%3F", articleLink("de", "Wer war Karl Lueger?"))
+        assertEquals("https://en.wikipedia.org/wiki/AC%2FDC", articleLink("en", "AC/DC"))
+        assertEquals("https://en.wikipedia.org/wiki/100%25_%23_1", articleLink("en", "100% # 1"))
+        // The link reads back as the one segment it is: nothing leaks into the query or fragment.
+        val url = articleLink("en", "What? Where/When #2").toHttpUrl()
+        assertEquals(listOf("wiki", "What?_Where/When_#2"), url.pathSegments)
+        assertEquals(null, url.query)
+        assertEquals(null, url.fragment)
     }
 }

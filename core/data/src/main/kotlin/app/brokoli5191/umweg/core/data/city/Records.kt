@@ -30,6 +30,19 @@ internal fun cutOff(root: JsonElement, limit: Int): Boolean {
     return features >= limit || exceeded
 }
 
+/**
+ * How many features match the query, for the servers that say: OGC WFS 2.0 `numberMatched`,
+ * GeoServer's `totalFeatures`. Null if absent or not a number (WFS 2.0 allows `"unknown"`).
+ * Only used to cut a cut-off area into enough parts: not every server counts what the query
+ * matches rather than what it returned.
+ */
+internal fun matchedCount(root: JsonElement): Int? {
+    val collection = root as? JsonObject ?: return null
+    return listOf("numberMatched", "totalFeatures").firstNotNullOfOrNull { key ->
+        (collection[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.takeIf { it >= 0 }
+    }
+}
+
 /** The features of a GeoJSON FeatureCollection; a geometry other than a point is reduced to one. */
 internal fun geoJsonRecords(root: JsonElement): List<Record> {
     val features = (root as? JsonObject)?.get("features") as? JsonArray ?: throw IllegalArgumentException("not a FeatureCollection")

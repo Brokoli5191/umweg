@@ -16,4 +16,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    // The empty activity the Compose rule starts, merged into the debug variant's manifest.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

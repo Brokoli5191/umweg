@@ -8,11 +8,12 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -36,14 +38,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.shape.toSmoothPath
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlin.math.PI
 import kotlin.math.abs
@@ -64,7 +69,12 @@ import kotlinx.coroutines.launch
  * @param stops snap points as positions along the track, rising from 0 to 1.
  * @param selectedStop index into [stops].
  * @param contentDescription names the control for accessibility services.
+ * @param startLabel at the start of the line under the track, in lowercase like the title font's
+ *   other text; [endLabel] at the other end. They keep [InkSliderDefaults.LabelGap] apart and a
+ *   long [endLabel] wraps on its own side.
  * @param stopLabel the spoken value of a stop, e.g. "+30 %".
+ * @param surface the colour of what the slider sits on: the ring that lifts the thumb off the
+ *   line is drawn in it.
  */
 @Composable
 fun InkSlider(
@@ -76,6 +86,7 @@ fun InkSlider(
     endLabel: String,
     stopLabel: (Int) -> String,
     modifier: Modifier = Modifier,
+    surface: Color = UmwegTheme.colors.paperRaised,
 ) {
     require(stops.size >= 2 && stops.first() == 0f && stops.last() == 1f && stops.zipWithNext().all { (a, b) -> a < b }) {
         "stops must rise from 0 to 1, got $stops"
@@ -105,6 +116,9 @@ fun InkSlider(
             Modifier
                 .fillMaxWidth()
                 .height(InkSliderDefaults.Height)
+                // The thumb at either end is close to the screen edge: a drag from there must not
+                // become the back gesture. Does nothing below Android 10, which has no such API.
+                .systemGestureExclusion()
                 .semantics {
                     this.contentDescription = contentDescription
                     stateDescription = stopLabel(current)
@@ -169,20 +183,35 @@ fun InkSlider(
             drawPath(line, colors.ink, style = Stroke(InkSliderDefaults.LineWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             for (stop in stops) drawCircle(colors.inkMuted, radius = 2.dp.toPx(), center = place(track.at(stop)))
             val thumb = place(track.at(pull))
-            // A paper ring lifts the thumb off the line where a loop crosses it.
-            drawCircle(colors.paper, radius = 11.dp.toPx(), center = thumb)
+            // A ring in the colour of the surface lifts the thumb off the line where a loop crosses it.
+            drawCircle(surface, radius = 11.dp.toPx(), center = thumb)
             drawCircle(colors.pen, radius = 8.dp.toPx(), center = thumb)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Text(startLabel, style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
-            Spacer(Modifier.weight(1f))
-            Text(endLabel, style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
+        // Lowercase, as the hand font's buttons and titles are (the UI language decides what that means).
+        val locale = rememberUiLocale()
+        // The slider says its value itself ("direct", "+15 %"), so these two are no focus stops of their own.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp).clearAndSetSemantics {},
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(startLabel.lowercase(locale), style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
+            // Takes what the start label leaves, less the gap: a long label wraps on its own side.
+            Text(
+                text = endLabel.lowercase(locale),
+                modifier = Modifier.weight(1f, fill = false).padding(start = InkSliderDefaults.LabelGap),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.inkMuted,
+                textAlign = TextAlign.End,
+            )
         }
     }
 }
 
 object InkSliderDefaults {
     val Height = 56.dp
+
+    /** The least room between the two labels under the track. */
+    val LabelGap = 16.dp
 
     /** Room at both ends for the thumb. */
     val EndMargin = 18.dp

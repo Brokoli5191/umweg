@@ -7,6 +7,8 @@ import app.brokoli5191.umweg.core.wander.poi.Category
 /**
  * The settings (flow D in docs/SPEC.md).
  *
+ * @property loaded the stored settings have arrived; until then [appearance] and [hidden] are
+ *   only defaults, and the screen leaves them out.
  * @property languages the languages the UI is translated into, as BCP 47 tags.
  * @property language the per-app language; null while the app follows the system.
  * @property icons the launcher icons this build has; the choice shows only with more than one.
@@ -17,6 +19,7 @@ import app.brokoli5191.umweg.core.wander.poi.Category
  * @property licenses the open-source licenses page; null until it has been read.
  */
 data class SettingsUiState(
+    val loaded: Boolean = false,
     val appearance: Appearance = Appearance.System,
     val languages: List<String> = emptyList(),
     val language: String? = null,

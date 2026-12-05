@@ -27,7 +27,8 @@ interface VisitLog {
 
 /**
  * Places walked past lately, by their id and by their Wikidata item, so a place that comes
- * from another source next time is known all the same.
+ * from another source next time is known all the same. A bundle counts with the ids of its
+ * members: a stone seen on its own makes the bundle known, and the other way round.
  */
 class RecentVisits(private val keys: Set<String>) {
     operator fun contains(poi: Poi): Boolean = keys(poi).any { it in keys }
@@ -35,7 +36,8 @@ class RecentVisits(private val keys: Set<String>) {
     companion object {
         val None = RecentVisits(emptySet())
 
-        internal fun keys(poi: Poi): List<String> = listOfNotNull(poi.id, poi.wikidata?.let { "$WIKIDATA$it" })
+        internal fun keys(poi: Poi): List<String> =
+            (listOf(poi.id) + poi.members.map { it.id } + listOfNotNull(poi.wikidata?.let { "$WIKIDATA$it" })).distinct()
 
         private const val WIKIDATA = "wikidata:"
     }
