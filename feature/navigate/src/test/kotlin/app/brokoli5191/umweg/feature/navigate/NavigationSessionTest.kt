@@ -329,6 +329,30 @@ class NavigationSessionTest {
     }
 
     @Test
+    fun aCoarseFixBeyondTheEndChangesNothingButThePosition() = runTest(dispatcher) {
+        val session = session()
+        val events = events(session)
+        session.start(denseWalk())
+        runCurrent()
+        for (x in 25..650 step 25) walkTo(x.toDouble(), 0.0)
+        val before = session.walking
+        val announced = events.filterIsInstance<NavigationEvent.Announce>().size
+
+        advanceTimeBy(1_000)
+        location.send(at(850.0, 0.0), accuracyMeters = 120f)
+        runCurrent()
+        val after = session.walking
+        assertEquals(before.progress, after.progress)
+        assertEquals(before.extraSeconds, after.extraSeconds, 0.0)
+        assertEquals(announced, events.filterIsInstance<NavigationEvent.Announce>().size)
+
+        for (x in listOf(760.0, 790.0)) walkTo(x, 0.0)
+        assertTrue(session.state.value is NavigationState.Arrived)
+        val last = events.filterIsInstance<NavigationEvent.Announce>().last()
+        assertEquals(ManeuverKind.Arrive, last.announcement.maneuver.maneuver.kind)
+    }
+
+    @Test
     fun aPoorFixReachesNoStopAndAGoodOneDoes() = runTest(dispatcher) {
         val session = session()
         val events = events(session)

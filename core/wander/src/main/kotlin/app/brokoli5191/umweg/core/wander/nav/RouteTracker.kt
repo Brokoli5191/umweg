@@ -17,6 +17,8 @@ import kotlin.math.abs
  * @property remainingSeconds what is left of the route's duration, at the router's pace.
  * @property next the next maneuver, or null when none is left.
  * @property arrived the walker has reached the end of the route.
+ * @property atEnd the fix maps to the end of the route, however far beside it: [arrived] without
+ * the check on [offMeters].
  */
 data class RouteProgress(
     val alongMeters: Double,
@@ -25,6 +27,7 @@ data class RouteProgress(
     val remainingSeconds: Double,
     val next: UpcomingManeuver?,
     val arrived: Boolean,
+    val atEnd: Boolean = arrived,
 ) {
     val onRoute: Boolean get() = offMeters <= RouteTracker.ON_ROUTE_METERS
 }
@@ -66,8 +69,8 @@ class RouteTracker(val route: Route) {
 
     /**
      * With [allowJump] false (a poor fix), the route is only followed from where it was, never searched whole.
-     * With [mayArrive] false (a fix too coarse to reach the end), a fix that puts the walker at the end is
-     * reported as `arrived` but not kept: the tracker stays where it was, as if the fix had not come.
+     * With [mayArrive] false (a fix too coarse to reach the end), a fix that maps to the end, on the route
+     * or not, is reported as `atEnd` but not kept: the tracker stays where it was, as if the fix had not come.
      */
     fun update(position: LatLon, allowJump: Boolean = true, mayArrive: Boolean = true): RouteProgress {
         val newHeading = measureHeading(position)
@@ -84,9 +87,10 @@ class RouteTracker(val route: Route) {
         var newPassed = if (skipped != null) -1 else passed
         val maneuvers = route.maneuvers
         while (newPassed + 1 < maneuvers.size && alongOf(maneuvers[newPassed + 1]) <= matched.alongMeters) newPassed++
-        val arrived = pathMeters - matched.alongMeters <= ARRIVAL_METERS && matched.offMeters <= ON_ROUTE_METERS
+        val atEnd = pathMeters - matched.alongMeters <= ARRIVAL_METERS
+        val arrived = atEnd && matched.offMeters <= ON_ROUTE_METERS
 
-        if (!arrived || mayArrive) {
+        if (!atEnd || mayArrive) {
             newHeading?.let {
                 headingFrom = it.first
                 heading = it.second
@@ -106,6 +110,7 @@ class RouteTracker(val route: Route) {
                 UpcomingManeuver(newPassed + 1, maneuver, (alongOf(maneuver) - matched.alongMeters).coerceAtLeast(0.0))
             },
             arrived = arrived,
+            atEnd = atEnd,
         )
     }
 

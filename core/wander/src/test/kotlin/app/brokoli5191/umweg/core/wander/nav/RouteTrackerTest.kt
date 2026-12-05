@@ -153,4 +153,18 @@ class RouteTrackerTest {
         assertEquals(ManeuverKind.Arrive, approaching.next?.maneuver?.kind)
         assertEquals(10.0, approaching.next!!.distanceMeters, 1.0)
     }
+
+    @Test
+    fun aCoarseFixBeyondTheEndIsAtTheEndButNotKept() {
+        val tracker = RouteTracker(denseRoute())
+        tracker.walkTo(650)
+        val coarse = tracker.update(at(850.0, 0.0), allowJump = false, mayArrive = false)
+        assertTrue(coarse.atEnd)
+        assertFalse(coarse.arrived)
+        // A good fix behind it is matched where it is, not at the start of a window moved to the end.
+        val next = tracker.update(at(760.0, 0.0))
+        assertEquals(760.0, next.alongMeters, 1.0)
+        assertEquals(ManeuverKind.Arrive, next.next?.maneuver?.kind)
+        assertEquals(40.0, next.next!!.distanceMeters, 1.0)
+    }
 }
