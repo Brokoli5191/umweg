@@ -189,7 +189,8 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                         actions.onPlacePicked(place)
                         focusManager.clearFocus()
                     },
-                    modifier = Modifier.padding(horizontal = 12.dp),
+                    // The header's side insets, so the list clears a cutout and the navigation bar in landscape too.
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 12.dp),
                 )
             }
         }
