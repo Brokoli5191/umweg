@@ -146,6 +146,24 @@ tasks.withType<Test>().configureEach {
     if (heroScreenshot == null) exclude("app/brokoli5191/umweg/hero/**") else systemProperty("umweg.hero", heroScreenshot)
 }
 
+/**
+ * The screenshot gallery (every screen and state, in both languages, themes, font scales and
+ * two phone sizes) is rendered by a test that runs only when asked for:
+ * -Pumweg.gallery=<output directory> (tools/gallery/README.md).
+ */
+val galleryOutput: String? = providers.gradleProperty("umweg.gallery").orNull
+tasks.withType<Test>().configureEach {
+    if (galleryOutput == null) {
+        exclude("app/brokoli5191/umweg/gallery/**")
+    } else {
+        systemProperty("umweg.gallery", galleryOutput)
+        // The pictures are the result: a run is never up to date.
+        outputs.upToDateWhen { false }
+        // Hundreds of pictures, some of them 9000 px tall, in one JVM.
+        maxHeapSize = "3g"
+    }
+}
+
 dependencies {
     implementation(project(":core:design"))
     implementation(project(":core:data"))
