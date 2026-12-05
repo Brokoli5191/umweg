@@ -5,22 +5,13 @@ the owner decides.
 
 - **Remember the last camera.** The plan map could open where it was left instead of the
   world view while the first location fix is pending.
-- **Let the detour show where places are dense.** The greedy insertion (docs/SPEC.md,
-  section 5) picks by score per added metre and stops at 8 stops. Where the direct walk passes
-  many places, eight of them cost next to nothing and the cap binds before the budget does, so
-  the slider hardly changes the walk. From the Rathaus to the Karlskirche at +50 %, all eight
-  stops were memorials along the direct walk, and the walk used 4 of the 14 extra minutes
-  (2026-12-04, with the Vienna pack only: OpenStreetMap and Wikipedia were unreachable from
-  the build sandbox). A swap pass (a stop on the way out, a better one further off in) or a
-  share of the budget the walk should use would spend more of it.
 - **One stop per spot.** Places that stand together, such as several plaques on one
-  building, are not duplicates (they have different names), and once one of them is in the
-  walk, each other adds next to nothing to it. So the greedy insertion takes them together:
-  from the Westbahnhof to the MuseumsQuartier, four of eight stops were at the same point
-  (2026-12-04). Stolpersteine at one address are one stop since 1.0.0; for other kinds, a
-  minimum distance between stops, or such places shown as one stop, would leave room for
-  others. Along a street with many houses the stones can still fill a walk, one stop per
-  house: a cap per walk, a lower weight or a switch for them would help. The distances of the
+  building, are not duplicates (they have different names). Since 1.0.0 the Stolpersteine at
+  one address are one stop, and a place within 30 m of a stop already chosen is not chosen,
+  so they no longer fill a walk; but the walk passes the others without a word. Showing them
+  as one stop would name them. Along a street with many houses the stones can still fill a
+  walk, one stop every 30 m or so: a cap per walk, a lower weight or a switch for them would
+  help. The distances of the
   bundling (50 m for one address, 10 m and at most 8 stones without one) could come from the
   city pack, since in Berlin a stone can lie 0.1 m from one of another address, and a bundle's
   sheet could open the stones' inscriptions as a list.
@@ -95,8 +86,8 @@ the owner decides.
 - **The number of stops in the summary.** The route summary gives the length, the time and the
   extra minutes; "3 stops" would tell what the detour holds before one looks at the map.
 - **Plan again after a walk that outlived the screen.** When the app is closed during a walk
-  (swiped away from the recent apps, or with Back on Android 11 and older) and the walk is ended later, the plan screen
-  opens empty: the plan that started the walk went with the screen. Keeping the last picks with
+  (swiped away from the recent apps, or with Back on Android 11 and older) and the walk is
+  ended later, the plan screen opens empty: the plan that started the walk went with the screen. Keeping the last picks with
   the walk would bring it back.
 - **Find the position again at Start.** A plan keeps the start it was made with. Started an hour
   later, the walk begins at the old place and settles through a re-route after some seconds, with
