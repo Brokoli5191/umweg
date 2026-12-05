@@ -9,8 +9,12 @@ import app.brokoli5191.umweg.core.wander.route.Route
 /** The two place fields of the plan screen. */
 enum class PlanField { Destination, Start }
 
-/** Whether the app may read the position. Unknown until the screen has checked. */
-enum class LocationAccess { Unknown, Granted, NotGranted }
+/**
+ * Whether the app may read the position. Unknown until the screen has checked.
+ * [Approximate] is the coarse permission without the fine one: positions then are good for
+ * biasing a search, not for starting a walk.
+ */
+enum class LocationAccess { Unknown, Granted, Approximate, NotGranted }
 
 enum class SearchStatus { Idle, Searching, NoResults, Failed }
 
@@ -18,6 +22,9 @@ enum class SearchStatus { Idle, Searching, NoResults, Failed }
 enum class RouteFailure {
     /** No start: no position, and none typed in. */
     NoStart,
+
+    /** Only a rough position (approximate permission, or a poor fix): not a start, one can be typed in. */
+    RoughStart,
 
     /** The router found no walkable way. */
     NoRoute,

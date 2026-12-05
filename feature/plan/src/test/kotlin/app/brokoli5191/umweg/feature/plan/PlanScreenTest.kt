@@ -21,6 +21,7 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.route.Route
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -77,6 +78,23 @@ class PlanScreenTest {
         compose.onNodeWithContentDescription(text(R.string.plan_settings)).performClick()
         assertEquals(1, settings)
         assertTrue(actions.editing.contains(null))
+    }
+
+    @Test
+    fun theScreenMapsTheTwoPermissionsToTheAccessLevel() {
+        assertEquals(LocationAccess.Granted, accessOf(fine = true, coarse = true))
+        assertEquals(LocationAccess.Granted, accessOf(fine = true, coarse = false))
+        assertEquals(LocationAccess.Approximate, accessOf(fine = false, coarse = true))
+        assertEquals(LocationAccess.NotGranted, accessOf(fine = false, coarse = false))
+    }
+
+    @Test
+    fun aRoughStartIsSaidAndOnlyRetriedWithThePrecisePermission() {
+        val rough = PlanUiState(route = RouteState.Failed(RouteFailure.RoughStart), locationAccess = LocationAccess.Approximate)
+        compose.setContent { UmwegTheme { PlanPanel(rough, Recorder(), onStart = {}) } }
+        compose.onNodeWithText(text(R.string.plan_failed_rough_start)).assertIsDisplayed()
+        assertFalse(canRetry(rough))
+        assertTrue(canRetry(rough.copy(locationAccess = LocationAccess.Granted)))
     }
 
     /** The panel at the largest font scale on a small screen: every part shows, the button too. */

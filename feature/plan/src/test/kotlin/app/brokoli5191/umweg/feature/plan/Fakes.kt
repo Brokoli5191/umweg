@@ -65,8 +65,12 @@ internal class FakeLocationSource : LocationSource {
     var current: Fix? = null
     var failure: Exception? = null
     var updatesRequested = 0
+    var currentCalls = 0
 
-    override suspend fun current(): Fix? = failure?.let { throw it } ?: current
+    override suspend fun current(): Fix? {
+        currentCalls++
+        return failure?.let { throw it } ?: current
+    }
 
     override fun updates(precise: Boolean): Flow<Fix> {
         updatesRequested++

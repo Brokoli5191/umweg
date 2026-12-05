@@ -108,11 +108,16 @@ class PlanViewModel(
     /** A plan restored without a start waits for the permission check to say where it starts. */
     private var planWhenAccessKnown = false
 
-    /** Positions, only while the screen is shown and the permission granted. */
+    /**
+     * Positions, only while the screen is shown and some permission is granted. Keyed by the
+     * access level: an upgrade to precise subscribes again, as an old request may keep coarse fixes.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val positions = local.map { it.locationAccess == LocationAccess.Granted }
+    private val positions = local.map { it.locationAccess }
         .distinctUntilChanged()
-        .flatMapLatest { granted -> if (granted) locationSource.updates(precise = false) else flowOf(null) }
+        .flatMapLatest { access ->
+            if (access == LocationAccess.Granted || access == LocationAccess.Approximate) locationSource.updates(precise = false) else flowOf(null)
+        }
         .onEach { fix -> if (fix != null) remember(fix) }
         .onStart { emit(null) }
 
@@ -297,21 +302,28 @@ class PlanViewModel(
         mapCenter = center.takeIf { zoom >= SEARCH_BIAS_MIN_ZOOM }
     }
 
+    /** Takes [access]; a position from under another level is forgotten: a coarse fix must not outlive an upgrade. */
+    private fun changeAccess(access: LocationAccess) {
+        if (access != local.value.locationAccess) lastFix = null
+        local.update { it.copy(locationAccess = access) }
+    }
+
     /** The screen checked the permission (on start and whenever it comes back). */
-    fun onLocationAccessChecked(granted: Boolean) {
+    fun onLocationAccessChecked(access: LocationAccess) {
         val before = local.value.locationAccess
-        local.update { it.copy(locationAccess = if (granted) LocationAccess.Granted else LocationAccess.NotGranted) }
+        changeAccess(access)
         if (planWhenAccessKnown) {
             planWhenAccessKnown = false
             plan()
             return
         }
         // Granted in the system settings meanwhile: a plan that waited for it, or that found no start, goes on.
-        if (granted && before != LocationAccess.Granted && local.value.waitsForAccess()) plan()
+        if (access == LocationAccess.Granted && before != LocationAccess.Granted && local.value.waitsForAccess()) plan()
     }
 
     private fun PlanUiState.waitsForAccess(): Boolean =
-        route is RouteState.Locating || (route is RouteState.Failed && route.reason == RouteFailure.NoStart && start == null)
+        route is RouteState.Locating ||
+            (route is RouteState.Failed && (route.reason == RouteFailure.NoStart || route.reason == RouteFailure.RoughStart) && start == null)
 
     /** The screen showed the permission request. */
     fun onLocationAskShown() {
@@ -320,10 +332,12 @@ class PlanViewModel(
     }
 
     /** The answer to the permission request. */
-    fun onLocationPermissionResult(granted: Boolean) {
+    fun onLocationPermissionResult(access: LocationAccess) {
         askedForLocation = true
-        local.update { it.copy(locationAccess = if (granted) LocationAccess.Granted else LocationAccess.NotGranted, askForLocation = false) }
-        if (local.value.route is RouteState.Locating) plan()
+        changeAccess(access)
+        local.update { it.copy(askForLocation = false) }
+        // The precise permission may come after the approximate one: a plan that stopped at a rough start goes on.
+        if (local.value.route is RouteState.Locating || (access == LocationAccess.Granted && local.value.waitsForAccess())) plan()
     }
 
     private suspend fun search(text: String, submitFor: PlanField? = null) {
@@ -524,19 +538,23 @@ class PlanViewModel(
     private class Wandered(val walk: Walk, val note: RouteNote?)
 
     /**
-     * The current position as the start. Without the permission, asks for it once and returns
-     * null; the answer plans again. Without a position, the start field opens.
+     * The current position as the start, if it is precise: only with the precise permission
+     * and a fix within [START_ACCURACY_METERS]. Without the permission, or with the approximate
+     * one, asks once (the system then offers precise) and returns null; the answer plans again.
+     * Without a position, or with a rough one, the start field opens.
      */
     private suspend fun locate(): LatLon? {
-        if (local.value.locationAccess != LocationAccess.Granted) {
+        val access = local.value.locationAccess
+        if (access != LocationAccess.Granted) {
             if (askedForLocation) {
-                noStart()
+                if (access == LocationAccess.Approximate) roughStart() else noStart()
             } else {
                 local.update { it.copy(route = RouteState.Locating, askForLocation = true) }
             }
             return null
         }
-        recentFix()?.let { return it.position }
+        // A recent rough fix is no reason to give up: a fresh one may be better.
+        recentFix()?.takeIf { it.isPrecise() }?.let { return it.position }
         local.update { it.copy(route = RouteState.Locating) }
         val fix = try {
             withTimeoutOrNull(LOCATE_TIMEOUT_MS) { locationSource.current() }
@@ -551,11 +569,22 @@ class PlanViewModel(
             return null
         }
         remember(fix)
+        if (!fix.isPrecise()) {
+            roughStart()
+            return null
+        }
         return fix.position
     }
 
+    /** A fix without an accuracy counts as good. */
+    private fun Fix.isPrecise(): Boolean = (accuracyMeters ?: 0f) <= START_ACCURACY_METERS
+
     private fun noStart() {
         local.update { it.copy(route = RouteState.Failed(RouteFailure.NoStart), startFieldShown = true) }
+    }
+
+    private fun roughStart() {
+        local.update { it.copy(route = RouteState.Failed(RouteFailure.RoughStart), startFieldShown = true) }
     }
 
     private sealed interface SearchCommand {
@@ -575,6 +604,9 @@ class PlanViewModel(
         /** Below this zoom the map center says little about where the user is looking. */
         const val SEARCH_BIAS_MIN_ZOOM = 9.0
         const val LOCATE_TIMEOUT_MS = 15_000L
+
+        /** A position less accurate than this (in meters) is not where a walk should start. */
+        const val START_ACCURACY_METERS = 200f
 
         /** A position older than this is not where the walker is: not a start, not shown. */
         const val FIX_MAX_AGE_MS = 120_000L

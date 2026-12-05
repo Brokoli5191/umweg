@@ -214,6 +214,7 @@ internal object GalleryPlan {
         "replanning" to detour(4, w.stops(7)).copy(replanning = true),
         "failed-offline" to picked.copy(route = RouteState.Failed(RouteFailure.Unavailable)),
         "failed-no-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.NotGranted, route = RouteState.Failed(RouteFailure.NoStart)),
+        "failed-rough-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.Approximate, route = RouteState.Failed(RouteFailure.RoughStart)),
         "failed-no-position" to picked.copy(position = null, startFieldShown = true, route = RouteState.Failed(RouteFailure.NoStart)),
         "failed-no-route" to picked.copy(route = RouteState.Failed(RouteFailure.NoRoute)),
         "failed-too-far" to picked.copy(route = RouteState.Failed(RouteFailure.TooFar)),

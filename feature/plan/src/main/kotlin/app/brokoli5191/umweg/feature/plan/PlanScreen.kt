@@ -107,10 +107,10 @@ fun PlanRoute(viewModel: PlanViewModel, onStart: (Walk) -> Unit, onSettings: () 
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        viewModel.onLocationPermissionResult(answers.values.any { it })
+        viewModel.onLocationPermissionResult(accessOf(fine = answers[Manifest.permission.ACCESS_FINE_LOCATION] == true, coarse = answers[Manifest.permission.ACCESS_COARSE_LOCATION] == true))
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.onLocationAccessChecked(context.hasLocationPermission())
+        viewModel.onLocationAccessChecked(context.locationAccess())
     }
     LaunchedEffect(state.askForLocation) {
         if (state.askForLocation) {
@@ -435,7 +435,8 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
 /** A failure the same request may get past: a router that did not answer, a position that did not come. */
 internal fun canRetry(state: PlanUiState): Boolean {
     val reason = (state.route as? RouteState.Failed)?.reason
-    return reason == RouteFailure.Unavailable || (reason == RouteFailure.NoStart && state.locationAccess == LocationAccess.Granted)
+    val granted = state.locationAccess == LocationAccess.Granted
+    return reason == RouteFailure.Unavailable || (granted && (reason == RouteFailure.NoStart || reason == RouteFailure.RoughStart))
 }
 
 /**
@@ -497,6 +498,7 @@ private fun RouteSummary(route: RouteState, replanning: Boolean, canRetry: Boole
 private val RouteFailure.message: Int
     get() = when (this) {
         RouteFailure.NoStart -> R.string.plan_failed_no_start
+        RouteFailure.RoughStart -> R.string.plan_failed_rough_start
         RouteFailure.NoRoute -> R.string.plan_failed_no_route
         RouteFailure.TooFar -> R.string.plan_failed_too_far
         RouteFailure.Unavailable -> R.string.plan_failed_unavailable
@@ -518,5 +520,14 @@ private val FieldGlyphSize = 24.dp
 
 private val LocationPermissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
-private fun Context.hasLocationPermission(): Boolean =
-    LocationPermissions.any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+/** The precise permission is Granted; the coarse one alone, which the user may choose on Android 12 and up, is Approximate. */
+internal fun accessOf(fine: Boolean, coarse: Boolean): LocationAccess = when {
+    fine -> LocationAccess.Granted
+    coarse -> LocationAccess.Approximate
+    else -> LocationAccess.NotGranted
+}
+
+private fun Context.locationAccess(): LocationAccess = accessOf(
+    fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+    coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+)

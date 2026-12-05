@@ -107,7 +107,7 @@ class PlanViewModelTest {
         advanceUntilIdle()
         assertNull(geocoder.requests.last().near)
 
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         vm.onQueryChange(PlanField.Destination, "Parkhaus")
@@ -140,7 +140,7 @@ class PlanViewModelTest {
     @Test
     fun pickingADestinationRoutesFromThePosition() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         vm.onEditingChange(PlanField.Destination)
@@ -159,7 +159,7 @@ class PlanViewModelTest {
     fun withoutPermissionTheScreenAsksOnceAndPlansOnYes() = runTest(dispatcher) {
         location.current = Fix(Here, bearing = null, accuracyMeters = 20f)
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
@@ -169,7 +169,7 @@ class PlanViewModelTest {
         vm.onLocationAskShown()
         runCurrent()
         assertFalse(vm.state.value.askForLocation)
-        vm.onLocationPermissionResult(granted = true)
+        vm.onLocationPermissionResult(LocationAccess.Granted)
         advanceUntilIdle()
         assertEquals(Here, router.requests.single().first().position)
         assertTrue(vm.state.value.route is RouteState.Ready)
@@ -178,12 +178,12 @@ class PlanViewModelTest {
     @Test
     fun aRefusedPermissionOpensTheStartField() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
         vm.onLocationAskShown()
-        vm.onLocationPermissionResult(granted = false)
+        vm.onLocationPermissionResult(LocationAccess.NotGranted)
         advanceUntilIdle()
 
         val state = vm.state.value
@@ -203,7 +203,7 @@ class PlanViewModelTest {
     fun noPositionInTimeOpensTheStartField() = runTest(dispatcher) {
         location.current = null
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
@@ -237,7 +237,7 @@ class PlanViewModelTest {
     @Test
     fun clearingTheStartGoesBackToThePosition() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         vm.onShowStartField()
@@ -278,7 +278,7 @@ class PlanViewModelTest {
     fun aLocationSourceThatThrowsMeansNoStart() = runTest(dispatcher) {
         location.failure = IllegalStateException("provider died")
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
@@ -333,10 +333,10 @@ class PlanViewModelTest {
     @Test
     fun positionsAreOnlyAskedForWithThePermission() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         runCurrent()
         assertEquals(0, location.updatesRequested)
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         runCurrent()
         assertEquals(1, location.updatesRequested)
         location.fixes.emit(Fix(Here, bearing = 90f, accuracyMeters = 5f))
@@ -346,7 +346,7 @@ class PlanViewModelTest {
 
     /** A route from [Here] to [There] through the position, and the places found for it. */
     private fun TestScope.planned(vm: PlanViewModel) {
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
@@ -444,7 +444,7 @@ class PlanViewModelTest {
         router.answer = ::walked
         places.findMillis = 1_000
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
@@ -739,7 +739,7 @@ class PlanViewModelTest {
     @Test
     fun afterArrivingTheNextWalkStartsWhereTheWalkerIs() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         vm.onEditingChange(PlanField.Destination)
@@ -819,7 +819,7 @@ class PlanViewModelTest {
     @Test
     fun aStartThatWasNeverPickedIsEmptyOnceEditingEnds() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onShowStartField()
         vm.onQueryChange(PlanField.Start, "Westbahnhof")
@@ -974,7 +974,7 @@ class PlanViewModelTest {
         router.answer = ::walked
         places.places = listOf(statue)
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Faraway", LatLon(49.2, 16.37)))
@@ -996,7 +996,7 @@ class PlanViewModelTest {
     fun aWalkJustWithinTheCapIsSearched() = runTest(dispatcher) {
         router.answer = ::walked
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Across town", LatLon(Here.lat + 0.08, Here.lon)))
@@ -1023,7 +1023,7 @@ class PlanViewModelTest {
         val middle = LatLon(Here.lat + north / 2, Here.lon)
         places.places = listOf(poi("osm:middle", Category.Art, middle))
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Far north", LatLon(Here.lat + north, Here.lon)))
@@ -1076,7 +1076,7 @@ class PlanViewModelTest {
     @Test
     fun aPositionOlderThanTwoMinutesIsNotTheStart() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 10f))
         runCurrent()
         now += PlanViewModel.FIX_MAX_AGE_MS
@@ -1095,7 +1095,7 @@ class PlanViewModelTest {
     @Test
     fun anOldPositionIsNotShownAndNoLongerBiasesTheSearch() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         val fix = Fix(Here, bearing = null, accuracyMeters = 10f)
         location.fixes.emit(fix)
         runCurrent()
@@ -1121,7 +1121,7 @@ class PlanViewModelTest {
     fun noPositionWithPermissionOffersANewTry() = runTest(dispatcher) {
         location.current = null
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
@@ -1138,19 +1138,19 @@ class PlanViewModelTest {
     @Test
     fun permissionGrantedLaterInTheSettingsPlansAgainAfterNoStart() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
         vm.onLocationAskShown()
-        vm.onLocationPermissionResult(granted = false)
+        vm.onLocationPermissionResult(LocationAccess.NotGranted)
         advanceUntilIdle()
         assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
         // Without the permission, a new try would only fail again.
         assertFalse(canRetry(vm.state.value))
 
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         advanceUntilIdle()
         assertEquals(Here, router.requests.first().first().position)
         assertTrue(vm.state.value.route is RouteState.Ready)
@@ -1159,19 +1159,19 @@ class PlanViewModelTest {
     @Test
     fun aStartTypedInIsNotPlannedOverWhenTheScreenChecksThePermission() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onLocationAccessChecked(granted = false)
+        vm.onLocationAccessChecked(LocationAccess.NotGranted)
         vm.onEditingChange(PlanField.Destination)
         vm.onPlacePicked(place("Fairground"))
         advanceUntilIdle()
         vm.onLocationAskShown()
-        vm.onLocationPermissionResult(granted = false)
+        vm.onLocationPermissionResult(LocationAccess.NotGranted)
         vm.onEditingChange(PlanField.Start)
         vm.onPlacePicked(place("Station", Elsewhere))
         advanceUntilIdle()
         val requests = router.requests.size
 
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         advanceUntilIdle()
         assertEquals(requests, router.requests.size)
         assertEquals(Elsewhere, router.requests.last().first().position)
@@ -1235,10 +1235,175 @@ class PlanViewModelTest {
         assertFalse(vm.state.value.askForLocation)
 
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
-        vm.onLocationAccessChecked(granted = true)
+        vm.onLocationAccessChecked(LocationAccess.Granted)
         advanceUntilIdle()
         assertEquals(Here, router.requests.first().first().position)
         assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    // An approximate position is not a start.
+
+    private fun TestScope.pickFairground(vm: PlanViewModel) {
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        advanceUntilIdle()
+    }
+
+    /** The screen showed the request and the user answered it with [access]. */
+    private fun TestScope.answered(vm: PlanViewModel, access: LocationAccess) {
+        vm.onLocationAskShown()
+        vm.onLocationPermissionResult(access)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun approximateAccessIsAskedToBecomePreciseOnceThenNoStart() = runTest(dispatcher) {
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        pickFairground(vm)
+        assertTrue(vm.state.value.askForLocation)
+        assertEquals(RouteState.Locating, vm.state.value.route)
+
+        answered(vm, LocationAccess.Approximate)
+        val state = vm.state.value
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), state.route)
+        assertTrue(state.startFieldShown)
+        assertFalse(state.askForLocation)
+        assertEquals(0, location.currentCalls)
+        assertTrue(router.requests.isEmpty())
+        assertFalse(canRetry(state))
+
+        // Not asked again.
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        vm.onRetry()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.askForLocation)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+    }
+
+    @Test
+    fun anApproximateFixIsNeverTheStartButStillBiasesTheSearchAndHidesTheDot() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        runCurrent()
+        assertEquals(1, location.updatesRequested)
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 1_500f))
+        runCurrent()
+        assertNull(vm.state.value.position)
+        vm.onQueryChange(PlanField.Destination, "Park")
+        advanceUntilIdle()
+        assertEquals(Here, geocoder.requests.last().near)
+    }
+
+    @Test
+    fun aFreshFixOfFifteenHundredMetersIsARoughStart() = runTest(dispatcher) {
+        location.current = Fix(Here, bearing = null, accuracyMeters = 1_500f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        val state = vm.state.value
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), state.route)
+        assertTrue(state.startFieldShown)
+        assertTrue(router.requests.isEmpty())
+        assertTrue(canRetry(state))
+
+        // A better fix on the next try is a start.
+        location.current = Fix(Here, bearing = null, accuracyMeters = 30f)
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
+    fun aGoodOrUnmeasuredFixIsTheStart() = runTest(dispatcher) {
+        for (accuracy in listOf(50f, PlanViewModel.START_ACCURACY_METERS, null)) {
+            router.requests.clear()
+            location.current = Fix(Here, bearing = null, accuracyMeters = accuracy)
+            val vm = viewModel()
+            vm.onLocationAccessChecked(LocationAccess.Granted)
+            pickFairground(vm)
+            assertEquals("$accuracy", Here, router.requests.first().first().position)
+            assertTrue("$accuracy", vm.state.value.route is RouteState.Ready)
+        }
+    }
+
+    @Test
+    fun aRecentRoughFixIsNoReasonToGiveUpTheFreshOneMayBeBetter() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.fixes.emit(Fix(Elsewhere, bearing = null, accuracyMeters = 900f))
+        runCurrent()
+        location.current = Fix(Here, bearing = null, accuracyMeters = 12f)
+        pickFairground(vm)
+        assertEquals(1, location.currentCalls)
+        assertEquals(Here, router.requests.first().first().position)
+    }
+
+    @Test
+    fun theUpgradeToPreciseReplansFromARoughStart() = runTest(dispatcher) {
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        pickFairground(vm)
+        answered(vm, LocationAccess.Approximate)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+
+        // Granted in the system settings, or by the walk starter's request, then back on this screen.
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+    }
+
+    @Test
+    fun aRoughStartWithATypedStartIsLeftAlone() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        vm.onEditingChange(PlanField.Start)
+        vm.onPlacePicked(place("Station", Here))
+        pickFairground(vm)
+        val requests = router.requests.size
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(requests, router.requests.size)
+        assertEquals(0, location.currentCalls)
+    }
+
+    @Test
+    fun anAccessChangeForgetsTheFixFromBefore() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        runCurrent()
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 1_500f))
+        runCurrent()
+
+        // The new request starts silent (the fake would replay the old fix).
+        location.fixes.resetReplayCache()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        assertEquals(2, location.updatesRequested)
+        assertNull(vm.state.value.position)
+
+        val fix = Fix(There, bearing = null, accuracyMeters = 8f)
+        location.fixes.emit(fix)
+        runCurrent()
+        assertEquals(fix, vm.state.value.position)
+    }
+
+    @Test
+    fun theSameAccessCheckedAgainKeepsTheFix() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        val fix = Fix(Here, bearing = null, accuracyMeters = 8f)
+        location.fixes.emit(fix)
+        runCurrent()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        assertEquals(fix, vm.state.value.position)
+        assertEquals(1, location.updatesRequested)
     }
 
     @Test

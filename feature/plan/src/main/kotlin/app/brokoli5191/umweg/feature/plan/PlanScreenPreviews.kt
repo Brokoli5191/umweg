@@ -122,6 +122,14 @@ private fun AlreadyThereNightPreview() = PlanPreview(dark = true, PreviewStates.
 @Composable
 private fun NoPositionNightPreview() = PlanPreview(dark = true, PreviewStates.noPosition)
 
+@Preview(name = "rough start, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun RoughStartPaperPreview() = PlanPreview(dark = false, PreviewStates.roughStart)
+
+@Preview(name = "rough start, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RoughStartNightPreview() = PlanPreview(dark = true, PreviewStates.roughStart)
+
 @Preview(name = "suggestions, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun SuggestionsPseudoPreview() = PlanPreview(dark = false, PreviewStates.suggestions)
@@ -214,6 +222,9 @@ private object PreviewStates {
     val noPlaces = placesFailed.copy(route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.NoPlaces))
 
     val alreadyThere = route.copy(route = RouteState.Failed(RouteFailure.AlreadyThere))
+
+    /** Only the approximate permission: no start from the position; the start can be typed. */
+    val roughStart = noStart.copy(locationAccess = LocationAccess.Approximate, route = RouteState.Failed(RouteFailure.RoughStart))
 
     /** Permission given, no position came: the start can be typed, or the position tried again. */
     val noPosition = noStart.copy(locationAccess = LocationAccess.Granted)
