@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,6 +65,9 @@ class MainActivity : AppCompatActivity() {
                 WalkEnded(walk, plan::onWalkEnded)
                 // Kept when a new language or appearance makes the screen again.
                 var settingsShown by rememberSaveable { mutableStateOf(false) }
+                // The plan screen's own state (the map's camera, the route drawn in) is kept while
+                // the settings replace it, and dropped when a walk takes over.
+                val saved = rememberSaveableStateHolder()
                 if (walk is NavigationState.Idle) {
                     // A notification of a walk that has ended opens nothing.
                     LaunchedEffect(Unit) { openStop.value = null }
@@ -82,9 +86,12 @@ class MainActivity : AppCompatActivity() {
                         }
                         SettingsRoute(settings, onBack = { settingsShown = false })
                     } else {
-                        PlanRoute(plan, onStart = rememberWalkStarter(container.navigation), onSettings = { settingsShown = true })
+                        saved.SaveableStateProvider(PLAN_STATE_KEY) {
+                            PlanRoute(plan, onStart = rememberWalkStarter(container.navigation), onSettings = { settingsShown = true })
+                        }
                     }
                 } else {
+                    LaunchedEffect(Unit) { saved.removeState(PLAN_STATE_KEY) }
                     val stop by openStop.collectAsStateWithLifecycle()
                     LaunchedEffect(stop) {
                         stop?.let {
@@ -110,6 +117,9 @@ class MainActivity : AppCompatActivity() {
         if (stop != null || !active) openStop.value = stop
     }
 }
+
+/** Where the plan screen's saved state is kept while the settings are shown. */
+private const val PLAN_STATE_KEY = "plan"
 
 /**
  * The stop a notification's [intent] asks to open; none when no walk is [active] (walking, or

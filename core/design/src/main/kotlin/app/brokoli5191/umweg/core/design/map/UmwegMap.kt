@@ -183,17 +183,18 @@ fun UmwegMap(
     }
 
     // A new route is drawn in once; after a theme switch it is simply there.
-    var revealed by remember { mutableStateOf<List<LatLon>>(emptyList()) }
+    // The state remembers it, so a map made again for the same route (the screen came back,
+    // the device turned) does not draw it in again.
     LaunchedEffect(layers, overlay.route) {
         val current = layers ?: return@LaunchedEffect
         current.setRoute(overlay.route)
-        if (overlay.route.isEmpty() || overlay.route == revealed) {
+        if (overlay.route.isEmpty() || overlay.route.hashCode() == state.revealedRoute) {
             current.setReveal(1f)
             return@LaunchedEffect
         }
         current.setReveal(0f)
         Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
-        revealed = overlay.route
+        state.revealedRoute = overlay.route.hashCode()
     }
     LaunchedEffect(layers, overlay.baseline) {
         layers?.setBaseline(overlay.baseline)
@@ -202,14 +203,14 @@ fun UmwegMap(
         layers?.setMarkers(overlay)
     }
 
-    // New stops pop in one after another; the ones already shown stay as they are.
-    var shownStops by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // New stops pop in one after another; the ones already shown stay as they are, also in a
+    // map made again (see the route above).
     LaunchedEffect(layers, overlay.stops) {
         val current = layers ?: return@LaunchedEffect
         val stops = overlay.stops
-        val fresh = stops.map { it.id }.filterNot { it in shownStops }
+        val fresh = stops.map { it.id }.filterNot { it in state.shownStops }
         // Counted as shown at once: interrupted by newer stops, they are simply there.
-        shownStops = stops.map { it.id }.toSet()
+        state.shownStops = stops.map { it.id }.toSet()
         if (fresh.isEmpty()) {
             current.setStops(stops)
         } else {

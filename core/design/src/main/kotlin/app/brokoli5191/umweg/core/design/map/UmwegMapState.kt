@@ -23,12 +23,23 @@ import org.maplibre.android.maps.MapView
 
 /**
  * The camera of an [UmwegMap]: moves it and reports where it rests. A move asked for before the
- * map is ready runs once it is; only the last one counts. Survives configuration changes.
+ * map is ready runs once it is; only the last one counts. Survives configuration changes, and
+ * a screen that is left and comes back, if its saved state is kept (rememberSaveable).
+ *
+ * A restored map keeps its camera: the one move that repeats the last one made before (the
+ * screen asks again for what it showed) is dropped; a different one runs, from the restored
+ * camera. It also remembers which route and stops it has already drawn in, so they are not
+ * drawn in again.
  */
 @Stable
-class UmwegMapState internal constructor(restored: MapCamera?) {
+class UmwegMapState internal constructor(
+    restoredCamera: MapCamera? = null,
+    restoredLastMove: Int? = null,
+    restoredRevealedRoute: Int? = null,
+    restoredShownStops: Set<String> = emptySet(),
+) {
     /** Where the camera came to rest last; null until the map has moved at all. */
-    var camera: MapCamera? by mutableStateOf(restored)
+    var camera: MapCamera? by mutableStateOf(restoredCamera)
         private set
 
     /** Counts the camera moves started by hand (a pan, a pinch); a map that follows the walker stops on one. */
@@ -37,7 +48,25 @@ class UmwegMapState internal constructor(restored: MapCamera?) {
 
     private var map: MapLibreMap? = null
     private var view: MapView? = null
-    private var pending: Move? = restored?.let { Move.Center(it.center, it.zoom, animate = false) }
+
+    /** The camera to go back to once the map is ready, before any move asked for. */
+    private var cameraToRestore: MapCamera? = restoredCamera
+
+    /** A move asked for before the map was ready. */
+    internal var pending: Move? = null
+        private set
+
+    /** The last move asked for, as [Move.hashCode]; saved. */
+    private var lastMove: Int? = restoredLastMove
+
+    /** What a move asked for right after a restore must differ from to run: see [accept]. */
+    private var repeatOfLastMove: Int? = restoredLastMove
+
+    /** The route drawn in already, as its hashCode; the map's own, kept here to be saved. */
+    internal var revealedRoute: Int? = restoredRevealedRoute
+
+    /** The stops that popped in already. */
+    internal var shownStops: Set<String> = restoredShownStops
 
     /** Content padding in px (left, top, right, bottom), kept up to date by [UmwegMap]. */
     private var padding = IntArray(4)
@@ -49,7 +78,16 @@ class UmwegMapState internal constructor(restored: MapCamera?) {
     /** Centers the camera on [point] (inside the content padding) at [zoom]. */
     fun center(point: LatLon, zoom: Double = STREET_ZOOM) = request(Move.Center(point, zoom, animate = true))
 
+    /** False for the first move after a restore that repeats the last one made before it. */
+    private fun accept(move: Move): Boolean {
+        val repeated = move.hashCode() == repeatOfLastMove
+        repeatOfLastMove = null
+        if (!repeated) lastMove = move.hashCode()
+        return !repeated
+    }
+
     private fun request(move: Move) {
+        if (!accept(move)) return
         val map = map
         val view = view
         if (map == null || view == null) {
@@ -70,9 +108,14 @@ class UmwegMapState internal constructor(restored: MapCamera?) {
             val position = map.cameraPosition
             position.target?.let { camera = MapCamera(LatLon(it.latitude, it.longitude.wrapLongitude()), position.zoom) }
         }
+        cameraToRestore?.let {
+            cameraToRestore = null
+            val move = Move.Center(it.center, it.zoom, animate = false)
+            view.doOnLayout { v -> run(map, v.width, v.height, move) }
+        }
         pending?.let {
             pending = null
-            request(it)
+            view.doOnLayout { v -> run(map, v.width, v.height, it) }
         }
     }
 
@@ -132,7 +175,7 @@ class UmwegMapState internal constructor(restored: MapCamera?) {
         return if (used <= allowed || used == 0) 1f else (allowed / used).coerceAtLeast(0f)
     }
 
-    private sealed interface Move {
+    internal sealed interface Move {
         val animate: Boolean
 
         data class Center(val point: LatLon, val zoom: Double, override val animate: Boolean) : Move
@@ -150,16 +193,38 @@ class UmwegMapState internal constructor(restored: MapCamera?) {
         private const val MIN_SPAN_DEGREES = 1e-5
         private const val MIN_VISIBLE_FRACTION = 0.25f
 
-        internal val Saver: Saver<UmwegMapState, DoubleArray> = Saver(
-            save = { state -> state.camera?.let { doubleArrayOf(it.center.lat, it.center.lon, it.zoom) } },
-            restore = { UmwegMapState(MapCamera(LatLon(it[0], it[1]), it[2])) },
+        /** Saved as a list of plain values: the camera (lat, lon, zoom or nulls), the rest. */
+        internal val Saver: Saver<UmwegMapState, ArrayList<Any?>> = Saver(
+            save = { state ->
+                val camera = state.camera
+                arrayListOf(
+                    camera?.center?.lat,
+                    camera?.center?.lon,
+                    camera?.zoom,
+                    state.lastMove,
+                    state.revealedRoute,
+                    ArrayList(state.shownStops),
+                )
+            },
+            restore = { saved ->
+                val lat = saved[0] as Double?
+                val lon = saved[1] as Double?
+                val zoom = saved[2] as Double?
+                @Suppress("UNCHECKED_CAST")
+                UmwegMapState(
+                    restoredCamera = if (lat != null && lon != null && zoom != null) MapCamera(LatLon(lat, lon), zoom) else null,
+                    restoredLastMove = saved[3] as Int?,
+                    restoredRevealedRoute = saved[4] as Int?,
+                    restoredShownStops = (saved[5] as List<String>).toSet(),
+                )
+            },
         )
     }
 }
 
 /** An [UmwegMapState] that keeps the camera across configuration changes. */
 @Composable
-fun rememberUmwegMapState(): UmwegMapState = rememberSaveable(saver = UmwegMapState.Saver) { UmwegMapState(restored = null) }
+fun rememberUmwegMapState(): UmwegMapState = rememberSaveable(saver = UmwegMapState.Saver) { UmwegMapState() }
 
 /** MapLibre reports longitudes past ±180 after panning across the antimeridian. */
 private fun Double.wrapLongitude(): Double = ((this + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
