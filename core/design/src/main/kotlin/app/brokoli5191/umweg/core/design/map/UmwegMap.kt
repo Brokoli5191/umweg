@@ -227,7 +227,9 @@ fun UmwegMap(
         }
     }
     val currentOnStopClick by rememberUpdatedState(onStopClick)
-    val stopActions = overlay.stops.map { stop -> stop.id to stringResource(R.string.map_open_stop, stop.label) }
+    // Compose throws for a node with 32 custom actions or more (one resource id per action), and
+    // the other places of a walk can be hundreds: the first stops in the list, the route's, get one.
+    val stopActions = overlay.stops.take(MAX_STOP_ACTIONS).map { stop -> stop.id to stringResource(R.string.map_open_stop, stop.label) }
     val hitRadius = with(density) { StopHitRadius.toPx() }
     DisposableEffect(map) {
         val m = map ?: return@DisposableEffect onDispose {}
@@ -307,6 +309,9 @@ private const val PopStaggerLimit = 12
 
 /** After the controls over the map, which keep the default of 0. */
 private const val MAP_TRAVERSAL_INDEX = 1f
+
+/** Below the 32 custom accessibility actions Compose gives a node at most. */
+private const val MAX_STOP_ACTIONS = 31
 
 /** Half the side of the square a tap searches for a stop in: a 48 dp target. */
 private val StopHitRadius: Dp = 24.dp
