@@ -7,6 +7,7 @@ import app.brokoli5191.umweg.core.data.settings.UserSettings
 import app.brokoli5191.umweg.core.wander.poi.Category
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -25,10 +26,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val store = FakeSettingsStore()
+    private var store: SettingsStore = FakeSettingsStore()
     private val locales = FakeLocales()
     private val icons = FakeIcons()
     private var licenseReads = 0
+    private val fake: FakeSettingsStore get() = store as FakeSettingsStore
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -58,7 +60,7 @@ class SettingsViewModelTest {
 
     @Test
     fun thePagesShowWhatIsStoredAndWhatAndroidKeeps() = runTest(dispatcher) {
-        store.state.value = UserSettings(Appearance.Dark, setOf(Category.Park))
+        fake.state.value = UserSettings(Appearance.Dark, setOf(Category.Park))
         locales.selected = "de"
         icons.selected = LauncherIcon.Material
 
@@ -75,11 +77,30 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun theStoredSettingsAreNotShownAsDefaultsBeforeTheyArrive() = runTest(dispatcher) {
+        val arriving = MutableSharedFlow<UserSettings>()
+        store = object : SettingsStore {
+            override val settings = arriving
+            override suspend fun setAppearance(appearance: Appearance) = Unit
+            override suspend fun setCategoryShown(category: Category, shown: Boolean) = Unit
+        }
+        val vm = settings()
+        // Neither "system" circled nor every category on: that would be a guess, soon corrected.
+        assertEquals(false, vm.state.value.loaded)
+
+        arriving.emit(UserSettings(Appearance.Dark, setOf(Category.Park)))
+        runCurrent()
+        assertEquals(true, vm.state.value.loaded)
+        assertEquals(Appearance.Dark, vm.state.value.appearance)
+        assertEquals(setOf(Category.Park), vm.state.value.hidden)
+    }
+
+    @Test
     fun anAppearanceChosenIsStored() = runTest(dispatcher) {
         val vm = settings()
         vm.onAppearanceChange(Appearance.Light)
         runCurrent()
-        assertEquals(Appearance.Light, store.state.value.appearance)
+        assertEquals(Appearance.Light, fake.state.value.appearance)
         assertEquals(Appearance.Light, vm.state.value.appearance)
     }
 

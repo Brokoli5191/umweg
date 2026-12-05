@@ -149,13 +149,16 @@ fun SettingsScreen(
 ) {
     val colors = UmwegTheme.colors
     SettingsPageLayout(stringResource(R.string.settings_title), onBack, modifier) {
-        Section(R.string.settings_appearance) {
-            InkChoices(
-                options = Appearance.entries,
-                selected = state.appearance,
-                label = { stringResource(it.label) },
-                onSelect = actions::onAppearanceChange,
-            )
+        // Until the stored settings arrive there is nothing true to show for these two.
+        if (state.loaded) {
+            Section(R.string.settings_appearance) {
+                InkChoices(
+                    options = Appearance.entries,
+                    selected = state.appearance,
+                    label = { stringResource(it.label) },
+                    onSelect = actions::onAppearanceChange,
+                )
+            }
         }
         Section(R.string.settings_language) {
             LanguageChoices(state.languages, state.language, actions::onLanguageChange)
@@ -176,9 +179,11 @@ fun SettingsScreen(
                 )
             }
         }
-        Section(R.string.settings_categories) {
-            for (category in SwitchableCategories) {
-                CategorySwitch(category, shown = category !in state.hidden) { actions.onCategoryShownChange(category, it) }
+        if (state.loaded) {
+            Section(R.string.settings_categories) {
+                for (category in SwitchableCategories) {
+                    CategorySwitch(category, shown = category !in state.hidden) { actions.onCategoryShownChange(category, it) }
+                }
             }
         }
         Section(R.string.settings_more) {
@@ -289,15 +294,15 @@ private fun CityCredits(pack: CityPack) {
 }
 
 /**
- * A page of the settings: the back button and the handwritten title, in up to [titleLines]
- * lines, over [body], on paper, clear of the system bars at the top and the sides.
+ * A page of the settings: the back button and the handwritten title, which wraps over up to
+ * [TITLE_LINES] lines (it is wide in the hand font, and wider with a large font), over
+ * [body], on paper, clear of the system bars at the top and the sides.
  */
 @Composable
 internal fun SettingsPageFrame(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier,
-    titleLines: Int = 1,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = UmwegTheme.colors
@@ -317,7 +322,7 @@ internal fun SettingsPageFrame(
                 GlyphIcon(Glyph.UiBack, contentDescription = stringResource(R.string.settings_back))
             }
             Spacer(Modifier.width(4.dp))
-            HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = titleLines)
+            HandTitle(title, style = MaterialTheme.typography.headlineSmall, maxLines = TITLE_LINES)
         }
         body()
     }
@@ -542,6 +547,10 @@ internal val SectionGap = 20.dp
 private val RowMinHeight = 56.dp
 private val ChoicePadding = 16.dp
 private const val CHOICE_SEED = 41
+
+/** How many lines a page title may take before it ends in an ellipsis. */
+private const val TITLE_LINES = 3
+
 private const val PAGE_FADE_IN_MS = 220
 private const val PAGE_FADE_OUT_MS = 160
 private const val ENGLISH = "en"

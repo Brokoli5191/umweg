@@ -47,7 +47,7 @@ class SettingsViewModel(
     )
 
     val state: StateFlow<SettingsUiState> = combine(local, store.settings) { state, settings ->
-        state.copy(appearance = settings.appearance, hidden = settings.hiddenCategories)
+        state.copy(loaded = true, appearance = settings.appearance, hidden = settings.hiddenCategories)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value)
 
     init {

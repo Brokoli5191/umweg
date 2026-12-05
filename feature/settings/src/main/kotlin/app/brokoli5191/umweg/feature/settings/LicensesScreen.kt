@@ -57,7 +57,7 @@ fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier
     val paragraphs = remember(notice, locale) { notice?.let { shownParagraphs(it, ListFormatter.getInstance(locale)) }.orEmpty() }
     val title = notice?.let { noticeName(it) } ?: stringResource(R.string.settings_licenses)
     val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-    SettingsPageFrame(title, onBack, modifier, titleLines = 2) {
+    SettingsPageFrame(title, onBack, modifier) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = bottom + SectionGap)) {
             if (notice == null) return@LazyColumn
             item(key = "parts") {
