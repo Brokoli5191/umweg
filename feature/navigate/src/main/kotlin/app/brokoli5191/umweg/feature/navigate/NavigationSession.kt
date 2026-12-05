@@ -246,7 +246,7 @@ class NavigationSession(
                     return@launch
                 }
                 if (plan.stops.any { it.poi.id in now.reached }) {
-                    origin = now.fix?.position ?: origin
+                    origin = now.fix?.takeIf { !OffRouteDetector.isPoor(it.accuracyMeters?.toDouble()) }?.position ?: origin
                     kept = now.progress ?: kept
                     continue
                 }

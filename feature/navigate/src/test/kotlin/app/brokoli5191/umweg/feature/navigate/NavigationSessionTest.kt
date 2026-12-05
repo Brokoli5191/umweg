@@ -654,4 +654,28 @@ class NavigationSessionTest {
         assertEquals(kept!!.alongMeters, walking.behindMeters, 1.0)
         assertTrue(walking.behindMeters < 700.0)
     }
+
+    @Test
+    fun aLaterRerouteRoundDoesNotStartFromAPoorFix() = runTest(dispatcher) {
+        val session = session()
+        session.start(TestWalk.walk())
+        runCurrent()
+        walkTo(100.0, 0.0)
+        var slow = true
+        router.latency = { waypoints -> if (waypoints.size > 2 && slow) 3_000L.also { slow = false } else 0L }
+        repeat(11) { walkTo(100.0, 80.0) }
+        assertTrue(session.walking.rerouting)
+        // The walker reaches the statue while the planner works, so the answer is stale and a second
+        // round follows. The newest fix by then is a poor one, 250 m wide and far off.
+        walkTo(600.0, -5.0)
+        assertEquals(setOf(TestWalk.statue.id), session.walking.reached)
+        fixTo(600.0, 300.0, 250f)
+
+        advanceTimeBy(3_000)
+        runCurrent()
+        val second = router.requests.drop(2)
+        assertTrue(second.isNotEmpty())
+        // The round starts where the first one did, not from the poor fix.
+        assertEquals(at(100.0, 80.0), second.first().first().position)
+    }
 }
