@@ -212,6 +212,54 @@ class PoiRepositoryTest {
         assertEquals(source.attempts.size - 2, source.boxes.size)
     }
 
+    private fun BoundingBox.span() = maxOf(north - south, east - west)
+
+    @Test
+    fun onlyTheFirstTooBigBlockIsAskedWhole() = runTest {
+        val source = FakeSource()
+        var tooBigAnswers = 0
+        source.tooBig = { (it.span() > 0.011).also { big -> if (big) tooBigAnswers++ } }
+        // 2 × 4 cells: two blocks of 2 × 2.
+        val area = BoundingBox(south = 48.2001, west = 16.3601, north = 48.2199, east = 16.3999)
+        val loaded = repository.load(source, area, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(1, tooBigAnswers)
+        // The first block whole, then its four cells; the second block only in cells.
+        assertEquals(1 + 4 + 4, source.attempts.size)
+        assertEquals(1, source.attempts.count { it.span() > 0.011 })
+        assertEquals(8, source.boxes.size)
+        assertEquals(8, loaded.batch.places.size)
+    }
+
+    @Test
+    fun aTruncatedBlocksQuartersAfterATooBigOneAreAskedInPartsAtOnce() = runTest {
+        val dense = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 4)
+        val source = FakeSource(dense = true)
+        var tooBigAnswers = 0
+        // The first quarter (2 × 2 cells at the south west) is too big.
+        source.tooBig = { b ->
+            (b.span() > 0.011 && b.span() < 0.031 && b.south < 48.205 && b.west < 16.365).also { if (it) tooBigAnswers++ }
+        }
+        val area = BoundingBox(south = 48.2001, west = 16.3601, north = 48.2399, east = 16.3999)
+        val loaded = dense.load(source, area, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(1, tooBigAnswers)
+        // The whole block (cut off), the first quarter (too big), then only single cells.
+        assertEquals(1 + 1 + 16, source.attempts.size)
+        assertEquals(16, loaded.batch.places.size)
+        assertEquals(1, source.attempts.count { it.span() > 0.011 && it.span() < 0.031 })
+        // A second too-big answer, for a single cell of another quarter, fails the load.
+        val failing = FakeSource(dense = true)
+        var answers = 0
+        failing.tooBig = { b ->
+            val first = b.span() > 0.011 && b.span() < 0.031 && b.south < 48.205 && b.west < 16.365
+            val cell = b.span() < 0.011 && b.south > 48.229 && b.west > 16.389
+            (first || cell).also { if (it) answers++ }
+        }
+        assertTrue(dense.load(failing, area, listOf("en")).failed)
+        assertEquals(2, answers)
+    }
+
     @Test
     fun aBusyServerStopsTheLoadWithoutQuarters() = runTest {
         val source = FakeSource()

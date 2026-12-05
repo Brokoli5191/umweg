@@ -77,6 +77,11 @@ the owner decides.
   whose centre lies in one block but whose shape touches only the next can drop out of the
   cache until that block is refreshed. Replacing rows by the block that fetched them would
   keep it.
+- **A quarter that is always too big.** When even a quarter of a block is too big for the
+  Overpass server (it runs out of memory at its size limit), the load fails there on every
+  plan: the next plan rebuilds the same block from the cells that aren't fresh, asks it again
+  and never reaches the blocks after it. Remembering such a quarter for a while, or asking
+  its cells one at a time, would let the rest of the corridor load.
 - **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
   centre of its bounding box, which can lie off the object; the walk then aims at that point.
   Taking the point of the way nearest the route, or only named ways, would help.

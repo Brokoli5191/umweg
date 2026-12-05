@@ -28,8 +28,10 @@ class PoiRepository internal constructor(
     /**
      * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
      * still holds is returned with [Loaded.failed] set, even if it is older than the source's TTL.
-     * A failure stops the load at once, except a query the server found too big: that block is
-     * asked again once, in quarters.
+     * A failure stops the load at once, except a query the server found too big: the first such
+     * answer of a load makes that block be asked again in quarters, and every later block of
+     * the load is asked in quarters straight away. A quarter, a part or a single cell that is
+     * too big fails the load. So a load waits for at most two too-big answers.
      */
     suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>): Loaded {
         val key = "${source.id}|${languages.joinToString(",")}"
@@ -56,29 +58,40 @@ class PoiRepository internal constructor(
     private suspend fun refreshCells(source: PoiSource, key: String, box: BoundingBox, languages: List<String>, now: Long, freshSince: Long) {
         val cells = Cells.covering(box)
         val fresh = freshCells(key, cells, freshSince)
-        for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now)
+        val tooBig = TooBig()
+        for (block in Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells)) fetch(source, key, block, languages, now, tooBig)
     }
 
     /** The cells of [cells] fetched since [freshSince], asked for in chunks that stay below SQLite's limit on variables. */
     private suspend fun freshCells(key: String, cells: List<Long>, freshSince: Long): Set<Long> =
         cells.chunked(MAX_CELLS_PER_QUERY).flatMapTo(HashSet()) { dao.freshCells(key, it, freshSince) }
 
+    /** Whether the server has found a block of this load too big. */
+    private class TooBig(var seen: Boolean = false)
+
     /**
      * Asks for [block]; an answer cut off at the source's limit is asked for again in quarters,
-     * down to single cells. So is a query the server found too big, but only once: a quarter or
-     * a single cell that is too big again ([retry] false) fails the load, so that an overloaded
-     * server is not asked dozens of times.
+     * down to single cells. So is a query the server found too big, but only the first of the
+     * load ([tooBig]): after that, a block of more than one cell asked with [retry] is asked in
+     * quarters at once, without waiting for the server to refuse it whole. A quarter, a part
+     * asked without [retry], or a single cell that is too big fails the load, so that an
+     * overloaded server is not asked dozens of times.
      */
-    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long, retry: Boolean = true) {
+    private suspend fun fetch(source: PoiSource, key: String, block: Cells.Block, languages: List<String>, now: Long, tooBig: TooBig, retry: Boolean = true) {
+        if (retry && tooBig.seen && block.cells.size > 1) {
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry = false)
+            return
+        }
         val batch = try {
             source.fetch(block.box, languages)
         } catch (e: QueryTooBigException) {
             if (!retry || block.cells.size == 1) throw e
-            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, retry = false)
+            tooBig.seen = true
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry = false)
             return
         }
         if (batch.truncated && block.cells.size > 1) {
-            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, retry)
+            for (quarter in Cells.quarters(block)) fetch(source, key, quarter, languages, now, tooBig, retry)
             return
         }
         val b = block.box
