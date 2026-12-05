@@ -50,7 +50,7 @@ class CityCreditsTest {
         val pack = pack("""{ "text": "Data: Brightwater open data", "license": "CC BY 4.0" }""")
         assertNull(pack.sources.single().shownNotice(pack))
         compose.setContent { UmwegTheme { CityCredits(pack) } }
-        compose.onAllNodesWithText("CC BY 4.0").assertCountEquals(2)
+        compose.onAllNodesWithText("CC BY 4.0".unbreakable()).assertCountEquals(2)
         compose.onAllNodesWithText("Data: Brightwater open data", substring = true).assertCountEquals(1)
     }
 
@@ -59,6 +59,15 @@ class CityCreditsTest {
         val pack: CityPack = pack("""{ "text": "Contains public sector information", "license": "OGL" }""")
         assertEquals("Data: Brightwater open data", pack.sources.single().shownNotice(pack))
         compose.setContent { UmwegTheme { CityCredits(pack) } }
-        compose.onNodeWithText("Data: Brightwater open data · CC BY 4.0").assertExists()
+        compose.onNodeWithText("Data: Brightwater open data · " + "CC BY 4.0".unbreakable()).assertExists()
+    }
+
+    @Test
+    fun aLicenseNameIsOneUnitOfNoBreakSpacesAndHyphens() {
+        val pack = pack("""{ "text": "Street trees", "license": "CC BY-SA 4.0" }""")
+        compose.setContent { UmwegTheme { CityCredits(pack) } }
+        // Neither a space nor a hyphen is left to end a line at.
+        compose.onNodeWithText("CC\u00A0BY\u2011SA\u00A04.0").assertExists()
+        compose.onNodeWithText("CC BY-SA 4.0", substring = true).assertDoesNotExist()
     }
 }

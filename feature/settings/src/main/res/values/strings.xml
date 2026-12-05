@@ -46,8 +46,8 @@
 
     <!-- Open-source licenses: how many parts of the app, libraries or the font, are under one. -->
     <plurals name="licenses_parts">
-        <item quantity="one">%d part of the app</item>
-        <item quantity="other">%d parts of the app</item>
+        <item quantity="one">%1$d part of the app</item>
+        <item quantity="other">%1$d parts of the app</item>
     </plurals>
     <!-- The entry for the open-source code inside Google Play services, with its notices. -->
     <string name="licenses_play_services">Open-source parts of Google Play services</string>
@@ -64,28 +64,35 @@
 
     <!-- The credit lines write "Copyright", not the sign: the hand font has no ©, and every
          string has to be in it (FontCoverageTest). -->
-    <string name="credits_openstreetmap_detail">Map data, places, search and walking routes. Copyright OpenStreetMap contributors, ODbL&#160;1.0</string>
+    <!-- Credit lines that end in a license have it as an argument (credits_license_*), so the name is
+         kept on one line in code: its no-break hyphen is not in the hand font. -->
+    <string name="credits_license_odbl" translatable="false">ODbL 1.0</string>
+    <string name="credits_license_cc_by_sa" translatable="false">CC BY-SA 4.0</string>
+    <string name="credits_license_cc0" translatable="false">CC0 1.0</string>
+    <string name="credits_license_ofl" translatable="false">SIL Open Font License 1.1</string>
+    <string name="credits_license_gpl" translatable="false">GPL-3.0</string>
+    <string name="credits_openstreetmap_detail">Map data, places, search and walking routes. Copyright OpenStreetMap contributors, %1$s</string>
     <string name="credits_openfreemap" translatable="false">OpenFreeMap</string>
     <string name="credits_openfreemap_detail">Map tiles. Copyright OpenMapTiles</string>
     <string name="credits_photon" translatable="false">Photon</string>
     <string name="credits_photon_detail">Search, run by komoot</string>
     <string name="credits_fossgis" translatable="false">FOSSGIS e.V.</string>
-    <string name="credits_fossgis_detail">Runs the servers for walking routes (Valhalla) and places (Overpass API)</string>
+    <string name="credits_fossgis_detail">Runs the servers for walking routes (Valhalla) and places (Overpass&#160;API)</string>
     <string name="credits_fix_the_map">Something wrong on the map?</string>
     <string name="credits_fix_the_map_detail">Tell OpenStreetMap, and the map gets better for everyone</string>
-    <string name="credits_wikipedia_detail">Texts about places. CC&#160;BY-SA&#160;4.0</string>
+    <string name="credits_wikipedia_detail">Texts about places. %1$s</string>
     <string name="credits_commons" translatable="false">Wikimedia Commons</string>
     <string name="credits_commons_detail">Pictures, each under the license shown with it</string>
     <string name="credits_wikidata" translatable="false">Wikidata</string>
-    <string name="credits_wikidata_detail">Links between the sources. CC0&#160;1.0</string>
+    <string name="credits_wikidata_detail">Links between the sources. %1$s</string>
     <string name="credits_code">Source code</string>
-    <string name="credits_code_detail">Free software under the GPL-3.0</string>
+    <string name="credits_code_detail">Free software under the %1$s</string>
     <string name="credits_artwork">Glyphs and app icon</string>
-    <!-- %1$s is the app's name. -->
-    <string name="credits_artwork_detail">Drawn by hand for %1$s. CC&#160;BY-SA&#160;4.0</string>
+    <!-- %1$s is the app's name, %2$s the license (credits_license_cc_by_sa). -->
+    <string name="credits_artwork_detail">Drawn by hand for %1$s. %2$s</string>
     <string name="credits_font" translatable="false">Umweg Hand</string>
-    <!-- %1$s is the app's name. -->
-    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s. SIL Open Font License&#160;1.1</string>
+    <!-- %1$s is the app's name, %2$s the license (credits_license_ofl). -->
+    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s. %2$s</string>
 
     <!-- Pages the source lines open. -->
     <string name="credits_link_openstreetmap" translatable="false">https://www.openstreetmap.org/copyright</string>

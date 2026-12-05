@@ -58,6 +58,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -69,8 +70,8 @@ import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.shape.HandDrawnOutline
 import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
+import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
-import app.brokoli5191.umweg.core.design.stop.label
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
@@ -93,6 +94,18 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         viewModel.onShown()
         onStopOrDispose {}
     }
+    SettingsPages(state, viewModel, onLicensesShown = viewModel::onLicensesShown, onBack = onBack, modifier = modifier)
+}
+
+/** The pages of [SettingsRoute] over a [state]; [onLicensesShown] asks for the licenses to be read. */
+@Composable
+internal fun SettingsPages(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    onLicensesShown: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
     // The id of the license shown on the License page.
     var license by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,7 +115,13 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
     }
     BackHandler(onBack = back)
     LaunchedEffect(page) {
-        if (page == SettingsPage.Licenses || page == SettingsPage.License) viewModel.onLicensesShown()
+        if (page == SettingsPage.Licenses || page == SettingsPage.License) onLicensesShown()
+    }
+    // A license id that no license has any more (the list changed since it was opened): there is
+    // nothing to show, so go back, as Back would. Not while the licenses are still being read.
+    LaunchedEffect(page, license, state.licenses) {
+        val licenses = state.licenses
+        if (page == SettingsPage.License && licenses != null && licenses.none { it.id == license }) back()
     }
     AnimatedContent(
         targetState = page,
@@ -111,7 +130,7 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit, modifier: Mo
         label = "settings page",
     ) { shown ->
         when (shown) {
-            SettingsPage.Main -> SettingsScreen(state, viewModel, onOpen = { page = it }, onBack = back)
+            SettingsPage.Main -> SettingsScreen(state, actions, onOpen = { page = it }, onBack = back)
             SettingsPage.Cities -> CitiesScreen(state, onBack = back)
             SettingsPage.Attribution -> AttributionScreen(state, onLicenses = { page = SettingsPage.Licenses }, onBack = back)
             SettingsPage.Licenses -> LicensesScreen(
@@ -238,7 +257,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_code),
-                    detail = stringResource(R.string.credits_code_detail),
+                    detail = stringResource(R.string.credits_code_detail, stringResource(R.string.credits_license_gpl).unbreakable()),
                     link = state.repoUrl.takeIf { it.isNotEmpty() },
                 ),
             )
@@ -246,14 +265,14 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_artwork),
-                    detail = stringResource(R.string.credits_artwork_detail, app),
+                    detail = stringResource(R.string.credits_artwork_detail, app, stringResource(R.string.credits_license_cc_by_sa).unbreakable()),
                     link = stringResource(R.string.credits_link_cc_by_sa),
                 ),
             )
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_font),
-                    detail = stringResource(R.string.credits_font_detail, app),
+                    detail = stringResource(R.string.credits_font_detail, app, stringResource(R.string.credits_license_ofl).unbreakable()),
                     link = stringResource(R.string.credits_link_ofl),
                 ),
             )
@@ -288,12 +307,14 @@ internal fun CityCredits(pack: CityPack) {
         )
         for (source in pack.sources) {
             val name = source.names.inLanguage(languages)
+            // A license name is one unit: it is never broken over two lines.
+            val licenseName = source.license.unbreakable()
             val license = source.shownNotice(pack)
-                ?.let { stringResource(DesignR.string.stop_source_license, it, source.license) } ?: source.license
+                ?.let { stringResource(DesignR.string.stop_source_license, it, licenseName) } ?: licenseName
             CreditLine(Credit(name, license, source.link))
         }
         for (line in pack.attribution) {
-            CreditLine(Credit(line.text, line.license, line.url))
+            CreditLine(Credit(line.text, line.license?.unbreakable(), line.url))
         }
     }
 }
@@ -452,9 +473,8 @@ private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolea
     ) {
         GlyphIcon(category.glyph, contentDescription = null, tint = if (shown) colors.pen else colors.inkMuted)
         Spacer(Modifier.width(16.dp))
-        val locale = rememberUiLocale()
         Text(
-            stringResource(category.label).replaceFirstChar { it.titlecase(locale) },
+            category.displayLabel(),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.ink,
@@ -507,7 +527,8 @@ internal fun CreditLine(credit: Credit) {
         Column(Modifier.weight(1f)) {
             Text(credit.name, style = MaterialTheme.typography.bodyLarge, color = if (link == null) colors.ink else colors.pen)
             if (!credit.detail.isNullOrEmpty()) {
-                Text(credit.detail, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+                // No automatic hyphens: they would cut a name in the detail ("OpenStreet-Map").
+                Text(credit.detail, style = MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted)
             }
         }
         if (link != null) {

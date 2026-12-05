@@ -30,8 +30,8 @@
     <string name="settings_licenses_detail">Die Bibliotheken, auf denen die App aufbaut, und die Schrift der App, jeweils mit Lizenz</string>
 
     <plurals name="licenses_parts">
-        <item quantity="one">%d Teil der App</item>
-        <item quantity="other">%d Teile der App</item>
+        <item quantity="one">%1$d Teil der App</item>
+        <item quantity="other">%1$d Teile der App</item>
     </plurals>
     <string name="licenses_play_services">Open-Source-Teile der Google Play-Dienste</string>
     <string name="licenses_parts_title">teile der app</string>
@@ -42,18 +42,18 @@
     <string name="credits_wikimedia">texte und bilder</string>
     <string name="credits_umweg">diese app</string>
 
-    <string name="credits_openstreetmap_detail">Kartendaten, Orte, Suche und Fußwege. Copyright OpenStreetMap-Mitwirkende, ODbL&#160;1.0</string>
+    <string name="credits_openstreetmap_detail">Kartendaten, Orte, Suche und Fußwege. Copyright Mitwirkende von OpenStreetMap, %1$s</string>
     <string name="credits_openfreemap_detail">Kartenkacheln. Copyright OpenMapTiles</string>
     <string name="credits_photon_detail">Suche, betrieben von komoot</string>
-    <string name="credits_fossgis_detail">Betreibt die Server für Fußwege (Valhalla) und Orte (Overpass API)</string>
+    <string name="credits_fossgis_detail">Betreibt die Server für Fußwege (Valhalla) und Orte (Overpass&#160;API)</string>
     <string name="credits_fix_the_map">Stimmt etwas auf der Karte nicht?</string>
     <string name="credits_fix_the_map_detail">Sag es OpenStreetMap, dann wird die Karte für alle besser</string>
-    <string name="credits_wikipedia_detail">Texte über Orte. CC&#160;BY-SA&#160;4.0</string>
+    <string name="credits_wikipedia_detail">Texte über Orte. %1$s</string>
     <string name="credits_commons_detail">Bilder, jeweils unter der Lizenz, die beim Bild steht</string>
-    <string name="credits_wikidata_detail">Verknüpfungen zwischen den Quellen. CC0&#160;1.0</string>
+    <string name="credits_wikidata_detail">Verknüpfungen zwischen den Quellen. %1$s</string>
     <string name="credits_code">Quellcode</string>
-    <string name="credits_code_detail">Freie Software unter der GPL-3.0</string>
+    <string name="credits_code_detail">Freie Software unter der %1$s</string>
     <string name="credits_artwork">Glyphen und App-Symbol</string>
-    <string name="credits_artwork_detail">Von Hand gezeichnet für %1$s. CC&#160;BY-SA&#160;4.0</string>
-    <string name="credits_font_detail">Die Handschrift in Titeln und Knöpfen, gemacht für %1$s. SIL Open Font License&#160;1.1</string>
+    <string name="credits_artwork_detail">Von Hand gezeichnet für %1$s. %2$s</string>
+    <string name="credits_font_detail">Die Handschrift in Titeln und Knöpfen, gemacht für %1$s. %2$s</string>
 </resources>
