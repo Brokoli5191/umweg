@@ -5,6 +5,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.font.TitleFont
@@ -13,6 +15,11 @@ import app.brokoli5191.umweg.core.design.font.TitleFont
  * Every Material 3 type role, overridden. Display, headline, title and the button label
  * (labelLarge) use the title font (the hand font, or its per-script override); body text,
  * numbers and small labels use the system sans.
+ *
+ * Long words break at a hyphen, in the language of the text ([Hyphens.Auto]), instead of at any
+ * letter. Android adds no automatic hyphens with the simple line breaking Compose uses by
+ * default (LineBreak.Strategy.Simple), so titles break as [LineBreak.Heading] (balanced: no
+ * single word on the last line) and body text as [LineBreak.Paragraph] (high quality).
  */
 internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Default): Typography {
     val scale = if (title.isHand) HandFont.SIZE_SCALE else 1f
@@ -24,6 +31,8 @@ internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Def
         fontSize = (size * scale).sp,
         lineHeight = (lineHeight * scale).sp,
         letterSpacing = 0.sp,
+        lineBreak = LineBreak.Heading,
+        hyphens = Hyphens.Auto,
     )
 
     fun bodyStyle(size: Float, lineHeight: Float, tracking: Float, weight: FontWeight = FontWeight.Normal) =
@@ -33,6 +42,8 @@ internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Def
             fontSize = size.sp,
             lineHeight = lineHeight.sp,
             letterSpacing = tracking.sp,
+            lineBreak = LineBreak.Paragraph,
+            hyphens = Hyphens.Auto,
         )
 
     val displayLarge = titleStyle(57f, 64f)

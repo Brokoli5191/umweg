@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -86,7 +88,8 @@ import org.maplibre.android.maps.Style
  * animations do by themselves, the camera checks it (see [UmwegMapState]).
  *
  * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
- *   target out from under them, and the attribution sits above the bottom edge.
+ *   target out from under them, and the attribution sits above the bottom part and after the
+ *   start part. It is at most 1.3 times larger than the default text, whatever the font scale.
  * @param onStopClick a stop of [overlay] was tapped, or opened by a screen reader; gets its id.
  * @param attributionEndInset room kept free at the end edge for the attribution's "i" button,
  *   for controls laid over the map there.
@@ -108,8 +111,10 @@ fun UmwegMap(
     val layoutDirection = LocalLayoutDirection.current
     val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
     // The text wraps before the "i" button at the other end, on the same row, however large the font.
+    // At the start it keeps clear of what the screen lays over the map there (the walk's rail,
+    // which itself sits inside the insets).
     val attributionPadding = PaddingValues(
-        start = insets.calculateStartPadding(layoutDirection) + 12.dp,
+        start = insets.calculateStartPadding(layoutDirection) + contentPadding.calculateStartPadding(layoutDirection) + 12.dp,
         end = insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap * 2 + AttributionButtonWidth,
         bottom = attributionBottom + 10.dp,
     )
@@ -331,13 +336,22 @@ private val AttributionButtonWidth: Dp = 21.dp
 @Composable
 private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
-    Text(
-        text = text,
-        modifier = modifier.background(MapAttributionColors.backdrop(colors), MaterialTheme.shapes.extraSmall).padding(horizontal = 4.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelSmall,
-        color = MapAttributionColors.text(colors),
-    )
+    val density = LocalDensity.current
+    // The text follows the font scale only up to 1.3: the attribution must stay a line or two
+    // (docs/SPEC.md, section 3), not a block over the map.
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MaxAttributionFontScale))) {
+        Text(
+            // A "©" at the end of a line is no use: it goes with the word after it.
+            text = text.replace("© ", "©\u00A0"),
+            modifier = modifier.background(MapAttributionColors.backdrop(colors), MaterialTheme.shapes.extraSmall).padding(horizontal = 4.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MapAttributionColors.text(colors),
+        )
+    }
 }
+
+/** How much larger than the default the attribution text gets at most with the system's font scale. */
+private const val MaxAttributionFontScale = 1.3f
 
 /**
  * Previews cannot run MapLibre. They get the bare paper with the route sketched on it, fitted
