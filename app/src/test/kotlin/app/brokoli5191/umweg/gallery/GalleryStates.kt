@@ -364,7 +364,7 @@ internal object GalleryStarter {
         }
 
     fun location(readiness: LocationReadiness) = object : LocationSource {
-        override suspend fun current(): Fix? = null
+        override suspend fun current(precise: Boolean): Fix? = null
         override fun updates(precise: Boolean): Flow<Fix> = emptyFlow()
         override fun readiness(): LocationReadiness = readiness
     }

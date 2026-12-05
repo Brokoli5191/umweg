@@ -208,7 +208,7 @@ Pure Kotlin, no Android dependencies, in its own module `:core:wander`. It knows
 
 ## 6. Navigation and location
 
-- Use the Fused Location Provider (Play Services location) with high accuracy during navigation and balanced accuracy while planning.
+- Use the Fused Location Provider (Play Services location) with high accuracy during navigation and balanced accuracy while planning. When the walk starts at the current position and the balanced fix is missing or too rough to start from, planning asks once for a high-accuracy fix (only with the precise permission).
 - During active navigation run a **foreground service** of type `location`, with an ongoing notification that shows the next maneuver and the end button. Request `ACCESS_FINE_LOCATION` before starting it. Do not request background location; the foreground service covers locked-screen use.
 - Ask for `POST_NOTIFICATIONS` only when the user starts the first navigation, with a one-line rationale.
 - The notification small icon is a dedicated monochrome glyph (`glyph_notification`), not the launcher icon.

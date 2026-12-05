@@ -122,7 +122,9 @@ gets no request from the app until that time has passed (at most an hour;
   serve when the source is unreachable. An answer that reaches the output limit is asked for
   again in quarters, down to single cells, so a dense center is not cut off on one side. A
   city source whose answer says how many features match (WFS `numberMatched`, GeoServer
-  `totalFeatures`) is asked straight away in as many parts as that count needs.
+  `totalFeatures`) is asked straight away in as many parts as that count needs. A source that
+  failed is not asked again for 3 minutes, and the cache answers meanwhile; "try again" on the
+  plan screen asks it at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,

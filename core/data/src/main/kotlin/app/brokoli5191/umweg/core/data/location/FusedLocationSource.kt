@@ -38,6 +38,7 @@ class FusedLocationSource internal constructor(
     context: Context,
     private val client: FusedLocationProviderClient,
     private val freshTimeoutMs: Long = FRESH_TIMEOUT_MS,
+    private val preciseTimeoutMs: Long = PRECISE_TIMEOUT_MS,
     private val playServicesAvailable: (Context) -> Boolean = ::playServicesWork,
 ) : LocationSource {
     constructor(context: Context) : this(context, LocationServices.getFusedLocationProviderClient(context.applicationContext))
@@ -55,20 +56,25 @@ class FusedLocationSource internal constructor(
 
     // await(CancellationTokenSource) cancels the Play services task with the coroutine.
     @OptIn(ExperimentalCoroutinesApi::class)
-    override suspend fun current(): Fix? {
+    override suspend fun current(precise: Boolean): Fix? {
         if (!permitted()) return null
         return try {
-            // The caller gives up after 15 s: leave time for the last-known fallback.
-            val fresh = withTimeoutOrNull(freshTimeoutMs) {
+            // The caller gives up after its own limit: leave time for the last-known fallback.
+            val timeoutMs = if (precise) preciseTimeoutMs else freshTimeoutMs
+            val fresh = withTimeoutOrNull(timeoutMs) {
                 val cancellation = CancellationTokenSource()
+                // The duration is how long Play services may wait for a fix; the max update age is
+                // how old a cached position may be to count as the answer.
                 val request = CurrentLocationRequest.Builder()
-                    .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
-                    .setDurationMillis(freshTimeoutMs)
-                    .setMaxUpdateAgeMillis(FRESH_MAX_AGE_MS)
+                    .setPriority(if (precise) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                    .setDurationMillis(timeoutMs)
+                    .setMaxUpdateAgeMillis(if (precise) PRECISE_MAX_AGE_MS else FRESH_MAX_AGE_MS)
                     .build()
                 client.getCurrentLocation(request, cancellation.token).await(cancellation)
             }
-            (fresh ?: client.getLastLocation(LastLocationRequest.Builder().setMaxUpdateAgeMillis(LAST_MAX_AGE_MS).build()).await())?.toFix()
+            // The last known position is the rough fix again: a precise ask has no fallback.
+            val fix = fresh ?: if (precise) null else client.getLastLocation(LastLocationRequest.Builder().setMaxUpdateAgeMillis(LAST_MAX_AGE_MS).build()).await()
+            fix?.toFix()
         } catch (_: SecurityException) {
             null
         } catch (_: ApiException) {
@@ -100,6 +106,12 @@ class FusedLocationSource internal constructor(
     internal companion object {
         /** Well below PlanViewModel's 15 s. */
         const val FRESH_TIMEOUT_MS = 8_000L
+
+        /** How long a GPS fix may take (a cold start can need this long). Below PlanViewModel's limit for it. */
+        const val PRECISE_TIMEOUT_MS = 15_000L
+
+        /** A precise ask takes only a position this young: an older one may be the rough fix. */
+        const val PRECISE_MAX_AGE_MS = 5_000L
 
         /** A cached position this young is as good as a fresh one for balanced accuracy. */
         const val FRESH_MAX_AGE_MS = 60_000L

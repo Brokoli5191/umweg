@@ -124,7 +124,7 @@ class PlanViewModel(
     // A position is shown while it is recent: the newest fix may be old by the time anything else changes.
     // Before the first collector there is only the initial value, and that is what the screen
     // builds its fields from: a restored plan's places, not an empty plan.
-    val state: StateFlow<PlanUiState> = combine(local, positions) { state, _ -> state.copy(position = recentFix().takeIf { state.locationAccess == LocationAccess.Granted }) }
+    val state: StateFlow<PlanUiState> = combine(local, positions) { state, _ -> state.copy(position = recentFix()?.takeIf { state.locationAccess == LocationAccess.Granted && it.isPrecise() }) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value)
 
     init {
@@ -152,6 +152,10 @@ class PlanViewModel(
     }
 
     private fun remember(fix: Fix) {
+        // A rough fix from the balanced subscription does not replace a recent precise one:
+        // the start and the dot would flip back.
+        val kept = recentFix()
+        if (kept != null && kept.isPrecise() && !fix.isPrecise()) return
         lastFix = fix
         lastFixAt = elapsedRealtime()
     }
@@ -281,6 +285,8 @@ class PlanViewModel(
 
     /** A detour without places tries the places again; any other failure plans the walk again. */
     override fun onRetry() {
+        // A place source that failed is remembered for minutes: ask it again.
+        places.forgetFailures()
         val ready = local.value.route as? RouteState.Ready
         if (ready?.note == RouteNote.PlacesFailed && planned != null) wander(debounce = false, replanning = true) else plan()
     }
@@ -543,7 +549,8 @@ class PlanViewModel(
      * The current position as the start, if it is precise: only with the precise permission
      * and a fix within [START_ACCURACY_METERS]. Without the permission, or with the approximate
      * one, asks once (the system then offers precise) and returns null; the answer plans again.
-     * Without a position, or with a rough one, the start field opens.
+     * With the precise permission, a balanced fix that is missing or rough is followed by one
+     * precise ask. Without a position, or with a rough one, the start field opens.
      */
     private suspend fun locate(): LatLon? {
         val access = local.value.locationAccess
@@ -558,14 +565,11 @@ class PlanViewModel(
         // A recent rough fix is no reason to give up: a fresh one may be better.
         recentFix()?.takeIf { it.isPrecise() }?.let { return it.position }
         local.update { it.copy(route = RouteState.Locating) }
-        val fix = try {
-            withTimeoutOrNull(LOCATE_TIMEOUT_MS) { locationSource.current() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Whatever the source throws, the walker has no position: no start.
-            null
-        }
+        val balanced = askFor(precise = false)
+        // Balanced accuracy is cell-level where no Wi-Fi is near: one GPS fix may still find the start.
+        val precise = if (balanced == null || !balanced.isPrecise()) askFor(precise = true) else null
+        // The better of the two: a high-accuracy ask can answer with a network fix too.
+        val fix = listOfNotNull(precise, balanced).minByOrNull { it.accuracyMeters ?: 0f }
         if (fix == null) {
             noStart()
             return null
@@ -576,6 +580,16 @@ class PlanViewModel(
             return null
         }
         return fix.position
+    }
+
+    /** One position from the source within its time limit; null when there is none or the source fails. */
+    private suspend fun askFor(precise: Boolean): Fix? = try {
+        withTimeoutOrNull(if (precise) PRECISE_LOCATE_TIMEOUT_MS else LOCATE_TIMEOUT_MS) { locationSource.current(precise) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Whatever the source throws, the walker has no position from it.
+        null
     }
 
     /** A fix without an accuracy counts as good. */
@@ -606,6 +620,9 @@ class PlanViewModel(
         /** Below this zoom the map center says little about where the user is looking. */
         const val SEARCH_BIAS_MIN_ZOOM = 9.0
         const val LOCATE_TIMEOUT_MS = 15_000L
+
+        /** The one precise ask after a missing or rough balanced fix; a little over the source's own limit. */
+        const val PRECISE_LOCATE_TIMEOUT_MS = 18_000L
 
         /** A position less accurate than this (in meters) is not where a walk should start. */
         const val START_ACCURACY_METERS = 200f

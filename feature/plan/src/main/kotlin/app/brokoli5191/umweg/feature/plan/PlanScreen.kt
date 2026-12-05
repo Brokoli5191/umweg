@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -115,8 +116,9 @@ import kotlinx.coroutines.flow.drop
 fun PlanRoute(viewModel: PlanViewModel, onStart: (Walk) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        viewModel.onLocationPermissionResult(accessOf(fine = answers[Manifest.permission.ACCESS_FINE_LOCATION] == true, coarse = answers[Manifest.permission.ACCESS_COARSE_LOCATION] == true))
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        // The real state, not the answer: an interrupted request answers with nothing while a grant still holds.
+        viewModel.onLocationPermissionResult(context.locationAccess())
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onLocationAccessChecked(context.locationAccess())
@@ -189,9 +191,14 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             contentPadding = contentPadding,
             onStopClick = actions::onStopClick,
         )
-        // The suggestions end above the map's attribution, which stays readable (docs/SPEC.md, section 3).
+        // The suggestions end above the keyboard while it is open (the screen does not resize
+        // for it), else above the map's attribution, which stays readable (docs/SPEC.md, section 3).
+        // The attribution sits under the keyboard while that is open. The keyboard's inset
+        // includes the navigation bar's height.
         val bottomBar = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
-        val suggestionsRoom = max(maxHeight - with(density) { headerHeight.toDp() } - bottomBar - AttributionClearance, MinSuggestionsHeight)
+        val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+        val bottomReserve = if (keyboard > 0.dp) keyboard else bottomBar + AttributionClearance
+        val suggestionsRoom = max(maxHeight - with(density) { headerHeight.toDp() } - bottomReserve, MinSuggestionsHeight)
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             PlanHeader(state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height })
             if (state.editing != null) {

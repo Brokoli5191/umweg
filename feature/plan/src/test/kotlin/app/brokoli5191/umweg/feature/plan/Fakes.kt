@@ -65,9 +65,22 @@ internal class FakeLocationSource : LocationSource {
     var current: Fix? = null
     var failure: Exception? = null
     var updatesRequested = 0
+
+    /** The answer of a precise [current] ask; null is no fix in time. */
+    var preciseCurrent: Fix? = null
+    var preciseFailure: Exception? = null
+
+    /** The balanced asks of [current]. */
     var currentCalls = 0
 
-    override suspend fun current(): Fix? {
+    /** The precise asks of [current]. */
+    var preciseCalls = 0
+
+    override suspend fun current(precise: Boolean): Fix? {
+        if (precise) {
+            preciseCalls++
+            return preciseFailure?.let { throw it } ?: preciseCurrent
+        }
         currentCalls++
         return failure?.let { throw it } ?: current
     }
@@ -105,7 +118,15 @@ internal class FakePlaces : PlaceCatalog {
     /** How long finding places takes. */
     var findMillis = 0L
 
+    /** "forget" and "find" in the order they were called. */
+    val calls = mutableListOf<String>()
+
+    override fun forgetFailures() {
+        calls += "forget"
+    }
+
     override suspend fun find(box: BoundingBox, appLanguage: String): PlaceCatalog.Found {
+        calls += "find"
         finds += Find(box, appLanguage)
         delay(findMillis)
         failure?.let { throw it }

@@ -132,6 +132,39 @@ class FusedLocationSourceTest {
         assertTrue(lastRequests.single().maxUpdateAgeMillis in 1..10 * 60_000L)
     }
 
+    /** A client that answers getCurrentLocation with [answer] and records the requests; any last-location call fails the test. */
+    private fun preciseClient(requests: MutableList<CurrentLocationRequest>, answer: Location?): FusedLocationProviderClient =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(FusedLocationProviderClient::class.java)) { _, method, args ->
+            when (method.name) {
+                "getCurrentLocation" -> {
+                    requests += args[0] as CurrentLocationRequest
+                    if (answer != null) Tasks.forResult(answer) else TaskCompletionSource<Location>().task
+                }
+                else -> error("unexpected ${method.name}")
+            }
+        } as FusedLocationProviderClient
+
+    @Test
+    fun aPreciseAskIsHighAccuracyWithAShortCacheAndItsOwnDuration() = runTest {
+        val requests = mutableListOf<CurrentLocationRequest>()
+        val source = FusedLocationSource(app, preciseClient(requests, location(48.3)))
+        val fix = source.current(precise = true)
+        assertEquals(LatLon(48.3, 16.37), fix?.position)
+        val request = requests.single()
+        assertEquals(com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, request.priority)
+        assertEquals(FusedLocationSource.PRECISE_TIMEOUT_MS, request.durationMillis)
+        assertTrue(request.maxUpdateAgeMillis in 0..10_000L)
+    }
+
+    @Test
+    fun aPreciseAskWithoutAFixIsNullAndNeverTheLastKnownPosition() = runTest {
+        val requests = mutableListOf<CurrentLocationRequest>()
+        val source = FusedLocationSource(app, preciseClient(requests, null))
+        // The last-location call would fail the test ("unexpected"), so null means no fallback.
+        assertNull(withTimeoutOrNull(FusedLocationSource.PRECISE_TIMEOUT_MS + 5_000) { source.current(precise = true) })
+        assertEquals(1, requests.size)
+    }
+
     private fun location(lat: Double, lon: Double = 16.37) = Location("mock").apply {
         latitude = lat
         longitude = lon

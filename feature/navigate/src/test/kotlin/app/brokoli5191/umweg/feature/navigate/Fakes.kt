@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 internal class FakeLocationSource : LocationSource {
     val fixes = MutableSharedFlow<Fix>(extraBufferCapacity = 64)
 
-    override suspend fun current(): Fix? = null
+    override suspend fun current(precise: Boolean): Fix? = null
 
     override fun updates(precise: Boolean): Flow<Fix> = fixes
 

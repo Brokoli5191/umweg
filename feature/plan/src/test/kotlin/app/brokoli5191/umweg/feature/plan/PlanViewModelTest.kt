@@ -1272,7 +1272,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun approximateAccessIsAskedToBecomePreciseOnceThenNoStart() = runTest(dispatcher) {
+    fun approximateAccessIsAskedToBecomePreciseOnceThenRoughStart() = runTest(dispatcher) {
         location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
         val vm = viewModel()
         vm.onLocationAccessChecked(LocationAccess.Approximate)
@@ -1309,6 +1309,143 @@ class PlanViewModelTest {
         vm.onQueryChange(PlanField.Destination, "Park")
         advanceUntilIdle()
         assertEquals(Here, geocoder.requests.last().near)
+    }
+
+    private val rough = Fix(Here, bearing = null, accuracyMeters = 1_500f)
+    private val gps = Fix(Here, bearing = null, accuracyMeters = 12f)
+
+    @Test
+    fun aRoughBalancedFixAndAPreciseAnswerPlanFromThePreciseOne() = runTest(dispatcher) {
+        location.current = rough
+        location.preciseCurrent = Fix(Elsewhere, bearing = null, accuracyMeters = 12f)
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(Elsewhere, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(1, location.preciseCalls)
+    }
+
+    @Test
+    fun aRoughBalancedFixAndNoPreciseAnswerIsARoughStartWithOnePreciseAsk() = runTest(dispatcher) {
+        location.current = rough
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+        assertEquals(1, location.preciseCalls)
+        assertTrue(router.requests.isEmpty())
+    }
+
+    @Test
+    fun aPreciseAskThatThrowsKeepsTheBalancedFix() = runTest(dispatcher) {
+        location.current = rough
+        location.preciseFailure = IllegalStateException("gps broke")
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.RoughStart), vm.state.value.route)
+    }
+
+    @Test
+    fun noBalancedFixButAPreciseOneStillPlans() = runTest(dispatcher) {
+        location.preciseCurrent = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(Here, router.requests.first().first().position)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(1, location.currentCalls)
+        assertEquals(1, location.preciseCalls)
+    }
+
+    @Test
+    fun noFixAtAllIsNoStart() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertEquals(RouteState.Failed(RouteFailure.NoStart), vm.state.value.route)
+        assertEquals(1, location.preciseCalls)
+    }
+
+    @Test
+    fun withoutThePrecisePermissionThereIsNeverAPreciseAsk() = runTest(dispatcher) {
+        location.current = gps
+        location.preciseCurrent = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Approximate)
+        pickFairground(vm)
+        answered(vm, LocationAccess.Approximate)
+        val denied = viewModel()
+        denied.onLocationAccessChecked(LocationAccess.NotGranted)
+        pickFairground(denied)
+        answered(denied, LocationAccess.NotGranted)
+        assertEquals(0, location.preciseCalls)
+    }
+
+    @Test
+    fun aPreciseBalancedFixIsNotFollowedByAPreciseAsk() = runTest(dispatcher) {
+        location.current = gps
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        pickFairground(vm)
+        assertTrue(vm.state.value.route is RouteState.Ready)
+        assertEquals(0, location.preciseCalls)
+    }
+
+    @Test
+    fun aRoughUpdateAfterAPreciseFixDoesNotReplaceIt() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        location.fixes.emit(gps)
+        runCurrent()
+        location.fixes.emit(rough)
+        runCurrent()
+        assertEquals(gps, vm.state.value.position)
+        // An old precise fix does not hold the place: the rough one is all there is by then.
+        now += PlanViewModel.FIX_MAX_AGE_MS + 1
+        location.fixes.emit(rough)
+        runCurrent()
+        assertNull(vm.state.value.position)
+    }
+
+    @Test
+    fun theDotShowsOnlyAPreciseFix() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        runCurrent()
+        location.fixes.emit(Fix(Here, bearing = null, accuracyMeters = 1_000f))
+        runCurrent()
+        assertNull(vm.state.value.position)
+        location.fixes.emit(gps)
+        runCurrent()
+        assertEquals(gps, vm.state.value.position)
+    }
+
+    @Test
+    fun tryAgainForgetsFailedPlaceSourcesBeforeItPlansAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        planned(vm)
+        places.calls.clear()
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("forget", "find"), places.calls)
+    }
+
+    @Test
+    fun tryAgainForgetsFailedPlaceSourcesBeforeItWandersAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.failure = IOException("offline")
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteNote.PlacesFailed, ready(vm).note)
+        places.failure = null
+        places.calls.clear()
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("forget", "find"), places.calls)
     }
 
     @Test

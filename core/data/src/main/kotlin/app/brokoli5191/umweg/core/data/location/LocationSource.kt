@@ -5,8 +5,13 @@ import kotlinx.coroutines.flow.Flow
 
 /** Where the user is. Without location permission it knows nothing and says so with null/empty. */
 interface LocationSource {
-    /** A fresh position if one can be had soon, else the last known one, else null. */
-    suspend fun current(): Fix?
+    /**
+     * A fresh position if one can be had soon, else the last known one, else null: balanced
+     * accuracy, which may be a cell-level fix. With [precise] one GPS-grade fix instead: asked
+     * for fresh, never the last known position (that would be the rough fix again), and null
+     * when none comes in time. It can take longer, so the caller gives it a time of its own.
+     */
+    suspend fun current(precise: Boolean = false): Fix?
 
     /**
      * Positions while collected. [precise] asks for GPS-grade accuracy (navigation); otherwise

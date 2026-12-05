@@ -286,7 +286,7 @@ class HeroScreenshot {
     private fun Color.hex(): String = "#%06X".format(toArgb() and 0xFFFFFF)
 
     private class FixedLocation(private val fix: Fix) : LocationSource {
-        override suspend fun current(): Fix = fix
+        override suspend fun current(precise: Boolean): Fix = fix
 
         override fun updates(precise: Boolean): Flow<Fix> = flowOf(fix)
     }
