@@ -238,7 +238,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             }
         }
     }
-    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss) }
+    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss, loading = state.selectedLoading) }
 }
 
 /**

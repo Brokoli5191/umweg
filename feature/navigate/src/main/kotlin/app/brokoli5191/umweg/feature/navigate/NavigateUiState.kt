@@ -21,6 +21,7 @@ data class RailStop(val poi: Poi, val fraction: Float, val reached: Boolean)
  * @property others the places off the route, shown while [showOthers].
  * @property following the map keeps the walker in the middle.
  * @property selected the stop whose sheet is open.
+ * @property selectedLoading the details of [selected] are still being looked up.
  * @property reachedCount how many stops the walk went past, for the arrival.
  */
 data class NavigateUiState(
@@ -40,6 +41,7 @@ data class NavigateUiState(
     val showOthers: Boolean = false,
     val following: Boolean = true,
     val selected: Poi? = null,
+    val selectedLoading: Boolean = false,
     val arrived: Boolean = false,
     val reachedCount: Int = 0,
 )

@@ -125,6 +125,33 @@ class NavigateViewModelTest {
     }
 
     @Test
+    fun theSheetSaysItsDetailsAreLoadingUntilTheyAreThere() = runTest(dispatcher) {
+        val (_, vm) = walking()
+        places.detailsMillis = 1_000
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+        assertNotNull(vm.state.value.selected?.image)
+
+        // Known details open without loading; a failed lookup ends it.
+        vm.onStopDismiss()
+        vm.onStopClick(TestWalk.statue.id)
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+        vm.onStopDismiss()
+        places.failure = IllegalStateException("unexpected")
+        vm.onStopClick(TestWalk.fountain.id)
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+    }
+
+    @Test
     fun aTappedStopOpensItsSheetWithTheDetails() = runTest(dispatcher) {
         val (_, vm) = walking()
         vm.onStopClick(TestWalk.statue.id)

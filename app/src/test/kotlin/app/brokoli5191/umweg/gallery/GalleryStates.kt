@@ -237,6 +237,7 @@ internal object GalleryPlan {
         "stop-sheet-no-text" to many.copy(selected = w.withoutText, stops = many.stops + w.withoutText),
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
         "stop-sheet-bare" to many.copy(selected = w.bare, stops = many.stops + w.bare),
+        "stop-sheet-loading" to many.copy(selected = w.bare, selectedLoading = true, stops = many.stops + w.bare),
         "stop-sheet-stones" to many.copy(selected = w.stones(3), stops = many.stops + w.stones(3)),
         "stop-sheet-many-stones" to many.copy(selected = w.stones(12), stops = many.stops + w.stones(12)),
     )
@@ -334,6 +335,7 @@ internal object GalleryWalk {
         "stop-sheet-no-picture" to walking.copy(selected = w.withoutPicture),
         "stop-sheet-no-text" to walking.copy(selected = w.withoutText),
         "stop-sheet-bare" to walking.copy(selected = w.bare),
+        "stop-sheet-loading" to walking.copy(selected = w.bare, selectedLoading = true),
         "stop-sheet-many-stones" to walking.copy(selected = w.stones(12)),
     )
 

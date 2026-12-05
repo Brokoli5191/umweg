@@ -599,6 +599,47 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun theSheetSaysItsDetailsAreLoadingUntilTheLookupEnds() = runTest(dispatcher) {
+        places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
+        places.detailsMillis = 1_000
+        val vm = viewModel()
+        planned(vm)
+
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+
+        // A failed lookup ends it too.
+        places.detailsFailure = IllegalStateException("unexpected")
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+        places.detailsFailure = null
+
+        // So does closing the sheet.
+        vm.onStopClick("osm:statue")
+        runCurrent()
+        vm.onStopDismiss()
+        runCurrent()
+        assertFalse(vm.state.value.selectedLoading)
+
+        // Tapped again while loading: the lookup it replaced does not end the new one's loading.
+        vm.onStopClick("osm:statue")
+        advanceTimeBy(500)
+        vm.onStopClick("osm:statue")
+        advanceTimeBy(600)
+        runCurrent()
+        assertTrue(vm.state.value.selectedLoading)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selectedLoading)
+        assertEquals("More about Statue.", vm.state.value.selected?.text?.value)
+    }
+
+    @Test
     fun detailsThatFailInAnyWayLeaveTheSheetAsItIs() = runTest(dispatcher) {
         places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375), name = "Statue"))
         places.detailsFailure = IllegalStateException("unexpected")

@@ -121,6 +121,7 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
 - Glyphs pop in with a slight scale and rotation wobble, staggered.
 - The "you're passing" card slides up with a spring.
 - Use expressive but sparing motion: no motion on scroll, and respect the system's reduced-motion setting.
+- Content that loads (the first search suggestions, the route summary while a plan is drawn, a stop's picture and text, a picture from the web) gets skeletons shaped like it: faint ink on paper, breathing slowly, still with the system's animations off. A skeleton appears only after 150 ms, so a fast load shows none, and screen readers hear the screen's status ("Looking...") instead of the shapes. Finding the position keeps its text, since it can take many seconds.
 
 ## 3. Map
 
@@ -132,7 +133,7 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
   - Keep the label density low and drop POI icons from the basemap; our glyphs are the POIs.
   - Map labels use the app language with fallback to the local name (`name:<lang>` → `name`), set at runtime when the language changes.
 - Switch styles live when the theme changes, keeping the camera.
-- The attribution must be visible (`© OpenMapTiles © OpenStreetMap contributors`). Use MapLibre's attribution control styled to the theme.
+- The attribution (`© OpenMapTiles © OpenStreetMap contributors`) shows as text over the first maps of each app start, without interaction, and folds away once they have been on screen for five seconds or at the first touch on a map (pan, zoom, tap), as the OSMF attribution guidelines allow. MapLibre's attribution control ("i"), styled to the theme, stays at all times and lists the sources with their links; the settings' data and attribution page lists every source with its license.
 - Render route lines and glyphs as MapLibre layers (GeoJSON sources plus symbol layers with the glyph bitmaps), not as Compose overlays, so they stay smooth while panning.
 
 ## 4. Data sources and city packs

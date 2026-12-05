@@ -85,11 +85,13 @@ internal class FakeVisits : VisitLog {
 internal class FakePlaces : PlaceCatalog {
     val details = mutableListOf<Pair<String, List<String>>>()
     var failure: Exception? = null
+    var detailsMillis = 0L
 
     override suspend fun find(box: BoundingBox, appLanguage: String): PlaceCatalog.Found = error("not used on the way")
 
     override suspend fun details(poi: Poi, languages: List<String>): Poi {
         details += poi.id to languages
+        delay(detailsMillis)
         failure?.let { throw it }
         return poi.copy(image = Image("https://example.org/${poi.id}.jpg", license = "CC BY-SA 4.0"))
     }

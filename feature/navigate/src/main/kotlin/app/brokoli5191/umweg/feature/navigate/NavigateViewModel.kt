@@ -35,12 +35,17 @@ class NavigateViewModel(
         val showOthers: Boolean = false,
         val following: Boolean = true,
         val selected: Poi? = null,
+        /** The details of [selected] are being looked up. */
+        val selectedLoading: Boolean = false,
         /** Stops with their details looked up, by id. */
         val complete: Map<String, Poi> = emptyMap(),
     )
 
     private val local = MutableStateFlow(Local())
     private var detailsJob: Job? = null
+
+    /** Counts the details lookups, so one that was replaced does not end the loading of the next. */
+    private var detailsRequest = 0
 
     val state: StateFlow<NavigateUiState> = combine(session.state, local, ::uiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), uiState(session.state.value, local.value))
@@ -78,18 +83,23 @@ class NavigateViewModel(
         val walking = session.state.value as? NavigationState.Walking
         val known = walking?.stops.orEmpty() + walking?.behind.orEmpty() + walk.plan.stops
         val poi = (known.map { it.poi } + walk.others).firstOrNull { it.id == id } ?: return
-        local.update { it.copy(selected = it.complete[id] ?: poi) }
+        local.update { it.copy(selected = it.complete[id] ?: poi, selectedLoading = id !in it.complete) }
+        val request = ++detailsRequest
         if (id in local.value.complete) return
         detailsJob?.cancel()
         detailsJob = viewModelScope.launch {
-            val done = complete(poi) ?: return@launch
-            local.update { it.copy(complete = it.complete + (id to done), selected = if (it.selected?.id == id) done else it.selected) }
+            try {
+                val done = complete(poi) ?: return@launch
+                local.update { it.copy(complete = it.complete + (id to done), selected = if (it.selected?.id == id) done else it.selected) }
+            } finally {
+                if (request == detailsRequest) local.update { it.copy(selectedLoading = false) }
+            }
         }
     }
 
     override fun onStopDismiss() {
         detailsJob?.cancel()
-        local.update { it.copy(selected = null) }
+        local.update { it.copy(selected = null, selectedLoading = false) }
     }
 
     private suspend fun complete(poi: Poi): Poi? {
@@ -105,7 +115,7 @@ class NavigateViewModel(
     }
 
     private fun uiState(navigation: NavigationState, local: Local): NavigateUiState = when (navigation) {
-        NavigationState.Idle -> NavigateUiState(selected = local.selected)
+        NavigationState.Idle -> NavigateUiState(selected = local.selected, selectedLoading = local.selectedLoading)
         is NavigationState.Arrived -> NavigateUiState(
             route = navigation.walk.plan.route.path,
             destination = navigation.walk.end,
@@ -113,6 +123,7 @@ class NavigateViewModel(
             reachedCount = navigation.reached.size,
             following = local.following,
             selected = local.selected,
+            selectedLoading = local.selectedLoading,
         )
         is NavigationState.Walking -> {
             val progress = navigation.progress
@@ -146,6 +157,7 @@ class NavigateViewModel(
                 showOthers = local.showOthers,
                 following = local.following,
                 selected = local.selected,
+                selectedLoading = local.selectedLoading,
                 reachedCount = navigation.reached.size,
             )
         }

@@ -60,9 +60,13 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.component.LinkKind
+import app.brokoli5191.umweg.core.design.component.SkeletonBlock
+import app.brokoli5191.umweg.core.design.component.SkeletonLine
 import app.brokoli5191.umweg.core.design.component.WebPicture
 import app.brokoli5191.umweg.core.design.component.linkClickLabel
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
+import app.brokoli5191.umweg.core.design.component.rememberSkeletonShown
+import app.brokoli5191.umweg.core.design.component.skeletonStatus
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.text.HandTitle
@@ -78,11 +82,12 @@ import kotlinx.coroutines.launch
 
 /**
  * The detail sheet of a stop (flow B in docs/SPEC.md): a paper sheet with a 28 dp top radius
- * and an ink hairline instead of a shadow.
+ * and an ink hairline instead of a shadow. While its details are [loading], skeletons stand
+ * where the picture and the text may come (see [StopDetails]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
+fun StopSheet(stop: Poi, onDismiss: () -> Unit, loading: Boolean = false) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius)
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -123,7 +128,7 @@ fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
                     }
                     .clickable(onClickLabel = dismissLabel) { hide() },
             )
-            StopDetails(stop, Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)))
+            StopDetails(stop, Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)), loading)
         }
     }
 }
@@ -144,9 +149,11 @@ private fun Modifier.topAndSidesBorder(color: Color, shape: Shape): Modifier = d
 /**
  * What the sheet shows: category glyph and label, a handwritten title, the picture (once its
  * license is known), the extract (for a bundle, the names of its members), and a line per source with its license, each linked.
+ * While the details are [loading], a stop without a picture or text yet shows skeletons in their
+ * places; they go when the load ends, with or without them.
  */
 @Composable
-fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
+fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = false) {
     val colors = UmwegTheme.colors
     val category = stop.category.displayLabel()
     Column(
@@ -178,6 +185,24 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
             ) {
                 if (!LocalInspectionMode.current) {
                     WebPicture(image.url, contentDescription = description, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                }
+            }
+        }
+        // Between the picture and the text, which are what the details bring; a bundle's text is
+        // the names of its members, which it already has.
+        val pictureToCome = image == null
+        val textToCome = stop.text == null && !stop.isBundle
+        if (rememberSkeletonShown(loading && (pictureToCome || textToCome))) {
+            val status = stringResource(R.string.stop_loading)
+            Column(Modifier.fillMaxWidth().skeletonStatus(status), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (pictureToCome) SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(PictureRatio), PictureShape)
+                if (textToCome) {
+                    val style = MaterialTheme.typography.bodyLarge
+                    Column {
+                        SkeletonLine(style, 1f)
+                        SkeletonLine(style, 0.92f)
+                        SkeletonLine(style, 0.55f)
+                    }
                 }
             }
         }

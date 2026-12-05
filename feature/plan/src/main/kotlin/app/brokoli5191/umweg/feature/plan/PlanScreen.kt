@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -101,6 +103,10 @@ import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.design.component.InkButton
 import app.brokoli5191.umweg.core.design.component.InkTextField
+import app.brokoli5191.umweg.core.design.component.SkeletonBlock
+import app.brokoli5191.umweg.core.design.component.SkeletonLine
+import app.brokoli5191.umweg.core.design.component.rememberSkeletonShown
+import app.brokoli5191.umweg.core.design.component.skeletonStatus
 import app.brokoli5191.umweg.core.design.format.Formats
 import app.brokoli5191.umweg.core.design.format.UnitSystem
 import app.brokoli5191.umweg.core.design.format.rememberSystemLocale
@@ -281,7 +287,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             }
         }
     }
-    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss) }
+    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss, loading = state.selectedLoading) }
 }
 
 /**
@@ -441,13 +447,15 @@ private fun PlaceField(
 @Composable
 private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: Dp, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
+    // A first search draws rows to come, a little after it starts; a search with places already
+    // listed keeps them until the new ones are there.
+    val skeleton = rememberSkeletonShown(state.search == SearchStatus.Searching && state.suggestions.isEmpty())
     val status = when (state.search) {
-        SearchStatus.Searching -> R.string.plan_searching.takeIf { state.suggestions.isEmpty() }
         SearchStatus.NoResults -> R.string.plan_search_nothing
         SearchStatus.Failed -> R.string.plan_search_failed
-        SearchStatus.Idle -> null
+        SearchStatus.Searching, SearchStatus.Idle -> null
     }
-    if (state.suggestions.isEmpty() && status == null) return
+    if (state.suggestions.isEmpty() && status == null && !skeleton) return
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier
@@ -458,7 +466,9 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: 
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape),
     ) {
-        if (status != null) {
+        if (skeleton) {
+            SuggestionSkeleton(stringResource(R.string.plan_searching))
+        } else if (status != null) {
             Text(
                 text = stringResource(status),
                 modifier = Modifier
@@ -475,6 +485,25 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: 
         }
     }
 }
+
+/** Rows shaped like suggestions, while the first ones are on their way; [status] is read out. */
+@Composable
+private fun SuggestionSkeleton(status: String) {
+    Column(Modifier.fillMaxWidth().skeletonStatus(status)) {
+        for ((first, second) in SkeletonRows) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                SkeletonLine(MaterialTheme.typography.bodyLarge, first)
+                SkeletonLine(MaterialTheme.typography.bodyMedium, second)
+            }
+        }
+    }
+}
+
+/** The widths of the two lines of each skeleton row: uneven, like names and addresses. */
+private val SkeletonRows = listOf(0.62f to 0.45f, 0.5f to 0.7f, 0.74f to 0.38f)
 
 @Composable
 private fun SuggestionRow(place: Place, onClick: () -> Unit) {
@@ -606,6 +635,7 @@ private fun RouteSummary(
     // short for a summary of small words: so the text has a minimum of eight letters' width,
     // and the button goes under it when it would squeeze the text to a word a line.
     val minTextWidth = with(LocalDensity.current) { (SummaryMinEms * style.fontSize.toPx()).toDp() }
+    val planningSkeleton = rememberSkeletonShown(route == RouteState.Planning)
     FlowRow(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -621,8 +651,11 @@ private fun RouteSummary(
         ) {
             when (route) {
                 RouteState.Idle -> Unit
+                // Finding the position can take many seconds: the walker reads what the app waits for.
                 RouteState.Locating -> Text(stringResource(R.string.plan_locating), live, style = style, color = colors.inkMuted)
-                RouteState.Planning -> Text(stringResource(R.string.plan_planning), live, style = style, color = colors.inkMuted)
+                RouteState.Planning -> if (planningSkeleton) {
+                    SkeletonLine(style, SummarySkeletonWidth, Modifier.skeletonStatus(stringResource(R.string.plan_planning)))
+                }
                 is RouteState.Ready -> {
                     val extra = if (route.extraSeconds < DIRECT_BELOW_SECONDS) {
                         stringResource(R.string.detour_direct)
@@ -647,6 +680,9 @@ private fun RouteSummary(
         }
         if (route is RouteState.Ready) {
             InkButton(stringResource(R.string.plan_start), onClick = onStart, seed = START_SEED, enabled = !replanning)
+        } else if (planningSkeleton) {
+            // Where the start button comes, so nothing moves when the plan is there.
+            SkeletonBlock(Modifier.size(StartSkeletonWidth, 48.dp), CircleShape)
         } else if (route is RouteState.Failed && canRetry) {
             InkButton(stringResource(R.string.plan_retry), onClick = onRetry, seed = RETRY_SEED)
         }
@@ -677,6 +713,8 @@ private const val START_SEED = 5
 private val FieldGlyphSize = 24.dp
 private val PanelPadding = 20.dp
 private const val SummaryMinEms = 8f
+private const val SummarySkeletonWidth = 0.6f
+private val StartSkeletonWidth = 88.dp
 
 /** A window on its side, wider than tall, shorter than this, puts the header and the panel in a column at its start. */
 private val CompactHeight = 480.dp

@@ -32,8 +32,11 @@ gets no request from the app until that time has passed (at most an hour;
 - Interactive map use is the intended use. Automated bulk collection is not allowed; offline
   downloads are limited (at most 3,000 tiles / 50 MB, at most 4 parallel requests, unique
   User-Agent). Umweg only loads tiles for the visible map.
-- Attribution: `© OpenMapTiles © OpenStreetMap contributors`, always visible on the map
-  (text label plus MapLibre's attribution control). The text lives in the style metadata.
+- Attribution: `© OpenMapTiles © OpenStreetMap contributors` on the map: a text label over the
+  first maps of each app start, folded away after five seconds on screen or at the first touch
+  (the OSMF attribution guidelines allow both), and MapLibre's attribution control ("i") at all
+  times, which lists the sources from the TileJSON with their links. The text lives in the style
+  metadata.
 - The styles in `app/src/main/assets/styles/` are derived from OpenFreeMap's *positron*
   style by `tools/map-styles/derive_map_styles.py`.
 

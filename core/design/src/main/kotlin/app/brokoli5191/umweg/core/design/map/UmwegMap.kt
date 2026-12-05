@@ -2,10 +2,13 @@ package app.brokoli5191.umweg.core.design.map
 
 import android.graphics.RectF
 import android.view.Gravity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.max
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.brokoli5191.umweg.core.design.BuildConfig
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
@@ -72,6 +76,7 @@ import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.coroutines.resume
 import kotlin.math.cos
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -80,8 +85,10 @@ import org.maplibre.android.maps.Style
 
 /**
  * The full-screen basemap: MapLibre with the paper or night style, following the theme live
- * while keeping the camera, labels in the app language, and the attribution visible above
- * [contentPadding]. Draws [overlay] as map layers; [state] moves the camera.
+ * while keeping the camera, labels in the app language, and the attribution above
+ * [contentPadding]: its text over the first maps of the process until they have been on screen
+ * for five seconds or are first touched (see [AttributionFold]), its "i" always. Draws
+ * [overlay] as map layers; [state] moves the camera.
  *
  * Screen readers reach the map after the controls laid over it, and open its stops through
  * actions on it, one per stop. Its motion follows the system's animation scale: Compose's
@@ -130,6 +137,8 @@ fun UmwegMap(
             val style = remember(colors.isDark) { MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL) }
             Box(modifier.semantics { contentDescription = description }) {
                 standIn(contentPadding)
+                // Always shown here, without folding away, so its look stays reviewable in the
+                // previews and the screenshot gallery.
                 MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
             }
         }
@@ -238,6 +247,23 @@ fun UmwegMap(
             current.setStops(stops)
         }
     }
+    // The attribution text counts its five seconds while the map is drawn and resumed.
+    val fold = AttributionFold.process
+    val drawn = layers != null
+    LaunchedEffect(lifecycle, drawn) {
+        if (!drawn || fold.folded) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            fold.resume()
+            try {
+                while (!fold.folded) {
+                    delay(fold.remainingMillis().coerceAtLeast(1L))
+                    fold.check()
+                }
+            } finally {
+                fold.pause()
+            }
+        }
+    }
     val currentOnStopClick by rememberUpdatedState(onStopClick)
     // androidx.core has 32 resource ids for custom actions, and the other places of a walk can be
     // hundreds: the first stops in the list, the route's, get one (see MapAccessibility).
@@ -251,7 +277,13 @@ fun UmwegMap(
     val hitRadius = with(density) { StopHitRadius.toPx() }
     DisposableEffect(map) {
         val m = map ?: return@DisposableEffect onDispose {}
+        // Any touch on the map folds the attribution text away: a pan or a zoom moves the
+        // camera by a gesture, a tap is a click.
+        val moved = MapLibreMap.OnCameraMoveStartedListener { reason ->
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) fold.touch()
+        }
         val listener = MapLibreMap.OnMapClickListener { latLng ->
+            fold.touch()
             val point = m.projection.toScreenLocation(latLng)
             val area = RectF(point.x - hitRadius, point.y - hitRadius, point.x + hitRadius, point.y + hitRadius)
             val id = m.queryRenderedFeatures(area, OverlayLayers.STOPS).firstNotNullOfOrNull { it.getStringProperty(OverlayLayers.ID) }
@@ -259,7 +291,11 @@ fun UmwegMap(
             id != null
         }
         m.addOnMapClickListener(listener)
-        onDispose { m.removeOnMapClickListener(listener) }
+        m.addOnCameraMoveStartedListener(moved)
+        onDispose {
+            m.removeOnMapClickListener(listener)
+            m.removeOnCameraMoveStartedListener(moved)
+        }
     }
 
     // MapLibre's attribution control ("i", opens the source list) sits at the bottom end. Its
@@ -299,7 +335,16 @@ fun UmwegMap(
             // On the view itself: semantics set on this modifier do not reach TalkBack.
             update = { mapAccessibility.update(description, stopActions) { id -> currentOnStopClick(id) } },
         )
-        MapAttribution(style.attribution, Modifier.align(Alignment.BottomStart).padding(attributionPadding))
+        // A short fade, which Compose skips with the system's animations off. A screen reader
+        // focused on the text moves on from where it was once the text is gone.
+        AnimatedVisibility(
+            visible = !fold.folded,
+            modifier = Modifier.align(Alignment.BottomStart).padding(attributionPadding),
+            enter = EnterTransition.None,
+            exit = fadeOut(tween(FoldMillis)),
+        ) {
+            MapAttribution(style.attribution)
+        }
     }
 }
 
@@ -310,6 +355,9 @@ fun UmwegMap(
  * MapLibre GL JS from the same style under the real screen this way (tools/hero).
  */
 val LocalMapStandIn = staticCompositionLocalOf<(@Composable (contentPadding: PaddingValues) -> Unit)?> { null }
+
+/** How long the attribution text takes to fade away. */
+private const val FoldMillis = 400
 
 /** How long the route line takes to draw in (docs/SPEC.md, section 2, "Motion"). */
 private const val RevealMillis = 900
@@ -331,7 +379,10 @@ private val StopHitRadius: Dp = 24.dp
 private val CameraMargin: Dp = 40.dp
 private val AttributionGap: Dp = 8.dp
 
-/** The basemap attribution, always visible (docs/SPEC.md, section 3). */
+/**
+ * The basemap attribution text (docs/SPEC.md, section 3). Over a real map it folds away after
+ * its first seconds ([AttributionFold]); MapLibre's "i" lists the sources from then on.
+ */
 @Composable
 private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors

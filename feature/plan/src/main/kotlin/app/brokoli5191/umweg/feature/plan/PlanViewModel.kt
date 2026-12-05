@@ -93,6 +93,9 @@ class PlanViewModel(
     private var wanderJob: Job? = null
     private var detailsJob: Job? = null
 
+    /** Counts the details lookups, so one that was replaced does not end the loading of the next. */
+    private var detailsRequest = 0
+
     /** The ends and the direct walk of the current plan. */
     private var planned: Planned? = null
 
@@ -266,24 +269,29 @@ class PlanViewModel(
 
     override fun onStopClick(id: String) {
         val stop = local.value.stops.firstOrNull { it.id == id } ?: return
-        local.update { it.copy(selected = stop) }
+        local.update { it.copy(selected = stop, selectedLoading = true) }
         detailsJob?.cancel()
+        val request = ++detailsRequest
         detailsJob = viewModelScope.launch {
-            val complete = try {
-                places.details(stop, placeLanguages.ifEmpty { listOf(language()) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The sheet shows what is known.
-                return@launch
+            try {
+                val complete = try {
+                    places.details(stop, placeLanguages.ifEmpty { listOf(language()) })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The sheet shows what is known.
+                    return@launch
+                }
+                local.update { s -> if (s.selected?.id == id) s.copy(selected = complete) else s }
+            } finally {
+                if (request == detailsRequest) local.update { it.copy(selectedLoading = false) }
             }
-            local.update { s -> if (s.selected?.id == id) s.copy(selected = complete) else s }
         }
     }
 
     override fun onStopDismiss() {
         detailsJob?.cancel()
-        local.update { it.copy(selected = null) }
+        local.update { it.copy(selected = null, selectedLoading = false) }
     }
 
     /** A detour without places tries the places again; any other failure plans the walk again. */
@@ -414,7 +422,7 @@ class PlanViewModel(
         detailsJob?.cancel()
         planned = null
         walk = null
-        local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null) }
+        local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null, selectedLoading = false) }
     }
 
     /**

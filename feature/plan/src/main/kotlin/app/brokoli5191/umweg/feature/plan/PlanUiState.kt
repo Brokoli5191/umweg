@@ -86,6 +86,7 @@ sealed interface RouteState {
  * @property replanning the detour changed; [route] is the last plan until the new one is there.
  * @property stops the stops on the route in walking order, drawn with their glyphs.
  * @property selected the stop whose sheet is open, as complete as its details are so far.
+ * @property selectedLoading the details of [selected] are still being looked up.
  */
 data class PlanUiState(
     val destinationQuery: String = "",
@@ -107,6 +108,7 @@ data class PlanUiState(
     val replanning: Boolean = false,
     val stops: List<Poi> = emptyList(),
     val selected: Poi? = null,
+    val selectedLoading: Boolean = false,
 ) {
     fun query(field: PlanField): String = when (field) {
         PlanField.Destination -> destinationQuery
