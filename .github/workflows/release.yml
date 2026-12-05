@@ -130,13 +130,28 @@ jobs:
           if [ "$SIGNED" = "true" ]; then
             apk="umweg-$TAG.apk"
             cp "$out/app-release.apk" "$apk"
-            # The newest build-tools on the runner that has apksigner, whichever versions are there.
-            apksigner=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+            # The apksigner of the build-tools installed above, whose output this reads; the
+            # newest one on the runner only if that is missing.
+            sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            apksigner="$sdk/build-tools/36.0.0/apksigner"
+            if [ ! -x "$apksigner" ]; then
+              apksigner=$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+            fi
             if [ -z "$apksigner" ]; then
               echo "::error::No apksigner in the Android SDK's build-tools."
               exit 1
             fi
-            fingerprint=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            if ! certs=$("$apksigner" verify --print-certs "$apk" 2>&1); then
+              printf '%s\n' "$certs"
+              echo "::error::apksigner could not verify $apk."
+              exit 1
+            fi
+            # Into the log, without the certificate's name: the digests are public anyway.
+            printf '%s\n' "$certs" | sed 's/\(certificate DN: \).*/\1(not shown)/'
+            # "Signer #1 certificate SHA-256 digest: <hex>"; with key rotation the signer is named
+            # by its SDK range instead. The first signer's, in lowercase.
+            fingerprint=$(printf '%s\n' "$certs" | sed -n 's/^Signer[^:]*certificate SHA-256 digest: *\([0-9A-Fa-f]\{64\}\) *$/\1/p' | tr 'A-F' 'a-f')
+            fingerprint=${fingerprint%%$'\n'*}
             if ! printf '%s' "$fingerprint" | grep -Eq '^[0-9a-f]{64}$'; then
               echo "::error::Could not read the certificate fingerprint from $apk."
               exit 1
