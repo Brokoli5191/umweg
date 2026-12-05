@@ -252,7 +252,7 @@ fun UmwegMap(
             (attributionBottom + AttributionGap).roundToPx(),
         )
     }
-    val attributionTint = colors.inkMuted.toArgb()
+    val attributionTint = MapAttributionColors.text(colors).toArgb()
     LaunchedEffect(map, attributionTint, margin.toList()) {
         val ui = map?.uiSettings ?: return@LaunchedEffect
         ui.setAttributionTintColor(attributionTint)
@@ -320,11 +320,12 @@ private val AttributionButtonWidth: Dp = 21.dp
 /** The basemap attribution, always visible (docs/SPEC.md, section 3). */
 @Composable
 private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
+    val colors = UmwegTheme.colors
     Text(
         text = text,
-        modifier = modifier,
+        modifier = modifier.background(MapAttributionColors.backdrop(colors), MaterialTheme.shapes.extraSmall).padding(horizontal = 4.dp, vertical = 2.dp),
         style = MaterialTheme.typography.labelSmall,
-        color = UmwegTheme.colors.inkMuted,
+        color = MapAttributionColors.text(colors),
     )
 }
 
