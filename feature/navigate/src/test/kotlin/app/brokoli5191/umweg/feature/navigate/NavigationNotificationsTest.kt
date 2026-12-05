@@ -8,6 +8,8 @@ import android.content.res.Configuration
 import android.os.LocaleList
 import app.brokoli5191.umweg.core.wander.nav.RouteProgress
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
+import app.brokoli5191.umweg.core.wander.poi.Member
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,6 +134,39 @@ class NavigationNotificationsTest {
 
         NavigationNotifications.cancelAlong(context)
         assertTrue(shownIds().isEmpty())
+    }
+
+    private fun passedTexts(host: Host, stop: Poi): Pair<String?, String?> {
+        NavigationNotifications(context, host).passing(stop)
+        val extras = manager.activeNotifications.single().notification.extras
+        return extras.getString(Notification.EXTRA_TEXT) to extras.getString(Notification.EXTRA_SUB_TEXT)
+    }
+
+    private val stones = TestWalk.fountain.copy(
+        id = "osm:node/9",
+        name = null,
+        members = listOf(Member("osm:node/9", "Anna Roth"), Member("osm:node/10", "Karl Roth")),
+        group = "stolperstein|a|1",
+    )
+
+    @Test
+    @Config(sdk = [28])
+    fun aBundlePassedIsNamedByHowManyItHoldsWithItsCategoryUnderneath() {
+        assertEquals("2 Stolpersteine" to "Brunnen", passedTexts(Host("de"), stones))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun aBundlePassedInEnglish() {
+        assertEquals("2 stumbling stones" to "fountain", passedTexts(Host(null), stones))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun aNamedPlacePassedKeepsItsNameAndAnUnnamedOneIsNamedByItsCategory() {
+        assertEquals("fountain", passedTexts(Host(null), TestWalk.fountain.copy(name = null)).first)
+        assertEquals(null, passedTexts(Host(null), TestWalk.fountain.copy(name = null)).second)
+        assertEquals("Marktbrunnen" to "fountain", passedTexts(Host(null), TestWalk.fountain.copy(name = "Marktbrunnen")))
     }
 
     private fun channelName(): CharSequence? =

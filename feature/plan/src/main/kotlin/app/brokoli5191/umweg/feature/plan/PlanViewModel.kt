@@ -22,6 +22,7 @@ import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Scoring
+import app.brokoli5191.umweg.core.wander.poi.bundle
 import app.brokoli5191.umweg.core.wander.poi.dedupe
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
@@ -492,8 +493,9 @@ class PlanViewModel(
         val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
         val candidates = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
-            // Merged first: the category of a place two sources know is the merged one's.
-            val places = dedupe(reachable, scoring::score).filter { it.category !in hidden }.map { Candidate(it) }
+            // Merged first: the category of a place two sources know is the merged one's. Then the
+            // stones of one address become one stop, so they do not take the walk's stops.
+            val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }.map { Candidate(it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
             places + stretches
         }

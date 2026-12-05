@@ -10,6 +10,7 @@ import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import app.brokoli5191.umweg.core.wander.poi.bundle
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -228,5 +229,90 @@ class OverpassTest {
         assertTrue(trees.all { a -> trees.none { b -> a !== b && a.position.distanceTo(b.position) < OverpassTreeSource.ROW_SPACING_METERS / 2 - 0.01 } })
         // A row without nodes keeps all its trees.
         assertEquals(11, treesOf(listOf(row)).size)
+    }
+
+    private fun stone(vararg tags: Pair<String, String>) =
+        node(7, 48.2, 16.37, "historic" to "memorial", "memorial" to "stolperstein", *tags).toPoi("de")!!
+
+    @Test
+    fun aStumblingStoneIsGroupedByItsAddress() {
+        assertEquals("stolperstein|spiegelgasse|3", stone("object:street" to "Spiegelgasse", "object:housenumber" to "3").group)
+        assertEquals("stolperstein|spiegelgasse|3", stone("addr:street" to "Spiegelgasse", "addr:housenumber" to "3").group)
+        assertEquals("stolperstein|spiegelgasse|3", stone("memorial:addr:street" to "Spiegelgasse", "memorial:addr:housenumber" to "3").group)
+        // The object's address comes first, then addr:*, then memorial:addr:*.
+        assertEquals(
+            "stolperstein|a|1",
+            stone(
+                "memorial:addr:street" to "C", "memorial:addr:housenumber" to "3",
+                "addr:street" to "B", "addr:housenumber" to "2",
+                "object:street" to "A", "object:housenumber" to "1",
+            ).group,
+        )
+        // A family needs both parts; otherwise the next one is looked at.
+        assertEquals("stolperstein|b|2", stone("object:street" to "A", "addr:street" to "B", "addr:housenumber" to "2").group)
+        assertEquals("stolperstein|b|2", stone("object:street" to " ", "object:housenumber" to "1", "addr:street" to "B", "addr:housenumber" to "2").group)
+    }
+
+    @Test
+    fun theAddressKeyIgnoresCaseAndSpacing() {
+        val spaced = stone("object:street" to "  Kleine   Stadtgutgasse ", "object:housenumber" to " 12 A ")
+        val plain = stone("object:street" to "kleine stadtgutgasse", "object:housenumber" to "12a")
+        assertEquals("stolperstein|kleine stadtgutgasse|12a", spaced.group)
+        assertEquals(plain.group, spaced.group)
+        // Not locale dependent: in Turkish an "I" would become a dotless "ı".
+        val default = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"))
+        try {
+            assertEquals("stolperstein|iii|1", stone("object:street" to "III", "object:housenumber" to "1").group)
+        } finally {
+            java.util.Locale.setDefault(default)
+        }
+    }
+
+    @Test
+    fun aStoneWithoutStreetAndNumberHasTheBareGroup() {
+        assertEquals("stolperstein", stone().group)
+        assertEquals("stolperstein", stone("object:street" to "Spiegelgasse").group)
+        assertEquals("stolperstein", stone("object:housenumber" to "3", "object:postcode" to "1010").group)
+        assertEquals("stolperstein", stone("object:street" to "Spiegelgasse", "object:housenumber" to "  ").group)
+    }
+
+    @Test
+    fun otherMemorialsAreNoStones() {
+        val plaque = node(1, 48.2, 16.37, "historic" to "memorial", "memorial" to "plaque", "object:street" to "A", "object:housenumber" to "1")
+        assertNull(plaque.toPoi("de")?.group)
+        assertNull(node(1, 48.2, 16.37, "tourism" to "artwork").toPoi("de")?.group)
+    }
+
+    @Test
+    fun aMemorialsInscriptionIsItsTextUnlessItHasADescription() {
+        val inscription = arrayOf("inscription" to "Hier wohnte\nAnna", "inscription:en" to "Here lived\nAnna")
+        assertEquals(Text("Hier wohnte\nAnna"), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("de")?.text)
+        assertEquals(Text("Here lived\nAnna", "en"), node(1, 48.2, 16.37, "historic" to "memorial", *inscription).toPoi("en")?.text)
+        // A language the map lacks falls back to the plain tag, as with the description.
+        assertEquals(Text("Hier wohnte\nAnna"), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription).toPoi("fr")?.text)
+        assertEquals(Text("Anna Roth lived here."), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription, "description" to "Anna Roth lived here.").toPoi("de")?.text)
+        assertEquals(Text("Desc.", "en"), node(1, 48.2, 16.37, "memorial" to "plaque", *inscription, "description:en" to "Desc.").toPoi("en")?.text)
+        // A blank one is none.
+        assertNull(node(1, 48.2, 16.37, "memorial" to "plaque", "inscription" to " ").toPoi("de")?.text)
+        // Only memorials: the inscription of a church bell is not an extract.
+        assertNull(node(1, 48.2, 16.37, "historic" to "yes", *inscription).toPoi("de")?.text)
+    }
+
+    @Test
+    fun theStumblingStonesOfTheFixtureAreOneAddress() = runTest {
+        server.enqueue(ok(fixture("overpass/overpass_places_stephansplatz.json")))
+        val places = OverpassPoiSource(client, server.url("/").toString()).fetch(box, listOf("de", "en")).places
+        val stones = places.filter { it.group != null }
+        assertEquals(6, stones.size)
+        assertEquals(setOf("stolperstein|spiegelgasse|3"), stones.map { it.group }.toSet())
+        // The inscription is the text of a stone.
+        assertTrue(stones.single { it.id == "osm:node/8672771733" }.text!!.value.startsWith("In diesem Hause lebten"))
+        val bundled = bundle(places)
+        assertEquals(places.size - 5, bundled.size)
+        val one = bundled.single { it.isBundle }
+        assertEquals("osm:node/8672771729", one.id)
+        assertEquals(6, one.members.size)
+        assertEquals(listOf("Dr. Edith Ball", "Dr. Egon Ball", "Dr. Herbert Hallwig", "Johann (Hans) Ball", "Margarethe Hallwig", null), one.members.map { it.name })
     }
 }

@@ -15,7 +15,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.brokoli5191.umweg.core.design.format.Formats
 import app.brokoli5191.umweg.core.design.glyph.Glyph
+import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.label
+import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.theme.LightUmwegColors
 import app.brokoli5191.umweg.core.wander.nav.shownOn
 import app.brokoli5191.umweg.core.wander.poi.Poi
@@ -94,8 +96,8 @@ internal class NavigationNotifications(private val context: Context, private val
             .setSmallIcon(Glyph.Notification.drawable)
             .setColor(PEN)
             .setContentTitle(texts.getString(R.string.nav_passing_notification))
-            .setContentText(stop.name ?: category)
-            .setSubText(category.takeIf { stop.name != null })
+            .setContentText(stop.title(texts.resources))
+            .setSubText(category.takeIf { stop.hasOwnTitle })
             .setAutoCancel(true)
             .setTimeoutAfter(PASSING_SHOWN_MS)
             .setContentIntent(openApp(stop.id))

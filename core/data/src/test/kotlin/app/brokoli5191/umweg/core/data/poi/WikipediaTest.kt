@@ -8,6 +8,7 @@ import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
+import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
@@ -19,6 +20,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -190,6 +192,43 @@ class WikipediaTest {
         assertEquals("https://commons.wikimedia.org/wiki/File:Virgilkapelle_bwmarchitekten_05.jpg", image.page)
         assertTrue(image.url.contains("960px-Virgilkapelle_bwmarchitekten_05.jpg"))
         assertEquals("https://de.wikipedia.org/wiki/Virgilkapelle", complete.attribution.link)
+    }
+
+    @Test
+    fun aBundleAsksOnlyForItsPicturesCredits() = runTest {
+        val commons = server.url("/commons/w/api.php").toString()
+        val wikidata = server.url("/wikidata/w/api.php").toString()
+        val bundle = Poi(
+            id = "osm:node/9",
+            category = Category.Historic,
+            position = LatLon(48.2, 16.37),
+            attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+            image = Image(url = "https://thumb.example/s.jpg", file = "Stones.jpg"),
+            members = listOf(Member("osm:node/9", "Anna Roth"), Member("osm:node/10", "Karl Roth")),
+            group = "stolperstein|a|1",
+        )
+        server.enqueue(
+            ok(
+                """{"query":{"pages":[{"ns":6,"title":"File:Stones.jpg","imageinfo":[{"thumburl":"https://thumb.example/960.jpg",""" +
+                    """"descriptionurl":"https://commons.example/File:Stones.jpg","extmetadata":{"LicenseShortName":{"value":"CC BY 4.0"},""" +
+                    """"Artist":{"value":"Wren"}}}]}]}}""",
+            ),
+        )
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons).complete(bundle, listOf("de", "en"))
+
+        // One request, to Commons, for the picture: no article, no Wikidata item per member.
+        assertEquals(1, server.requestCount)
+        assertEquals("/commons/w/api.php", server.takeRequest().url.encodedPath)
+        assertTrue(details.final)
+        assertEquals("CC BY 4.0", details.poi.image?.license)
+        assertEquals("Wren", details.poi.image?.credit)
+        assertEquals(bundle.members, details.poi.members)
+        assertNull(details.poi.text)
+
+        // Without a picture there is nothing to ask.
+        val bare = bundle.copy(image = null)
+        assertEquals(Details(bare), WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons).complete(bare, listOf("de")))
+        assertEquals(1, server.requestCount)
     }
 
     @Test

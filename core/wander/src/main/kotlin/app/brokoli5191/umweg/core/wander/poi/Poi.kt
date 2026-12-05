@@ -31,6 +31,11 @@ enum class Category {
  *   coordinate says nothing about what it marks: often an event or an organization). It only
  *   adds its article, picture and text to a place another source has, and is dropped
  *   otherwise (see [dedupe]).
+ * @property group what the source says puts places together, a key the source makes up
+ *   (`stolperstein|<street>|<number>` for the stumbling stones of one address); null for a
+ *   place that is never bundled. See [bundle].
+ * @property members the places a bundle stands for, in the order [bundle] sorts them; empty
+ *   for a place that is just itself.
  */
 @Serializable
 data class Poi(
@@ -46,7 +51,16 @@ data class Poi(
     val year: Int? = null,
     val curated: Boolean = false,
     val enrichOnly: Boolean = false,
-)
+    val group: String? = null,
+    val members: List<Member> = emptyList(),
+) {
+    /** Several places shown as one stop (see [bundle]). */
+    val isBundle: Boolean get() = members.size >= 2
+}
+
+/** One of the places a bundle stands for: its id (see [Poi.id]) and the name it had, if any. */
+@Serializable
+data class Member(val id: String, val name: String? = null)
 
 /**
  * Text in a known language (an ISO 639 code), or in an unknown one when [language] is null.

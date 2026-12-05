@@ -1,5 +1,7 @@
 package app.brokoli5191.umweg.core.design.stop
 
+import android.content.res.Resources
+import android.icu.text.ListFormatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +46,7 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import java.util.Locale
 
 /**
  * The detail sheet of a stop (flow B in docs/SPEC.md): a paper sheet with a 28 dp top radius
@@ -67,7 +72,7 @@ fun StopSheet(stop: Poi, onDismiss: () -> Unit) {
 
 /**
  * What the sheet shows: category glyph and label, a handwritten title, the picture (once its
- * license is known), the extract, and a line per source with its license, each linked.
+ * license is known), the extract (for a bundle, the names of its members), and a line per source with its license, each linked.
  */
 @Composable
 fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
@@ -85,10 +90,11 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(10.dp))
             Text(category, style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
         }
-        HandTitle(stop.name ?: category, style = MaterialTheme.typography.headlineSmall)
+        val title = stop.title()
+        HandTitle(title, style = MaterialTheme.typography.headlineSmall)
         val image = stop.image?.takeIf { it.license != null }
         if (image != null) {
-            val description = stringResource(R.string.stop_picture_of, stop.name ?: category)
+            val description = stringResource(R.string.stop_picture_of, title)
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -102,6 +108,9 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
             }
         }
         stop.text?.let { Text(it.value, style = MaterialTheme.typography.bodyLarge) }
+        stop.memberNames(LocalConfiguration.current.locales[0], LocalContext.current.resources)?.let {
+            Text(it, style = MaterialTheme.typography.bodyLarge)
+        }
         Spacer(Modifier.height(4.dp))
         Column {
             SourceLine(sourceLine(stop.attribution, from = true), stop.attribution.link)
@@ -115,6 +124,23 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** The most names of a bundle's members the sheet lists; the rest is counted. */
+internal const val MAX_NAMES = 8
+
+/**
+ * The names of a bundle's members, written as a list for [locale] ("Anna Roth, Karl Roth and
+ * 3 more"): at most [MAX_NAMES], then how many more there are, those without a name among them.
+ * Null for a place that is no bundle, and for one whose members have no names.
+ */
+internal fun Poi.memberNames(locale: Locale, resources: Resources): String? {
+    if (!isBundle) return null
+    val names = members.mapNotNull { it.name?.takeIf(String::isNotBlank) }.take(MAX_NAMES)
+    if (names.isEmpty()) return null
+    val more = members.size - names.size
+    val items = if (more > 0) names + resources.getQuantityString(R.plurals.stop_members_more, more, more) else names
+    return ListFormatter.getInstance(locale).format(items)
 }
 
 /** "from Wikipedia · CC BY-SA 4.0", or with [from] false just "Wikipedia · CC BY-SA 4.0". */

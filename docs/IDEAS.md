@@ -17,11 +17,13 @@ the owner decides.
   building, are not duplicates (they have different names), and once one of them is in the
   walk, each other adds next to nothing to it. So the greedy insertion takes them together:
   from the Westbahnhof to the MuseumsQuartier, four of eight stops were at the same point
-  (2026-12-04). A minimum distance between stops, or such places shown as one stop, would
-  leave room for others. Stolpersteine are the worst case: in central Vienna they are about a
-  third of the OSM places in a block (659 of 2000 in a 6x6-cell block, 2026-12-05), several per
-  house and often with a picture, so they can fill the stops of a walk along one street.
-  Showing those at one address as one stop, or a switch for them, would leave room for others.
+  (2026-12-04). Stolpersteine at one address are one stop since 1.0.0; for other kinds, a
+  minimum distance between stops, or such places shown as one stop, would leave room for
+  others. Along a street with many houses the stones can still fill a walk, one stop per
+  house: a cap per walk, a lower weight or a switch for them would help. The distances of the
+  bundling (50 m for one address, 10 m and at most 8 stones without one) could come from the
+  city pack, since in Berlin a stone can lie 0.1 m from one of another address, and a bundle's
+  sheet could open the stones' inscriptions as a list.
 - **Name mixed avenues by their genus.** A stretch is named by its species only when its
   trees are of one kind. Rows of three kinds of lime could still read "Tilia".
 - **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct

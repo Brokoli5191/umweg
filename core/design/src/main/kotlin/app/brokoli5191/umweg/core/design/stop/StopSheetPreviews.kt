@@ -13,6 +13,7 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
+import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
@@ -44,6 +45,14 @@ private fun CityDataPaperPreview() = StopPreview(dark = false, PreviewStops.city
 @Preview(name = "hand-picked, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun CuratedNightPreview() = StopPreview(dark = true, PreviewStops.curated)
+
+@Preview(name = "bundle, paper", showBackground = true)
+@Composable
+private fun BundlePaperPreview() = StopPreview(dark = false, PreviewStops.bundle)
+
+@Preview(name = "bundle, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun BundleNightPreview() = StopPreview(dark = true, PreviewStops.bundle)
 
 @Preview(name = "text from elsewhere, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
@@ -96,6 +105,19 @@ private object PreviewStops {
         category = Category.Tree,
         position = here,
         attribution = Attribution(SourceKind.CityData, "CC BY 4.0", name = "Larkmoor OGD", link = "https://example.org/data"),
+    )
+
+    /** Eleven places at one spot: eight names are listed, the rest counted. */
+    val bundle = Poi(
+        id = "preview:5",
+        category = Category.Historic,
+        position = here,
+        attribution = Attribution(SourceKind.OpenStreetMap, "ODbL", link = "https://example.org/node/5"),
+        members = listOf(
+            "Ansel Verrick", "Brisa Tolland", "Corwin Ashdale", "Dara Quenby", "Edda Marlowe", "Florin Hask",
+            "Gwen Pellam", "Hale Brannock", null, null, null,
+        ).mapIndexed { i, name -> Member("preview:5$i", name) },
+        group = "preview",
     )
 
     val curated = Poi(

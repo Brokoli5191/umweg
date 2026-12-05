@@ -12,6 +12,7 @@ import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
+import app.brokoli5191.umweg.core.wander.poi.STONE_GROUP
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
@@ -187,8 +188,9 @@ internal fun Element.toPoi(language: String?): Poi? {
     val category = categoryOf(tags) ?: return null
     // A blank `name:<lang>` is as good as none.
     val name = language?.let { tags.filled("name:$it") } ?: tags.filled("name")
-    val description = language?.let { lang -> tags.filled("description:$lang")?.let { Text(it, lang) } }
-        ?: tags.filled("description")?.let { Text(it) }
+    val description = tags.written("description", language)
+        // A memorial's inscription says what it commemorates; a description, where there is one, says it better.
+        ?: if (tags["historic"] == "memorial" || "memorial" in tags) tags.written("inscription", language) else null
     return Poi(
         id = "osm:$type/$id",
         category = category,
@@ -205,8 +207,32 @@ internal fun Element.toPoi(language: String?): Poi? {
         text = description,
         image = tags["wikimedia_commons"]?.let(::commonsImage),
         year = yearIn(tags["start_date"]),
+        group = if (tags["memorial"] == "stolperstein") stoneGroup(tags) else null,
     )
 }
+
+/** The text of [key] in [language] if the map has one, else the plain one. */
+private fun Map<String, String>.written(key: String, language: String?): Text? =
+    language?.let { lang -> filled("$key:$lang")?.let { Text(it, lang) } } ?: filled(key)?.let { Text(it) }
+
+/** Where tags put an address, the first that has a street and a number wins. */
+private val ADDRESS_TAGS = listOf("object", "addr", "memorial:addr")
+
+/**
+ * The key that puts the stumbling stones of one address together (see [bundle]): the street and
+ * the house number, lowercase and without the spacing, after [STONE_GROUP]; just [STONE_GROUP]
+ * for a stone without an address.
+ */
+internal fun stoneGroup(tags: Map<String, String>): String {
+    for (prefix in ADDRESS_TAGS) {
+        val street = tags.filled("$prefix:street")?.trim()?.lowercase(Locale.ROOT)?.replace(WHITESPACE, " ") ?: continue
+        val number = tags.filled("$prefix:housenumber")?.lowercase(Locale.ROOT)?.replace(WHITESPACE, "") ?: continue
+        return "$STONE_GROUP|$street|$number"
+    }
+    return STONE_GROUP
+}
+
+private val WHITESPACE = Regex("\\s+")
 
 private val WIKIDATA = Regex("Q[1-9][0-9]*")
 

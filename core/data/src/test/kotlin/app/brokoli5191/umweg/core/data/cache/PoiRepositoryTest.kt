@@ -21,6 +21,7 @@ import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
+import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
@@ -38,6 +39,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -191,6 +193,31 @@ class PoiRepositoryTest {
         assertEquals(2, source.boxes.size)
         assertEquals(listOf("en-2"), english.batch.places.map { it.name })
         assertEquals(listOf("de-1"), repository.load(source, box, listOf("de")).batch.places.map { it.name })
+    }
+
+    @Test
+    fun aPlaceStoredBeforeBundlesStillDecodesAndABundleRoundTrips() = runTest {
+        // A row as the app wrote it before `group` and `members` existed.
+        val old = """{"id":"osm:node/5","category":"historic","position":{"lat":48.205,"lon":16.375},""" +
+            """"attribution":{"source":"OpenStreetMap","license":"ODbL"},"name":"Anna Roth"}"""
+        val bundle = Poi(
+            "osm:node/9", Category.Historic, LatLon(48.2051, 16.3751), Attribution(SourceKind.OpenStreetMap, "ODbL"),
+            members = listOf(Member("osm:node/9", "Berta Roth"), Member("osm:node/10", null)), group = "stolperstein|a|1",
+        )
+        val source = object : PoiSource {
+            override val id = "bundles"
+            override suspend fun fetch(box: BoundingBox, languages: List<String>) = PoiBatch(places = listOf(bundle))
+        }
+        repository.load(source, box, listOf("de"))
+        assertEquals(listOf(bundle), repository.load(source, box, listOf("de")).batch.places)
+
+        // The old row is read although the source is not asked (it fails).
+        database.dao().replace("fake|de", 48.20, 16.37, 48.21, 16.38, listOf(PlaceRow("fake|de", "osm:node/5", 48.205, 16.375, old, now)), emptyList(), emptyList())
+        val failing = FakeSource().apply { failing = true }
+        val decoded = repository.load(failing, box, listOf("de")).batch.places.single()
+        assertEquals("Anna Roth", decoded.name)
+        assertNull(decoded.group)
+        assertEquals(emptyList<Member>(), decoded.members)
     }
 
     @Test

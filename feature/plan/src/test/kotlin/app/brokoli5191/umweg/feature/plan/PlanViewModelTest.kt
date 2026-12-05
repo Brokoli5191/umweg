@@ -390,6 +390,35 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun stonesAtOneAddressAreOneCandidateAndTakeOneStop() = runTest(dispatcher) {
+        router.answer = ::walked
+        val middle = LatLon(48.205, 16.375)
+        fun stone(node: Int, name: String, at: LatLon, key: String = "stolperstein|spiegelgasse|3") =
+            poi("osm:node/$node", Category.Historic, at, name = name).copy(group = key)
+        places.places = listOf(
+            stone(105, "Eva Roth", LatLon(middle.lat + 0.000004, middle.lon)),
+            stone(101, "Anna Roth", middle),
+            stone(104, "Dora Roth", LatLon(middle.lat + 0.000003, middle.lon)),
+            stone(102, "Berta Roth", LatLon(middle.lat + 0.000001, middle.lon)),
+            stone(103, "Carl Roth", LatLon(middle.lat + 0.000002, middle.lon)),
+            poi("osm:fountain", Category.Fountain, LatLon(48.2045, 16.3755), name = "Fountain"),
+        )
+        val vm = viewModel()
+        planned(vm)
+
+        val stops = vm.state.value.stops
+        val bundle = stops.single { it.isBundle }
+        assertEquals("osm:node/101", bundle.id)
+        assertEquals(listOf("Anna Roth", "Berta Roth", "Carl Roth", "Dora Roth", "Eva Roth"), bundle.members.map { it.name })
+        assertNull(bundle.name)
+        // No stone is a stop of its own, nor one of the places the eye button shows.
+        assertEquals(setOf("osm:node/101", "osm:fountain"), stops.map { it.id }.toSet())
+        val walk = vm.walk ?: throw AssertionError("no walk to start")
+        assertTrue(walk.others.none { it.id.startsWith("osm:node/10") && it.id != "osm:node/101" })
+        assertEquals(1, walk.others.count { it.id == "osm:node/101" })
+    }
+
+    @Test
     fun aPlaceWalkedPastLatelyCountsForLess() = runTest(dispatcher) {
         router.answer = ::walked
         val frame = LocalFrame(Here)

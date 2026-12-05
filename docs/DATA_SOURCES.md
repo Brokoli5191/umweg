@@ -104,6 +104,13 @@ gets no request from the app until that time has passed (at most an hour;
   the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
   areas of the active city packs that have a tree inventory: cells wholly inside such an area
   are not asked for, and the OSM trees that fall inside one are dropped.
+- Stumbling stones (`memorial=stolperstein`) at one address become one stop. The address comes
+  from `object:street` and `object:housenumber` (the Stolpersteine tagging convention), else
+  `addr:*`, else `memorial:addr:*`; a stone more than 50 m from the first stone of its address
+  counts as another address, and stones without an address join one within 10 m, at most 8 to a
+  stop. The stop lists the stones' names (`name`); their `wikidata` and `wikipedia` tags are not
+  looked up for it, only the picture's license. A memorial without a `description` shows its
+  `inscription`.
 - The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
   cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
   serve when the source is unreachable. An answer that reaches the output limit is asked for

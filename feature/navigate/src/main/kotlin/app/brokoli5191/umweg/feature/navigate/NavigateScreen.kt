@@ -89,6 +89,7 @@ import app.brokoli5191.umweg.core.design.map.UmwegMap
 import app.brokoli5191.umweg.core.design.map.rememberUmwegMapState
 import app.brokoli5191.umweg.core.design.stop.StopSheet
 import app.brokoli5191.umweg.core.design.stop.glyph
+import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.label
 import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
@@ -387,8 +388,8 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.nav_passing), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
-            HandTitle(stop.name ?: category, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            if (stop.name != null) {
+            HandTitle(stop.title(), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
         }

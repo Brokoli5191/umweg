@@ -31,6 +31,18 @@
     <!-- A place with a Wikipedia article and no other category. -->
     <string name="category_notable">worth a look</string>
 
+    <!-- Title of a bundle: places of one kind at one spot, shown as one stop. %1$d is how many. -->
+    <plurals name="stop_stones">
+        <item quantity="one">%1$d stumbling stone</item>
+        <item quantity="other">%1$d stumbling stones</item>
+    </plurals>
+    <!-- The last of the names listed in a bundle's sheet, the ones that did not fit or have no
+         name, e.g. "Anna Roth, Karl Roth and 3 more". The list's "and" comes from the language. -->
+    <plurals name="stop_members_more">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+
     <!-- Names of data sources; not translated. -->
     <string name="source_wikipedia" translatable="false">Wikipedia</string>
     <string name="source_openstreetmap" translatable="false">OpenStreetMap</string>

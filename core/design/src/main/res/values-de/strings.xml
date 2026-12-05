@@ -15,6 +15,15 @@
     <string name="category_park">Park</string>
     <string name="category_notable">einen Blick wert</string>
 
+    <plurals name="stop_stones">
+        <item quantity="one">%1$d Stolperstein</item>
+        <item quantity="other">%1$d Stolpersteine</item>
+    </plurals>
+    <plurals name="stop_members_more">
+        <item quantity="one">%1$d weiterer</item>
+        <item quantity="other">%1$d weitere</item>
+    </plurals>
+
     <string name="stop_from_wikipedia">aus der Wikipedia</string>
     <string name="stop_from_openstreetmap">aus OpenStreetMap</string>
     <string name="stop_from_dataset">aus dem Datensatz „%1$s“</string>
