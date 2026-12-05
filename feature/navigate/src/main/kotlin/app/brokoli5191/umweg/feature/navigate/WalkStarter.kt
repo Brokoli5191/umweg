@@ -88,9 +88,19 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
         }
     }
 
+    // A second request while one is open is answered by the system at once, with nothing, and the
+    // real answer is then lost. So a tap while a request is open does nothing. Not saved: after a
+    // recreation the answer still comes, to the new callback, which clears it.
+    var notificationsOpen by remember { mutableStateOf(false) }
+    var locationOpen by remember { mutableStateOf(false) }
+
     // Allowed or not, the walk goes ahead; without the permission its notifications stay away.
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { currentNavigation.pendingStart?.let(::go) }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsOpen = false
+        currentNavigation.pendingStart?.let(::go)
+    }
     val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        locationOpen = false
         val walk = currentNavigation.pendingStart ?: return@rememberLauncherForActivityResult
         if (answers[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
             afterLocation(walk)
@@ -108,7 +118,15 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
                 dialog = null
                 context.markNotificationsAsked()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    if (!notificationsOpen) {
+                        notificationsOpen = true
+                        try {
+                            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } catch (e: RuntimeException) {
+                            notificationsOpen = false
+                            throw e
+                        }
+                    }
                 } else {
                     currentNavigation.pendingStart?.let(::go)
                 }
@@ -159,9 +177,15 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
         { walk: Walk ->
             if (context.hasPreciseLocation()) {
                 afterLocation(walk)
-            } else {
+            } else if (!locationOpen) {
                 currentNavigation.pendingStart = walk
-                location.launch(LocationPermissions)
+                locationOpen = true
+                try {
+                    location.launch(LocationPermissions)
+                } catch (e: RuntimeException) {
+                    locationOpen = false
+                    throw e
+                }
             }
         }
     }
