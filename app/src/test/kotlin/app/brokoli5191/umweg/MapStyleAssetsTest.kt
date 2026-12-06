@@ -15,7 +15,7 @@ import org.junit.Test
 
 /** Checks the shipped basemap styles against docs/SPEC.md, section 3. */
 class MapStyleAssetsTest {
-    private val styles = listOf("paper", "night").associateWith {
+    private val styles = listOf("paper", "night", "grey").associateWith {
         Json.parseToJsonElement(repoRoot.resolve("app/src/main/assets/styles/$it.json").readText()).jsonObject
     }
 
@@ -64,9 +64,24 @@ class MapStyleAssetsTest {
     }
 
     @Test
-    fun `backgrounds use the specified paper and night colors`() {
+    fun `backgrounds use the specified paper, night and black colors`() {
         assertEquals("#F3EFE2", backgroundColor("paper"))
         assertEquals("#15161B", backgroundColor("night"))
+        assertEquals("#000000", backgroundColor("grey"))
+    }
+
+    @Test
+    fun `the grey map paints in greys only`() {
+        val strings = layers(styles.getValue("grey")).flatMap { layer ->
+            layer["paint"]?.jsonObject.orEmpty().filterKeys { it.endsWith("-color") }.values.flatMap(::allStrings)
+        }
+        assertTrue("colors other than #rrggbb", strings.none { it.startsWith("hsl") || it.startsWith("rgb") })
+        val painted = strings.filter { it.startsWith("#") }
+        assertTrue(painted.isNotEmpty())
+        for (color in painted) {
+            val (r, g, b) = color.drop(1).chunked(2)
+            assertTrue("$color is not a grey", r == g && g == b)
+        }
     }
 
     private fun backgroundColor(name: String): String =
