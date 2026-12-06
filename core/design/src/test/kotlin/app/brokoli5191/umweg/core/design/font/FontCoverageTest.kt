@@ -48,9 +48,19 @@ class FontCoverageTest {
 
     @Test
     fun `cmap reader sees the documented coverage`() {
-        val expected = "AZaz09ÄÖÜäöüßẞ€@#&%+*„“”‚‘’–—·¡¿".codePoints().toArray().toSet()
+        // docs/SPEC.md and docs/ASSETS.md, section Font
+        val missing = "{}÷ĸŉŊŋſ".codePoints().toArray().toSet()
+        val expected = buildSet<Int> {
+            addAll(0x21..0x7E) // printable ASCII
+            addAll(0xC0..0xFF) // Latin-1 letters and ×
+            addAll("¡§¨©«°´·»¿".codePoints().toArray().toList())
+            addAll(0x0100..0x017F) // Latin Extended-A
+            addAll(0x0218..0x021B) // Ș ș Ț ț
+            addAll("ȷ˚ẞ‐‑–—−‘’‚“”„…€".codePoints().toArray().toList())
+            removeAll(missing)
+        }
         assertEquals(emptySet<Int>(), expected - cmap)
-        assertTrue("U+2026 is documented as missing", 0x2026 !in cmap)
+        assertEquals("documented as missing", emptySet<Int>(), missing intersect cmap)
     }
 
     @Test
