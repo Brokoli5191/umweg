@@ -23,8 +23,11 @@ Needs numpy, opencv-python, fontTools and skia-pathops. The same inputs give the
    the caron of d l t L is a comma beside the stem. A composed letter keeps the advance width of
    its base letter; marks may overhang. The Latin-1 letters are recomposed by the same rule;
    OE oe are O and E (o and e) written together, IJ ij are I and J (i and j).
-4. Digits: 0.100's (scan 2) at the digit height, the widest narrowed; tabular: one advance width,
-   each digit centred in it. --photo-digits takes the photo's digits instead.
+4. Digits: 0.100's (scan 2) at the digit height, the widest narrowed. They are spaced like the
+   letters (proportional), so "11" and "1887" set like words. The tabular forms (one advance
+   width, each digit centred in it) are alternates uni0030.tnum ... uni0039.tnum, which the
+   OpenType feature tnum swaps in (GSUB, scripts DFLT and latn). --photo-digits takes the
+   photo's digits instead.
 5. Clean-up before spacing: overlaps merged, specks dropped, sliver gaps filled. Metrics:
    ascent and descent cover every glyph, no line gap; OFL license records in the name table.
 """
@@ -38,6 +41,7 @@ from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.ttLib.tables import ttProgram
 from fontTools.ttLib.removeOverlaps import removeOverlaps
 from fontTools.misc.timeTools import timestampFromString
+from fontTools.otlLib.maxContextCalc import maxCtxFont
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 import pathops
 
@@ -457,8 +461,9 @@ def side(ch):
     return 40
 
 
-def write_font(glyphs, cmap, path, names=None):
-    """glyphs: name -> (contours, advance or None, lsb or None); None = from the bbox and side()."""
+def write_font(glyphs, cmap, path, names=None, features=None):
+    """glyphs: name -> (contours, advance or None, lsb or None); None = from the bbox and side().
+    features: OpenType feature code (feaLib syntax) for GSUB."""
     order = ['.notdef', 'space'] + sorted(n for n in glyphs if n not in ('.notdef', 'space'))
     glyf, hmtx = {}, {}
     nd = [(np.array([[60, 0], [60, 700], [440, 700], [440, 0]], float), np.ones(4, bool)),
@@ -504,6 +509,9 @@ def write_font(glyphs, cmap, path, names=None):
                 yStrikeoutSize=round(STROKE), yStrikeoutPosition=190, fsSelection=0x40 | 0x80, version=4)
     fb.font['OS/2'].recalcCodePageRanges(fb.font)
     fb.setupPost(underlinePosition=-110, underlineThickness=round(STROKE))
+    if features:
+        fb.addOpenTypeFeatures(features)
+        fb.font['OS/2'].usMaxContext = maxCtxFont(fb.font)
     removeOverlaps(fb.font)
     despeck(fb.font)
     fb.font['head'].fontRevision = float(VERSION)
@@ -978,7 +986,7 @@ LATIN1_COMPOSED = [chr(u) for u in range(0xC0, 0x100) if chr(u) not in 'ÆÇÐ×
 
 
 def build(digit_source='scan'):
-    """char -> (contours placed in the glyph box, advance width)."""
+    """char -> (contours placed in the glyph box, advance width), and digit -> its tabular form."""
     G = {}
 
     def put(ch, cs, lsb=None, rsb=None):
@@ -1034,35 +1042,50 @@ def build(digit_source='scan'):
         put(ch, cs)
     for ch, cs in symbols().items():
         put(ch, cs)
-    # tabular digits: one advance, each digit centred in it
+    # digits: spaced like the letters (put() without a second clean-up); the tabular forms, one
+    # advance with each digit centred in it, are the alternates behind the feature tnum
     D = {d: clean(cs) for d, cs in digits(digit_source).items()}
     widest = max(bbox(cs)[2] - bbox(cs)[0] for cs in D.values())
-    tab = round(widest + 2 * 40)
+    tab = round(widest + 2 * side('0'))
+    tnum = {}
     for d, cs in D.items():
         x0, y0, x1, y1 = bbox(cs)
-        G[d] = (move(cs, (tab - (x1 - x0)) / 2 - x0), tab)
-    return G
+        G[d] = (move(cs, side(d) - x0), x1 - x0 + 2 * side(d))
+        tnum[d] = (move(cs, (tab - (x1 - x0)) / 2 - x0), tab)
+    return G, tnum
 
 
 def glyph_name(ch):
     return 'uni%04X' % ord(ch)
 
 
+def tnum_features(digits):
+    """GSUB in feaLib syntax: the feature tnum swaps each digit for its tabular form, for the
+    default script (a run of digits is script Common) and for Latin."""
+    plain = ' '.join(glyph_name(d) for d in digits)
+    tabular = ' '.join(glyph_name(d) + '.tnum' for d in digits)
+    return ('languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n\n'
+            f'feature tnum {{\n    sub [{plain}] by [{tabular}];\n}} tnum;\n')
+
+
 def main():
     out = Path(sys.argv[sys.argv.index('--out') + 1]) if '--out' in sys.argv else OUT
     digit_source = 'photo' if '--photo-digits' in sys.argv else 'scan'
-    G = build(digit_source)
+    G, tnum = build(digit_source)
     glyphs, cmap = {}, {0x20: 'space', 0xA0: 'space'}
     shared = {'Ð': 'Đ', '“': '"', '”': '"', '‐': '-', '‑': '-'}   # same glyph, several code points
     for ch, (cs, adv) in G.items():
         if ch in shared:
             continue
         glyphs[glyph_name(ch)] = (cs, adv, None)
+    for d, (cs, adv) in tnum.items():
+        glyphs[glyph_name(d) + '.tnum'] = (cs, adv, None)
     for ch in list(G) + ['“', '”', '‐', '‑']:
         cmap[ord(ch)] = glyph_name(shared.get(ch, ch))
-    asc, desc = write_font(glyphs, cmap, out)
+    asc, desc = write_font(glyphs, cmap, out, features=tnum_features(sorted(tnum)))
     print(f'{out.name}: {len(glyphs) + 2} glyphs, {len(cmap)} code points, ascent {asc}, descent {desc}, '
-          f'stroke {STROKE:.1f}')
+          f'stroke {STROKE:.1f}; digits ' + ' '.join(f'{d}:{round(G[d][1])}' for d in sorted(tnum)) +
+          f', tabular (tnum) {round(tnum["0"][1])}')
 
 
 if __name__ == '__main__':
