@@ -17,9 +17,9 @@
     <!-- Ongoing notification, under the instruction: %1$s the distance to the turn ("120 m"). -->
     <string name="nav_in">in %1$s</string>
     <!-- Banner while a new route is planned after the walker left the old one. -->
-    <string name="nav_rerouting">Finding a new way from here...</string>
+    <string name="nav_rerouting">Finding a new way from here…</string>
     <!-- Banner before the first position comes in. -->
-    <string name="nav_waiting">Waiting for your location...</string>
+    <string name="nav_waiting">Waiting for your location…</string>
     <!-- Card that slides up near a stop, above the stop's name, which stands on its own line (it can be a bundle's plural title, so keep this free of cases). -->
     <string name="nav_passing">you\'re passing</string>
     <!-- Accessibility: what tapping the card does. -->

@@ -47,19 +47,19 @@ class NavigationNotificationsTest {
     @Test
     @Config(sdk = [28])
     fun onAndroid9TheTitleIsInTheAppLanguage() {
-        assertEquals("Ich suche einen neuen Weg von hier...", title(Host("de")))
+        assertEquals("Ich suche einen neuen Weg von hier…", title(Host("de")))
     }
 
     @Test
     @Config(sdk = [34])
     fun onAndroid14TheTitleIsInTheAppLanguage() {
-        assertEquals("Ich suche einen neuen Weg von hier...", title(Host("de")))
+        assertEquals("Ich suche einen neuen Weg von hier…", title(Host("de")))
     }
 
     @Test
     @Config(sdk = [28])
     fun withoutAnAppLanguageTheSystemOneIsUsed() {
-        assertEquals("Finding a new way from here...", title(Host(null)))
+        assertEquals("Finding a new way from here…", title(Host(null)))
     }
 
     // The system is set to Austria: the units are metric whatever the app's language; the words and the

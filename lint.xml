@@ -14,8 +14,6 @@
     <!-- RTL-safe layouts: start/end only. -->
     <issue id="RtlHardcoded" severity="error" />
     <issue id="RtlSymmetry" severity="error" />
-    <!-- The hand font has no U+2026 (…); strings use three dots, see FontCoverageTest. -->
-    <issue id="TypographyEllipsis" severity="ignore" />
     <!-- Version updates are checked against primary sources by hand, see gradle/libs.versions.toml. -->
     <issue id="GradleDependency" severity="ignore" />
     <issue id="NewerVersionAvailable" severity="ignore" />

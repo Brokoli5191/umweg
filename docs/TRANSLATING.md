@@ -19,8 +19,10 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
      of debug builds garble these strings too) counts as `en` and `Latn`.
 3. Run `./gradlew testDebugUnitTest lintDebug`:
    - `FontCoverageTest` lists every character the hand font does not have. The hand font
-     covers Latin-1 letters and common punctuation, not `…` (write `...`), `œ` or anything
-     outside Latin-1. Rephrase, or ask the font owner to extend the font.
+     covers the Latin-1 letters, Latin Extended-A except ĸ ŉ Ŋ ŋ ſ, Ș ș Ț ț, and common
+     punctuation with typographic quotes, dashes and the ellipsis `…`; not the other Latin-1
+     signs (`¢ £ ® ±` …) or other scripts (`docs/ASSETS.md` has the full list). Rephrase, or
+     ask the font owner to extend the font.
    - For a script other than Latin, the test asks for an override font: add it to
      `HandFont.overrides` and name it in `docs/ASSETS.md`.
    - Lint fails on missing translations and on counts without `plurals`.
@@ -37,6 +39,7 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
 
 - Short, warm, slightly playful. Titles are lowercase in the hand font.
 - No exclamation marks.
+- An ellipsis is one character, `…`, not three dots (Lint warns about `...`).
 - Use `plurals` for every count and positional arguments (`%1$s`) so the order can change.
 - Never build sentences from pieces in code; numbers, distances and times are formatted by
   the app per locale.

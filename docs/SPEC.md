@@ -125,7 +125,7 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
 - Glyphs pop in with a slight scale and rotation wobble, staggered.
 - The "you're passing" card slides up with a spring.
 - Use expressive but sparing motion: no motion on scroll, and respect the system's reduced-motion setting.
-- Content that loads (the first search suggestions, the route summary while a plan is drawn, a stop's picture and text, a picture from the web) gets skeletons shaped like it: faint ink on paper, breathing slowly, still with the system's animations off. A skeleton appears only after 150 ms, so a fast load shows none, and screen readers hear the screen's status ("Looking...") instead of the shapes. Finding the position keeps its text, since it can take many seconds.
+- Content that loads (the first search suggestions, the route summary while a plan is drawn, a stop's picture and text, a picture from the web) gets skeletons shaped like it: faint ink on paper, breathing slowly, still with the system's animations off. A skeleton appears only after 150 ms, so a fast load shows none, and screen readers hear the screen's status ("Looking…") instead of the shapes. Finding the position keeps its text, since it can take many seconds.
 
 ## 3. Map
 

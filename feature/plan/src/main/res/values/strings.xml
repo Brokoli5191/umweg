@@ -24,16 +24,16 @@
     <!-- Content description of the button that empties a place field. -->
     <string name="plan_clear">Clear</string>
     <!-- Search status under a place field. -->
-    <string name="plan_searching">Looking...</string>
+    <string name="plan_searching">Looking…</string>
     <string name="plan_search_nothing">Nothing found.</string>
     <string name="plan_search_failed">The search is not answering right now.</string>
 
     <!-- Heading above the detour control. Shown in the hand font, lowercase. -->
     <string name="plan_detour_heading">how much of a detour?</string>
     <!-- Route status while waiting for the current position. -->
-    <string name="plan_locating">Finding where you are...</string>
+    <string name="plan_locating">Finding where you are…</string>
     <!-- Route status while the route is being planned. -->
-    <string name="plan_planning">Drawing the way...</string>
+    <string name="plan_planning">Drawing the way…</string>
     <!-- Route summary: %1$s distance ("3.4 km"), %2$s walking time ("41 min"), %3$s the extra time (plan_extra, or detour_direct when there is none). -->
     <string name="plan_summary">%1$s&#160;· %2$s&#160;· %3$s</string>
     <!-- Extra walking time of the detour over the direct way. %1$s is a duration, e.g. "6 min". -->

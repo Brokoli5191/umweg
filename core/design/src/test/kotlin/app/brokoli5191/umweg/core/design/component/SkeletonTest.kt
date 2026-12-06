@@ -83,13 +83,13 @@ class SkeletonTest {
     fun theContainerIsTheStatusAndTheShapesAreNoContent() {
         compose.setContent {
             UmwegTheme {
-                Column(Modifier.skeletonStatus("Looking...")) {
+                Column(Modifier.skeletonStatus("Looking…")) {
                     SkeletonLine(MaterialTheme.typography.bodyLarge, 0.6f, Modifier.testTag("line"))
                     SkeletonBlock(Modifier.size(40.dp).testTag("block"))
                 }
             }
         }
-        val status = compose.onNodeWithContentDescription("Looking...").fetchSemanticsNode()
+        val status = compose.onNodeWithContentDescription("Looking…").fetchSemanticsNode()
         assertEquals(LiveRegionMode.Polite, status.config[SemanticsProperties.LiveRegion])
         assertTrue(status.children.isEmpty())
         compose.onNodeWithTag("line").assertDoesNotExist()

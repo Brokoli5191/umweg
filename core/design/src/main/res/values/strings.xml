@@ -70,7 +70,7 @@
     <!-- Accessibility: what the stop sheet's handle does when tapped or activated: closes the sheet. -->
     <string name="stop_dismiss">Close</string>
     <!-- Read out while a stop's picture and text are still on their way; what stands there is a placeholder. -->
-    <string name="stop_loading">Getting the details...</string>
+    <string name="stop_loading">Getting the details…</string>
     <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name, its category for a
          place without one, or a bundle's title ("5 stumbling stones"). Languages with cases:
          the name can be a plural title, so put it after a colon instead of a preposition. -->

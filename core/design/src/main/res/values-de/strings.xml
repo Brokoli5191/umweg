@@ -35,6 +35,6 @@
     <string name="stop_picture_by">Bild: %1$s</string>
     <string name="stop_picture">Bild</string>
     <string name="stop_dismiss">Schließen</string>
-    <string name="stop_loading">Ich hole die Details...</string>
+    <string name="stop_loading">Ich hole die Details…</string>
     <string name="stop_picture_of">Bild: %1$s</string>
 </resources>

@@ -60,7 +60,7 @@ fun rememberSkeletonShown(loading: Boolean, immediate: Boolean = false): Boolean
 
 /**
  * The status of a skeleton for screen readers: the shapes inside are no content, so the
- * container says what is coming ([status], the screen's own "...") and says it again when it
+ * container says what is coming ([status], the screen's own "Looking…") and says it again when it
  * appears, politely.
  */
 fun Modifier.skeletonStatus(status: String): Modifier = clearAndSetSemantics {
