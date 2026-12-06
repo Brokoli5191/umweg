@@ -65,7 +65,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.min
@@ -84,6 +83,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -614,13 +614,13 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
         val note = (state.route as? RouteState.Ready)?.note
         if (note != null) {
             val inView = remember { BringIntoViewRequester() }
-            LaunchedEffect(note) {
-                // After the first layout, when the scrolling part knows how far it can go.
-                withFrameNanos { }
+            // After the first layout, when the scrolling part knows how far it can go.
+            var placed by remember(note) { mutableStateOf(false) }
+            LaunchedEffect(note, placed) {
                 // In the column at the side the header scrolls with the note: it gives way to a failure only.
-                if (!compact || note.isError) inView.bringIntoView()
+                if (placed && (!compact || note.isError)) inView.bringIntoView()
             }
-            Column(Modifier.fillMaxWidth().padding(top = 4.dp).bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp).onGloballyPositioned { placed = true }.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(
                     text = stringResource(note.message),
                     modifier = Modifier.padding(top = 4.dp),

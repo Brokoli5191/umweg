@@ -69,7 +69,9 @@ from there: the wander of ends, corners and runs grows with the intensity, the n
 with its 0.6th power, and the things only a stronger hand does (an oval nib, longer and finer
 tapers, inkier blobs, a heavy-to-light trend, bows of at least some size, rounded corners, a loop
 that comes in from outside its line) with intensity − 1. The glyphs ship at **2.5**: the
-strongest setting that keeps every glyph clean, inside its safe zone and legible at 24 dp.
+strongest setting that keeps every glyph clean, clear of the edge and legible at 24 dp. Every
+glyph lies inside its safe zone but `ui_close`, which is 0.03 units over its nominal one
+(padding 5.01, limit 5.04); nothing clips.
 From about 2.6 `ui_close` no longer fits its safe zone, and towards 3.2 the lines turn into
 scribbles and `ui_end` strays out too.
 `outline_svg.py --intensity X` draws one run at another intensity to compare.

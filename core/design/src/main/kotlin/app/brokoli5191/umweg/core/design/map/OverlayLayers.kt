@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
@@ -199,10 +200,21 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         )
 
         /**
-         * The glyph at map-marker size in [color] over a thin rim of [rim], at the display's
-         * density so MapLibre lays it out in dp.
+         * The start marker's ring in the 32-unit grid of design/glyphs/marker_start.svg: its centre
+         * and a radius inside the ring's outer edge (13.3), so that the paper filling it reaches
+         * under the pen line. A redrawn ring needs new numbers here.
          */
-        private fun markerBitmap(context: Context, glyph: Glyph, color: Int, rim: Int): Bitmap {
+        private val StartRingCentre = floatArrayOf(16.3f, 15.9f)
+        private const val START_RING_FILL_RADIUS = 12.5f
+        private const val GLYPH_GRID = 32f
+
+        /**
+         * The glyph at map-marker size in [color] over a thin rim of [rim], at the display's
+         * density so MapLibre lays it out in dp. The start marker is a ring with an arrow inside:
+         * its inside is filled with [rim], the paper, so that the route line, which starts under
+         * it, does not show between the arrow and the ring (it read as an "i").
+         */
+        internal fun markerBitmap(context: Context, glyph: Glyph, color: Int, rim: Int): Bitmap {
             val metrics = context.resources.displayMetrics
             val size = (GlyphDefaults.MapMarkerSize.value * metrics.density).roundToInt()
             val rimPx = MARKER_RIM * metrics.density
@@ -212,6 +224,11 @@ internal class OverlayLayers private constructor(private val style: Style, priva
             val drawable = checkNotNull(ContextCompat.getDrawable(context, glyph.drawable)).mutate()
             drawable.setBounds(margin, margin, margin + size, margin + size)
             val canvas = Canvas(bitmap)
+            if (glyph == Glyph.MarkerStart) {
+                val unit = size / GLYPH_GRID
+                val paper = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = rim }
+                canvas.drawCircle(margin + StartRingCentre[0] * unit, margin + StartRingCentre[1] * unit, START_RING_FILL_RADIUS * unit, paper)
+            }
             drawable.setTint(rim)
             for (i in 0 until 8) {
                 val angle = i * PI / 4
