@@ -580,8 +580,9 @@ private const val DONE_SEED = 23
 private const val HALO_ALPHA = 0.85f
 
 /**
- * Numbers that count must not jitter. The hand font's digits share one width of their own; this
- * asks the same of a font standing in for it (a script the hand font does not cover).
+ * Numbers that count must not jitter. The hand font's digits are proportional, like those of
+ * running text; this asks for its tabular forms, of one width, and the same of a font standing in
+ * for it (a script the hand font does not cover).
  */
 private const val TABULAR = "tnum"
 
