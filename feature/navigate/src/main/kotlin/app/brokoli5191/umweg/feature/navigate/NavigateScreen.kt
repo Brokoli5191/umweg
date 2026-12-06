@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -518,7 +519,9 @@ private object PassingTextsPolicy : MeasurePolicy {
 @Composable
 private fun Thumbnail(stop: Poi) {
     val colors = UmwegTheme.colors
-    val image = stop.image?.takeIf { it.license != null }
+    // A picture that fails to load gives way to the category glyph, as a place without one has.
+    var failedUrl by remember(stop.id) { mutableStateOf<String?>(null) }
+    val image = stop.image?.takeIf { it.license != null && it.url != failedUrl }
     Box(
         Modifier
             .size(ThumbnailSize)
@@ -527,7 +530,7 @@ private fun Thumbnail(stop: Poi) {
         contentAlignment = Alignment.Center,
     ) {
         if (image != null && !LocalInspectionMode.current) {
-            WebPicture(image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize))
+            WebPicture(image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize), onFailed = { failedUrl = image.url })
         } else {
             GlyphIcon(stop.category.glyph, contentDescription = null)
         }

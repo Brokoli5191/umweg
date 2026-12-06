@@ -180,7 +180,10 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         }
         val title = stop.title()
         HandTitle(title, style = MaterialTheme.typography.headlineSmall)
-        val image = stop.image?.takeIf { it.license != null }
+        // A picture that fails to load is dropped, and the place looks like one without a picture:
+        // no empty box, and no credit for what is not shown.
+        var failedUrl by remember(stop.id) { mutableStateOf<String?>(null) }
+        val image = stop.image?.takeIf { it.license != null && it.url != failedUrl }
         // A picture that comes in where its skeleton stood keeps one while it loads, so the box
         // does not go blank in between.
         var pictureSkeletonShown by remember(stop.id) { mutableStateOf(false) }
@@ -200,13 +203,14 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
                         modifier = Modifier.matchParentSize(),
                         contentScale = ContentScale.Crop,
                         skeletonAtOnce = pictureSkeletonShown,
+                        onFailed = { failedUrl = image.url },
                     )
                 }
             }
         }
         // Between the picture and the text, which are what the details bring; a bundle's text is
         // the names of its members, which it already has.
-        val pictureToCome = image == null
+        val pictureToCome = image == null && failedUrl == null
         val textToCome = stop.text == null && !stop.isBundle
         if (rememberSkeletonShown(loading && (pictureToCome || textToCome))) {
             val status = stringResource(R.string.stop_loading)

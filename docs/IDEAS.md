@@ -139,8 +139,3 @@ the owner decides.
   price of a start that shows nothing until the app has drawn.
 - **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
   `walk.json`); a grey one would need that key to name the look.
-- **A picture that does not load, in grey.** A stop's picture that fails to load leaves its box
-  empty (`WebPicture`). The box is `paper` on the sheet's `paperRaised`, a faint tone in light
-  and dark; in grey both are black, and the empty box reads as a gap between the title and the
-  text (the gallery's stand-in box shows it, `plan-stop-sheet-*-grey-*`). A hairline as around
-  the sheet, or no box once the picture has failed, would close it.
