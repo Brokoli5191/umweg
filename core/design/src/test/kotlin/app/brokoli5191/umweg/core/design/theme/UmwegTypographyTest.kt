@@ -1,0 +1,166 @@
+package app.brokoli5191.umweg.core.design.theme
+
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontSynthesis
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.sp
+import app.brokoli5191.umweg.core.design.font.HandFont
+import app.brokoli5191.umweg.core.design.font.TitleFont
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Which family and size every type role is set in (docs/SPEC.md, section 2, "Typography"): all
+ * of them in the hand font, or all in what stands in for it where the UI's script is one it does
+ * not cover; and the few texts that stay in the system sans.
+ */
+class UmwegTypographyTest {
+    private val material = Typography()
+    private val hand = umwegTypography(HandFont.forScript("Latn"))
+    // Zzzz: ISO 15924 for a script without a code, which no font stands in for.
+    private val fallback = umwegTypography(HandFont.forScript("Zzzz"))
+
+    @Test
+    fun everyRoleIsInTheHandFontForALatinScriptUi() {
+        for ((name, style) in hand.all()) {
+            assertEquals(name, HandFont.family, style.fontFamily)
+            // A single weight: nothing is made bold or slanted from it.
+            assertEquals(name, FontSynthesis.None, style.fontSynthesis)
+            assertEquals(name, 0.sp, style.letterSpacing)
+        }
+    }
+
+    @Test
+    fun aScriptTheHandFontDoesNotCoverHasEveryRoleInTheSystemSansAtMaterialsSizes() {
+        for ((name, style) in fallback.regular()) {
+            val m = material.regular().getValue(name)
+            assertEquals(name, FontFamily.SansSerif, style.fontFamily)
+            assertEquals(name, m.fontSize, style.fontSize)
+            assertEquals(name, m.lineHeight, style.lineHeight)
+            assertEquals(name, if (name in TITLES) 0.sp else m.letterSpacing, style.letterSpacing)
+        }
+        for ((name, style) in fallback.emphasized()) assertEquals(name, FontFamily.SansSerif, style.fontFamily)
+    }
+
+    @Test
+    fun aFontForAScriptSetsEveryRole() {
+        val other = umwegTypography(TitleFont(FontFamily.Serif, isHand = false))
+        for ((name, style) in other.all()) assertEquals(name, FontFamily.Serif, style.fontFamily)
+    }
+
+    @Test
+    fun theHandFontIsSetLargerWithLineSpacingOfItsOwn() {
+        for ((name, style) in hand.regular()) {
+            val m = material.regular().getValue(name)
+            if (name in TITLES) {
+                assertEquals(name, m.fontSize.value * HandFont.SIZE_SCALE, style.fontSize.value, EPSILON)
+                assertEquals(name, m.lineHeight.value * HandFont.SIZE_SCALE, style.lineHeight.value, EPSILON)
+            } else {
+                assertTrue(name, style.fontSize.value >= m.fontSize.value * HandFont.SIZE_SCALE - EPSILON)
+                assertEquals(name, style.fontSize.value * HAND_TEXT_LINE_HEIGHT, style.lineHeight.value, EPSILON)
+            }
+        }
+    }
+
+    @Test
+    fun theSizesKeepMaterialsOrder() {
+        for (typography in listOf(material, hand, fallback)) {
+            val sizes = typography.regular().mapValues { it.value.fontSize.value }
+            for (group in ORDERS) {
+                val inOrder = group.map(sizes::getValue)
+                assertEquals(group.toString(), inOrder.sortedDescending(), inOrder)
+            }
+        }
+    }
+
+    @Test
+    fun titlesAndLabelsHaveNoHyphensAndBodyTextHas() {
+        for (typography in listOf(hand, fallback)) {
+            for ((name, style) in typography.regular()) {
+                val body = name.startsWith("body")
+                assertEquals(name, if (body) Hyphens.Auto else Hyphens.None, style.hyphens)
+                assertEquals(name, if (name in TITLES) LineBreak.Heading else LineBreak.Paragraph, style.lineBreak)
+            }
+        }
+    }
+
+    @Test
+    fun theMapCreditsAndTheLicenseTextsAreInTheSystemSans() {
+        for (style in listOf(SystemSans.mapCredits, SystemSans.licenseText)) {
+            assertEquals(FontFamily.Default, style.fontFamily)
+        }
+        // At Material's sizes: the small label's and the medium body text's.
+        assertSameSize(material.labelSmall, SystemSans.mapCredits)
+        assertSameSize(material.bodyMedium, SystemSans.licenseText)
+        assertEquals(Hyphens.Auto, SystemSans.licenseText.hyphens)
+    }
+
+    private fun assertSameSize(expected: TextStyle, actual: TextStyle) {
+        assertEquals(expected.fontSize, actual.fontSize)
+        assertEquals(expected.lineHeight, actual.lineHeight)
+        assertEquals(expected.letterSpacing, actual.letterSpacing)
+        assertEquals(expected.fontWeight, actual.fontWeight)
+    }
+
+    private fun Typography.regular(): Map<String, TextStyle> = mapOf(
+        "displayLarge" to displayLarge,
+        "displayMedium" to displayMedium,
+        "displaySmall" to displaySmall,
+        "headlineLarge" to headlineLarge,
+        "headlineMedium" to headlineMedium,
+        "headlineSmall" to headlineSmall,
+        "titleLarge" to titleLarge,
+        "titleMedium" to titleMedium,
+        "titleSmall" to titleSmall,
+        "bodyLarge" to bodyLarge,
+        "bodyMedium" to bodyMedium,
+        "bodySmall" to bodySmall,
+        "labelLarge" to labelLarge,
+        "labelMedium" to labelMedium,
+        "labelSmall" to labelSmall,
+    )
+
+    private fun Typography.emphasized(): Map<String, TextStyle> = mapOf(
+        "displayLargeEmphasized" to displayLargeEmphasized,
+        "displayMediumEmphasized" to displayMediumEmphasized,
+        "displaySmallEmphasized" to displaySmallEmphasized,
+        "headlineLargeEmphasized" to headlineLargeEmphasized,
+        "headlineMediumEmphasized" to headlineMediumEmphasized,
+        "headlineSmallEmphasized" to headlineSmallEmphasized,
+        "titleLargeEmphasized" to titleLargeEmphasized,
+        "titleMediumEmphasized" to titleMediumEmphasized,
+        "titleSmallEmphasized" to titleSmallEmphasized,
+        "bodyLargeEmphasized" to bodyLargeEmphasized,
+        "bodyMediumEmphasized" to bodyMediumEmphasized,
+        "bodySmallEmphasized" to bodySmallEmphasized,
+        "labelLargeEmphasized" to labelLargeEmphasized,
+        "labelMediumEmphasized" to labelMediumEmphasized,
+        "labelSmallEmphasized" to labelSmallEmphasized,
+    )
+
+    private fun Typography.all(): Map<String, TextStyle> = regular() + emphasized()
+
+    private companion object {
+        /** The roles set as titles: display, headline, title, and the button label. */
+        val TITLES = setOf(
+            "displayLarge", "displayMedium", "displaySmall",
+            "headlineLarge", "headlineMedium", "headlineSmall",
+            "titleLarge", "titleMedium", "titleSmall",
+            "labelLarge",
+        )
+
+        /** Roles from the largest to the smallest. */
+        val ORDERS = listOf(
+            listOf("displayLarge", "displayMedium", "displaySmall", "headlineLarge", "headlineMedium", "headlineSmall", "titleLarge"),
+            listOf("titleLarge", "titleMedium", "titleSmall"),
+            listOf("bodyLarge", "bodyMedium", "bodySmall"),
+            listOf("labelLarge", "labelMedium", "labelSmall"),
+        )
+
+        const val EPSILON = 0.001f
+    }
+}

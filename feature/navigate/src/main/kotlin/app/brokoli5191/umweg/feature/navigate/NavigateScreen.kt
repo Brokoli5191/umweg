@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
@@ -81,7 +82,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.design.component.InkButton
@@ -281,13 +281,7 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
             } else {
                 Text(
                     text = Formats.distance(next.distanceMeters, locale, units),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 28.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.sp,
-                        fontFeatureSettings = TABULAR,
-                    ),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR),
                     color = content,
                     maxLines = 1,
                 )
@@ -449,20 +443,21 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
     val locale = LocalConfiguration.current.locales[0]
     val system = rememberSystemLocale()
     val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current, system))
-    val numbers = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR, hyphens = Hyphens.None)
+    val type = MaterialTheme.typography
+    fun numbers(style: TextStyle) = style.copy(fontFeatureSettings = TABULAR, hyphens = Hyphens.None)
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TimeAndExtra(Modifier.weight(1f)) {
                 Column(Modifier.semantics(mergeDescendants = true) {}) {
                     Text(
                         text = Formats.duration(state.remainingSeconds, locale),
-                        style = numbers.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+                        style = numbers(type.titleLarge).copy(fontWeight = FontWeight.Medium),
                         color = colors.ink,
                         maxLines = 1,
                     )
                     Text(
                         text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival)),
-                        style = numbers.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                        style = numbers(type.bodyMedium),
                         color = colors.inkMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -477,7 +472,7 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
                             ExtraTime.Done -> stringResource(R.string.nav_extra_done)
                             is ExtraTime.Left -> stringResource(R.string.nav_extra, Formats.duration(extra.seconds, locale))
                         }
-                        Text(extra, style = numbers.copy(fontSize = 18.sp, lineHeight = 24.sp), color = colors.ink, maxLines = 2)
+                        Text(extra, style = numbers(type.bodyLarge), color = colors.ink, maxLines = 2)
                         // "no detour" reads on its own; under "detour" it would say "direct detour".
                         if (state.extra != ExtraTime.Direct) {
                             Text(stringResource(R.string.nav_detour), style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted, maxLines = 1)
@@ -584,7 +579,10 @@ private const val FOLLOW_ZOOM = 17.0
 private const val DONE_SEED = 23
 private const val HALO_ALPHA = 0.85f
 
-/** Tabular figures, so the numbers do not jitter as they count. */
+/**
+ * Numbers that count must not jitter. The hand font's digits share one width of their own; this
+ * asks the same of a font standing in for it (a script the hand font does not cover).
+ */
 private const val TABULAR = "tnum"
 
 private val RailWidth = 24.dp

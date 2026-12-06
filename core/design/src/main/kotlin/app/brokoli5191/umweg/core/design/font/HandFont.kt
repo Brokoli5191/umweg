@@ -6,17 +6,26 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.brokoli5191.umweg.core.design.R
 
-/** The family for titles, the wordmark and buttons, and whether it is the hand font itself. */
+/**
+ * The family the app's text is set in (titles, body text, numbers, labels; not the few texts
+ * of [app.brokoli5191.umweg.core.design.theme.SystemSans]), and whether it is the hand font itself.
+ */
 @Immutable
-data class TitleFont(val family: FontFamily, val isHand: Boolean)
+data class TitleFont(val family: FontFamily, val isHand: Boolean) {
+    /** How much larger than Material's type scale the text is set: [HandFont.SIZE_SCALE] for the hand font. */
+    val sizeScale: Float
+        get() = if (isHand) HandFont.SIZE_SCALE else 1f
+}
 
 /**
- * The one place that resolves the hand font ("Umweg Hand", `design/font/hand_regular.ttf`).
+ * The one place that resolves the hand font ("Umweg Hand", `design/font/hand_regular.ttf`), for
+ * all of the app's text.
  *
  * The hand font covers Latin only. Each language declares the ISO 15924 script of its
  * strings in `R.string.ui_script`; a script the hand font does not cover uses its entry in
  * [overrides], or the system sans. Every override must also be named in docs/ASSETS.md.
- * `FontCoverageTest` enforces both.
+ * `FontCoverageTest` enforces both. Text from the data (a place's name, a Wikipedia extract)
+ * cannot be checked ahead: a letter the font lacks is drawn by the system's fallback font.
  */
 object HandFont {
     /** ISO 15924 codes of the scripts the hand font covers. */
@@ -29,8 +38,10 @@ object HandFont {
     val family: FontFamily = FontFamily(Font(R.font.hand_regular, FontWeight.Normal))
 
     /**
-     * Hand-font sizes are scaled up against Material's type scale: the hand font's x-height
-     * is 0.33 em, the system sans' about 0.53 em, and titles are lowercase.
+     * Hand-font sizes are scaled up against Material's type scale: the hand font's lowercase
+     * letters are about 0.35 em high, the system sans' about 0.53 em, and most text is lowercase
+     * (titles all of it). Its capitals and digits are as tall as the sans', so they come out
+     * larger.
      */
     const val SIZE_SCALE: Float = 1.45f
 

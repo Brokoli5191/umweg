@@ -11,7 +11,7 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
    marked `translatable="false"`.
 2. In `core/design/src/main/res/values-<lang>/strings.xml`, set
    - `ui_script` to the ISO 15924 code of the language's script (`Latn`, `Cyrl`, `Grek`,
-     `Arab`, …). It picks the font for titles and buttons.
+     `Arab`, …). It picks the font for all of the app's text.
    - `ui_language` to the language's ISO 639 code (`fr`, `it`, …). Search results, walking
      directions and map labels are asked for in this language; services that do not have it
      fall back to local names or English.
