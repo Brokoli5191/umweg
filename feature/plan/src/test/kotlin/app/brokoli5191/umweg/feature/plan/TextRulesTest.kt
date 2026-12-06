@@ -52,7 +52,7 @@ class TextRulesTest {
 
     private fun layoutOf(tag: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and androidx.compose.ui.test.hasText(tag, substring = true))
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and androidx.compose.ui.test.hasText(tag, substring = true), useUnmergedTree = true)
             .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         return layouts.single()
     }

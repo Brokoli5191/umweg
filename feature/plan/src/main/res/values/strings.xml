@@ -34,8 +34,6 @@
     <string name="plan_locating">Finding where you are…</string>
     <!-- Route status while the route is being planned. -->
     <string name="plan_planning">Drawing the way…</string>
-    <!-- Route summary: %1$s distance ("3.4 km"), %2$s walking time ("41 min"), %3$s the extra time (plan_extra, or detour_direct when there is none). -->
-    <string name="plan_summary">%1$s&#160;· %2$s&#160;· %3$s</string>
     <!-- Extra walking time of the detour over the direct way. %1$s is a duration, e.g. "6 min". -->
     <string name="plan_extra">+%1$s&#160;detour</string>
     <!-- Plan screen: the start button, sets off on the planned walk. Shown in the hand font, lowercase. -->

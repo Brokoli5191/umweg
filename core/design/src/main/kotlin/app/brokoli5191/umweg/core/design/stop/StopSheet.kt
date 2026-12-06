@@ -75,6 +75,7 @@ import app.brokoli5191.umweg.core.design.component.skeletonStatus
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.plainLanguageCode
 import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.text.uiLanguageCode
@@ -241,13 +242,14 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         Spacer(Modifier.height(4.dp))
         Column {
             SourceLine(sourceLine(stop.attribution, from = true), stop.attribution.link)
-            stop.attribution.notice?.let { SourceLine(it, link = null) }
+            stop.attribution.notice?.let { SourceLine(listOf(it), link = null) }
             stop.text?.credit?.let { credit ->
-                SourceLine(stringResource(R.string.stop_text_from, sourceLine(credit, from = false)), credit.link)
+                val parts = sourceLine(credit, from = false)
+                SourceLine(listOf(stringResource(R.string.stop_text_from, parts.first())) + parts.drop(1), credit.link)
             }
             if (image != null) {
                 val author = image.credit?.let { stringResource(R.string.stop_picture_by, it) } ?: stringResource(R.string.stop_picture)
-                SourceLine(stringResource(R.string.stop_source_license, author, image.license.orEmpty().unbreakable()), image.page)
+                SourceLine(listOfNotNull(author, image.license?.unbreakable()), image.page)
             }
         }
     }
@@ -280,14 +282,14 @@ internal fun uiListLocale(configured: Locale, uiLanguage: String): Locale {
     return if (configured.language == language) configured else Locale.forLanguageTag(language)
 }
 
-/** "from Wikipedia · CC BY-SA 4.0", or with [from] false just "Wikipedia · CC BY-SA 4.0". */
+/** The parts of "from Wikipedia · CC BY-SA 4.0", or with [from] false of "Wikipedia · CC BY-SA 4.0". */
 @Composable
-private fun sourceLine(attribution: Attribution, from: Boolean): String {
+private fun sourceLine(attribution: Attribution, from: Boolean): List<String> {
     val name = when (attribution.source) {
         SourceKind.Wikipedia -> stringResource(R.string.source_wikipedia)
         SourceKind.OpenStreetMap -> stringResource(R.string.source_openstreetmap)
         SourceKind.CityData -> attribution.name.orEmpty()
-        SourceKind.Curated -> return stringResource(R.string.stop_picked, stringResource(R.string.app_name))
+        SourceKind.Curated -> return listOf(stringResource(R.string.stop_picked, stringResource(R.string.app_name)))
     }
     val source = when {
         !from -> name
@@ -295,15 +297,18 @@ private fun sourceLine(attribution: Attribution, from: Boolean): String {
         attribution.source == SourceKind.OpenStreetMap -> stringResource(R.string.stop_from_openstreetmap)
         else -> stringResource(R.string.stop_from_dataset, name)
     }
-    return attribution.license?.let { stringResource(R.string.stop_source_license, source, it.unbreakable()) } ?: source
+    return listOfNotNull(source, attribution.license?.unbreakable())
 }
 
-/** A source line; one with a [link] is a 48 dp row that opens the page at the source in the browser. */
+/**
+ * A source line made of [parts] (a source, its license), set as blocks where they do not fit on
+ * one line; one with a [link] is a 48 dp row that opens the page at the source in the browser.
+ */
 @Composable
-internal fun SourceLine(text: String, link: String?) {
+internal fun SourceLine(parts: List<String>, link: String?) {
     val colors = UmwegTheme.colors
     if (link == null) {
-        Text(text, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
+        PartsText(parts, MaterialTheme.typography.labelMedium, colors.inkMuted, Modifier.padding(vertical = 4.dp))
         return
     }
     val open = rememberLinkOpener()
@@ -314,7 +319,7 @@ internal fun SourceLine(text: String, link: String?) {
             .clickable(onClickLabel = linkClickLabel(LinkKind.Page), role = Role.Button) { open(link) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.pen)
+        PartsText(parts, MaterialTheme.typography.labelMedium, colors.pen, Modifier.weight(1f).padding(vertical = 4.dp))
         Spacer(Modifier.width(8.dp))
         GlyphIcon(Glyph.UiExternalLink, contentDescription = null, tint = colors.inkMuted, size = LinkGlyphSize)
     }

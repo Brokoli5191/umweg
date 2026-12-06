@@ -79,7 +79,7 @@ fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier
             if (notice.texts.isEmpty() && url != null) {
                 item(key = "link") {
                     Spacer(Modifier.height(SectionGap))
-                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = url, link = url, kind = LinkKind.License))
+                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = listOf(url), link = url, kind = LinkKind.License))
                 }
             } else if (notice.texts.isNotEmpty()) {
                 item(key = "text") { Section(R.string.licenses_text_title) {} }

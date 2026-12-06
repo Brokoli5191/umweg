@@ -1,0 +1,96 @@
+package app.brokoli5191.umweg.core.design.text
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import app.brokoli5191.umweg.core.design.R
+import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Parts joined by a separator on one line, and set as blocks with none where they do not fit. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h640dp")
+class PartsTextTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun partsFillLinesAndNeverLeaveASeparatorAtAnEnd() {
+        assertEquals(listOf(0..2), breakIntoLines(listOf(10, 10, 10), 5, 100).map { it.range })
+        assertEquals(listOf(0..1, 2..2), breakIntoLines(listOf(40, 40, 40), 10, 100).map { it.range })
+        assertEquals(listOf(0..0, 1..1, 2..2), breakIntoLines(listOf(90, 90, 90), 10, 100).map { it.range })
+        assertEquals(listOf(0..0), breakIntoLines(listOf(500), 10, 100).map { it.range })
+    }
+
+    private fun checkAt(scale: Float, widthDp: Int, parts: List<String>) {
+        compose.setContent {
+            UmwegTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = scale)) {
+                    Box(Modifier.width(widthDp.dp)) {
+                        PartsText(parts, MaterialTheme.typography.bodyLarge, UmwegTheme.colors.ink)
+                    }
+                }
+            }
+        }
+        val separator = context.getString(R.string.parts_separator)
+        val nodes = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a text") { it.config.getOrNull(SemanticsProperties.Text) != null }, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        // The container's own text comes first; its children are the parts and the separators.
+        val children = nodes.drop(1)
+        val separators = children.filter { it.layoutInfo.isPlaced && it.config[SemanticsProperties.Text].single().text == separator }.map { it.boundsInRoot }
+        val blocks = children.filter { it.config[SemanticsProperties.Text].single().text != separator }.map { it.boundsInRoot }
+        assertEquals(parts.size, blocks.size)
+        val lines = blocks.map { it.top }.distinct().size
+        assertEquals("a separator between two parts of a line", blocks.size - lines, separators.size)
+        for (sep in separators) {
+            assertTrue("a part ends at the separator", blocks.any { near(it.right, sep.left) && sameLine(it, sep) })
+            assertTrue("a part starts at the separator", blocks.any { near(it.left, sep.right) && sameLine(it, sep) })
+        }
+        val windowPx = widthDp * compose.density.density
+        assertTrue("every block lies in the window", blocks.all { it.right <= windowPx + 1 })
+        // At the large size on a narrow window they cannot all share a line.
+        if (scale >= 2f) assertTrue("the parts are set on more than one line", blocks.map { it.top }.distinct().size > 1)
+    }
+
+    private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 1.5f
+
+    private fun sameLine(a: Rect, b: Rect) = a.top < b.bottom && b.top < a.bottom
+
+    private val english = listOf("3.4 km", "41 min", "+12 min detour")
+    private val german = listOf("3,4 km", "41 Min.", "+12 Min. Umweg")
+
+    @Test
+    fun englishPartsAtNormalSizeOnASmallPhone() = checkAt(1f, 320, english)
+
+    @Test
+    fun englishPartsAtLargeSizeOnASmallPhone() = checkAt(2f, 320, english)
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun germanPartsAtNormalSizeOnASmallPhone() = checkAt(1f, 320, german)
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun germanPartsAtLargeSizeOnASmallPhone() = checkAt(2f, 320, german)
+}

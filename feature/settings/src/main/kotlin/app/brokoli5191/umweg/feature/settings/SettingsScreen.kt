@@ -74,6 +74,7 @@ import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
 import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.text.uiLanguageCode
@@ -260,7 +261,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_code),
-                    detail = stringResource(R.string.credits_code_detail, stringResource(R.string.credits_license_gpl).unbreakable()),
+                    detail = listOf(stringResource(R.string.credits_code_detail, stringResource(R.string.credits_license_gpl).unbreakable())),
                     link = state.repoUrl.takeIf { it.isNotEmpty() },
                 ),
             )
@@ -268,7 +269,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_artwork),
-                    detail = stringResource(R.string.credits_artwork_detail, app, stringResource(R.string.credits_license_cc_by_sa).unbreakable()),
+                    detail = listOf(stringResource(R.string.credits_artwork_detail, app, stringResource(R.string.credits_license_cc_by_sa).unbreakable())),
                     link = stringResource(R.string.credits_link_cc_by_sa),
                     kind = LinkKind.License,
                 ),
@@ -276,7 +277,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_font),
-                    detail = stringResource(R.string.credits_font_detail, app, stringResource(R.string.credits_license_ofl).unbreakable()),
+                    detail = listOf(stringResource(R.string.credits_font_detail, app, stringResource(R.string.credits_license_ofl).unbreakable())),
                     link = stringResource(R.string.credits_link_ofl),
                     kind = LinkKind.License,
                 ),
@@ -314,12 +315,10 @@ internal fun CityCredits(pack: CityPack) {
             val name = source.names.inLanguage(languages)
             // A license name is one unit: it is never broken over two lines.
             val licenseName = source.license.unbreakable()
-            val license = source.shownNotice(pack)
-                ?.let { stringResource(DesignR.string.stop_source_license, it, licenseName) } ?: licenseName
-            CreditLine(Credit(name, license, source.link))
+            CreditLine(Credit(name, listOfNotNull(source.shownNotice(pack), licenseName), source.link))
         }
         for (line in pack.attribution) {
-            CreditLine(Credit(line.text, line.license?.unbreakable(), line.url))
+            CreditLine(Credit(line.text, listOfNotNull(line.license?.unbreakable()), line.url))
         }
     }
 }
@@ -532,9 +531,9 @@ internal fun CreditLine(credit: Credit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(credit.name, style = MaterialTheme.typography.bodyLarge, color = if (link == null) colors.ink else colors.pen)
-            if (!credit.detail.isNullOrEmpty()) {
+            if (credit.detail.isNotEmpty()) {
                 // No automatic hyphens: they would cut a name in the detail ("OpenStreet-Map").
-                Text(credit.detail, style = MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted)
+                PartsText(credit.detail, MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None), colors.inkMuted)
             }
         }
         if (link != null) {

@@ -204,9 +204,10 @@ class WalkLayoutTest {
     fun onItsSideAtLargeTextTheBarIsWholeTheTitleReadableAndTheMapKeepsItsRoom() {
         val state = walking(41, ExtraTime.Left(372.0)).copy(passing = stop())
         show(state, 891, 411, 2f)
+        // The line's text and, in the unmerged tree, its parts: the lowest is the second line.
         val arrival = compose.onAllNodes(SemanticsMatcher("the arrival line") { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("arrive") } == true
-        }, useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
+        }, useUnmergedTree = true).fetchSemanticsNodes().maxByOrNull { it.boundsInRoot.bottom }!!.boundsInRoot
         val end = compose.onNodeWithContentDescription("End walk", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the end button is inside the window: ${end.bottom}", end.bottom <= 411f)
         assertTrue("the bar's second line is inside the window: ${arrival.bottom}", arrival.bottom <= 411f)

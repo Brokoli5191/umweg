@@ -59,8 +59,10 @@
     <string name="stop_from_dataset">from the data set “%1$s”</string>
     <!-- A place picked by hand. %1$s is the app name. -->
     <string name="stop_picked">picked for %1$s</string>
-    <!-- A source and its license: %1$s the source ("from Wikipedia"), %2$s the license ("CC BY-SA 4.0"). -->
-    <string name="stop_source_license">%1$s · %2$s</string>
+    <!-- Between the parts of one line ("3.4 km · 41 min · direct") where they fit on it; a part is
+         set on a line of its own, with no separator, where they do not. No-break spaces keep it
+         with its neighbors. -->
+    <string name="parts_separator">&#160;·&#160;</string>
     <!-- The text comes from another source than the place. %1$s is that source with its license, e.g. "Wikipedia · CC BY-SA 4.0". -->
     <string name="stop_text_from">text: %1$s</string>
     <!-- Credit for the picture: %1$s is its author. -->

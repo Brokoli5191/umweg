@@ -127,6 +127,7 @@ import app.brokoli5191.umweg.core.design.stop.StopSheet
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.Wordmark
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlinx.coroutines.flow.drop
@@ -701,9 +702,8 @@ private fun RouteSummary(
                     } else {
                         stringResource(R.string.plan_extra, Formats.duration(route.extraSeconds, locale))
                     }
-                    Text(
-                        text = stringResource(
-                            R.string.plan_summary,
+                    PartsText(
+                        parts = listOf(
                             Formats.distance(route.route.lengthMeters, locale, units),
                             Formats.duration(route.route.durationSeconds, locale),
                             extra,

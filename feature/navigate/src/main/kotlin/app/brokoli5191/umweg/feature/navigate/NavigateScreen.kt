@@ -114,6 +114,7 @@ import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
@@ -555,8 +556,8 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
                         color = colors.ink,
                         maxLines = 1,
                     )
-                    Text(
-                        text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival)),
+                    PartsText(
+                        parts = listOf(Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival)),
                         style = numbers(type.bodyMedium),
                         color = colors.inkMuted,
                         maxLines = 2,

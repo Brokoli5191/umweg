@@ -32,7 +32,7 @@ class SourceLineTest {
 
     @Test
     fun aSourceLineOpensAPageInTheBrowser() {
-        compose.setContent { UmwegTheme { SourceLine("from Wikipedia", "https://example.org/page") } }
+        compose.setContent { UmwegTheme { SourceLine(listOf("from Wikipedia"), "https://example.org/page") } }
         assertEquals("open in browser", clickLabel("from Wikipedia"))
         assertEquals(context.getString(R.string.link_open_page), clickLabel("from Wikipedia"))
     }

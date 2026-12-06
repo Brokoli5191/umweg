@@ -19,7 +19,6 @@
     <string name="plan_detour_heading">wie viel Umweg darf\'s sein?</string>
     <string name="plan_locating">Ich suche deinen Standort…</string>
     <string name="plan_planning">Ich zeichne den Weg…</string>
-    <string name="plan_summary">%1$s&#160;· %2$s&#160;· %3$s</string>
     <string name="plan_extra">+%1$s&#160;Umweg</string>
     <string name="plan_start">loswandern</string>
     <string name="plan_failed_no_start">Ich weiß nicht, wo du bist. Gib oben einen Start ein.</string>
