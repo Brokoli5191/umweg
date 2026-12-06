@@ -306,5 +306,5 @@ Start with milestone 1. Do not ask for confirmation between milestones unless a 
 
 ### Font
 - `design/font/hand_regular.ttf` ("Umweg Hand", owner's handwriting), version 1.100.
-- Covers: printable ASCII except `{ }`; the Latin-1 letters (À–ÿ incl. Æ Ø Ç Þ Ð Ñ) and `¡ § ¨ © « ° ´ · » ¿ ×`; Latin Extended-A except ĸ ŉ Ŋ ŋ ſ (so Œ œ Ĳ ĳ Ŀ ŀ are in); Ș ș Ț ț; ȷ ˚ ẞ; `‐ ‑ – — − ‘ ’ ‚ “ ” „ … €`. Digits are tabular (one advance width). Not covered: `{ }`, the other Latin-1 signs (`¢ £ ¥ ® ± ÷ ²` …), ĸ ŉ Ŋ ŋ ſ, and everything beyond these blocks (Greek, Cyrillic, Vietnamese, …). For each further language, either extend the font or name an override font in `docs/ASSETS.md`. The font-coverage test enforces this.
+- Covers: printable ASCII except `{ }`; the Latin-1 letters (À–ÿ incl. Æ Ø Ç Þ Ð Ñ) and `¡ § ¨ © « ° ´ · » ¿ ×`; Latin Extended-A except ĸ ŉ Ŋ ŋ ſ (so Œ œ Ĳ ĳ Ŀ ŀ are in); Ș ș Ț ț; ȷ ˚ ẞ; `‐ ‑ – — − ‘ ’ ‚ “ ” „ … €`. Digits are proportional; the tabular forms (one advance width) come with the OpenType feature `tnum`. Not covered: `{ }`, the other Latin-1 signs (`¢ £ ¥ ® ± ÷ ²` …), ĸ ŉ Ŋ ŋ ſ, and everything beyond these blocks (Greek, Cyrillic, Vietnamese, …). For each further language, either extend the font or name an override font in `docs/ASSETS.md`. The font-coverage test enforces this.
 - A single weight.

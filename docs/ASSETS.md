@@ -134,7 +134,8 @@ once in ink.
 
 - Covers: printable ASCII except `{ }`; the Latin-1 letters (À–ÿ incl. Æ Ø Ç Þ Ð Ñ) and
   `¡ § ¨ © « ° ´ · » ¿ ×`; Latin Extended-A except ĸ ŉ Ŋ ŋ ſ (so Œ œ Ĳ ĳ Ŀ ŀ are in);
-  Ș ș Ț ț; ȷ ˚ ẞ; `‐ ‑ – — − ‘ ’ ‚ “ ” „ … €`. Digits are tabular (one advance width).
+  Ș ș Ț ț; ȷ ˚ ẞ; `‐ ‑ – — − ‘ ’ ‚ “ ” „ … €`. Digits are proportional; the tabular forms
+  (one advance width) come with the OpenType feature `tnum`.
   Not covered: `{ }`, the other Latin-1 signs (`¢ £ ¥ ® ± ÷ ²` …), ĸ ŉ Ŋ ŋ ſ, and everything
   beyond these blocks (Greek, Cyrillic, Vietnamese, …).
 - Regenerated from the scans and the owner's photo by `design/tools/font/` (see `design/README.md`).
