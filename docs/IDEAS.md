@@ -120,9 +120,10 @@ the owner decides.
   is German) without saying its language, so TalkBack reads it in the voice of the UI language. A
   `language` field next to the notice in the pack would let the app mark it.
 - **More map while passing at large text.** At 200 % text on a 360 × 640 dp phone the walk's
-  bottom bar takes about 260 dp, and the "you're passing" card keeps its least above it (its
+  bottom bar takes about 240 dp, and the "you're passing" card keeps its least above it (its
   picture and one line of the title, without its label or category), past the half of the
-  window the two may otherwise take: about 110 dp of map are left, 75 dp on a phone on its side.
+  window the two may otherwise take: about 140 dp of map are left between the banner and the
+  card, 80 dp on a phone on its side (gallery, `walk-passing-*-2.0-small` and `-phoneland`).
   The extra time could join the line above it when it moves under the time left ("+6 min
   detour" on one line), which would give the map back some 40 dp.
 - **The chosen look from the first moment on Android 9 to 11.** Before Android 12 the system
