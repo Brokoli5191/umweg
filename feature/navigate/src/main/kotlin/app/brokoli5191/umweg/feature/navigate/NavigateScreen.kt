@@ -16,8 +16,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,7 +58,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -69,17 +75,21 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -105,6 +115,8 @@ import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.flow.drop
 
 /**
@@ -215,9 +227,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                     )
                 }
             }
-            // At most half the window, so the map keeps room; the bar is measured first and is
-            // never cut, the card above it gives way (in landscape at large text, mainly).
-            Column(Modifier.heightIn(max = windowHeight * BottomShare).onSizeChanged { bottomHeight = it.height }) {
+            BottomStack(windowHeight * BottomShare, Modifier.onSizeChanged { bottomHeight = it.height }) {
                 AnimatedContent(
                     targetState = state.passing.takeUnless { state.arrived },
                     transitionSpec = {
@@ -225,7 +235,6 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                         (slideInVertically(rise) { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut()) using SizeTransform(clip = false)
                     },
                     contentKey = { it?.id },
-                    modifier = Modifier.weight(1f, fill = false),
                     label = "passing",
                 ) { stop ->
                     if (stop != null) PassingCard(stop, onClick = { actions.onStopClick(stop.id) })
@@ -381,11 +390,40 @@ private fun MapButtons(state: NavigateUiState, actions: NavigateActions, modifie
     }
 }
 
-/** "You're passing": picture, title and category of the stop within reach; opens its sheet. */
+/**
+ * The passing card above the bar, which takes at most [cap] together with it, so the map keeps
+ * room. The bar is measured first and is never cut; the card gives way, down to the least it
+ * can show (its picture and one line of the stop's title), which it keeps even beyond the cap,
+ * over the map's room: on a small phone or one on its side at large text.
+ */
+@Composable
+private fun BottomStack(cap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val (card, bar) = measurables
+        val height = constraints.maxHeight
+        val most = min(cap.roundToPx(), height)
+        val loose = constraints.copy(minHeight = 0)
+        val barPlaceable = bar.measure(loose.copy(maxHeight = most))
+        val least = card.minIntrinsicHeight(constraints.maxWidth)
+        val room = max(most - barPlaceable.height, least).coerceAtMost(height - barPlaceable.height).coerceAtLeast(0)
+        val cardPlaceable = card.measure(loose.copy(maxHeight = room))
+        layout(constraints.maxWidth, cardPlaceable.height + barPlaceable.height) {
+            cardPlaceable.place(0, 0)
+            barPlaceable.place(0, cardPlaceable.height)
+        }
+    }
+}
+
+/**
+ * "You're passing": picture, title and category of the stop within reach; opens its sheet. With
+ * little room (large text) the card gives up its label first, then the category, then the
+ * title's second line ([PassingTexts]).
+ */
 @Composable
 private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val category = stop.category.displayLabel()
+    val label = stringResource(R.string.nav_passing)
     val shape = MaterialTheme.shapes.large
     Row(
         modifier
@@ -395,21 +433,81 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                // The label is said first, shown or not (a text that is not placed is said last).
+                text = AnnotatedString(label)
+            }
             .clickable(onClickLabel = stringResource(R.string.nav_open_stop), role = Role.Button, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Thumbnail(stop)
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.nav_passing), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
+        PassingTexts(Modifier.weight(1f)) {
+            Text(label, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
             HandTitle(stop.title(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
             if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
         }
     }
+}
+
+/**
+ * The label, the title and the category of the passing card, one under the other, in the height
+ * the card has. When they do not all fit, the label is left out first, then the category; the
+ * title keeps what is left, at least one line (ellipsized). A text left out is still measured,
+ * only not placed: it stays part of what the card says to a screen reader (the label is said by
+ * the card itself). The least height, one line of the title, is the [BottomStack]'s measure of
+ * how small the card may get.
+ */
+@Composable
+private fun PassingTexts(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier, PassingTextsPolicy)
+}
+
+private object PassingTextsPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val label = measurables[0]
+        val title = measurables[1]
+        val category = measurables.getOrNull(2)
+        val width = constraints.maxWidth
+        val room = constraints.maxHeight
+        val loose = Constraints(maxWidth = width)
+        val labelPlaceable = label.measure(loose)
+        val categoryPlaceable = category?.measure(loose)
+        val categoryHeight = categoryPlaceable?.height ?: 0
+        val titleHeight = title.minIntrinsicHeight(width)
+        val withLabel = room == Constraints.Infinity || labelPlaceable.height + titleHeight + categoryHeight <= room
+        val withCategory = withLabel || titleHeight + categoryHeight <= room
+        val titleRoom = when (room) {
+            Constraints.Infinity -> room
+            else -> room - (if (withLabel) labelPlaceable.height else 0) - (if (withCategory) categoryHeight else 0)
+        }
+        val titlePlaceable = title.measure(Constraints(maxWidth = width, maxHeight = titleRoom.coerceAtLeast(0)))
+        val placeables = listOfNotNull(labelPlaceable.takeIf { withLabel }, titlePlaceable, categoryPlaceable?.takeIf { withCategory })
+        return layout(width, placeables.sumOf { it.height }.coerceIn(constraints.minHeight, room)) {
+            var y = 0
+            for (placeable in placeables) {
+                placeable.place(0, y)
+                y += placeable.height
+            }
+        }
+    }
+
+    /** One line of the title: at an unbounded width it takes one. */
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables[1].minIntrinsicHeight(Constraints.Infinity)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables.sumOf { it.maxIntrinsicHeight(width) }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOf { it.minIntrinsicWidth(height) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOf { it.maxIntrinsicWidth(height) }
 }
 
 /** The stop's picture once its license is known, else its category glyph. */
@@ -595,5 +693,8 @@ private val MapButtonMargin = 12.dp
 private val ThumbnailSize = 56.dp
 private val PanelRadius = 28.dp
 
-/** The most of the window the card and the bar may take together, so the map keeps room. */
+/**
+ * The most of the window the card and the bar may take together, so the map keeps room; only the
+ * least of the card goes beyond it ([BottomStack]).
+ */
 private const val BottomShare = 0.5f

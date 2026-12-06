@@ -159,18 +159,58 @@ class WalkLayoutTest {
         assertTrue("on the same line", extra.top < time.bottom && extra.bottom > time.top)
     }
 
-    private fun stop() = Poi("p", Category.Historic, TestWalk.start, Attribution(SourceKind.OpenStreetMap), name = "Denkmal für die Gefallenen der Gemeinde Oberhaching-Deisenhofen")
+    private val name = "Denkmal für die Gefallenen der Gemeinde Oberhaching-Deisenhofen"
+
+    private fun stop() = Poi("p", Category.Historic, TestWalk.start, Attribution(SourceKind.OpenStreetMap), name = name)
+
+    /**
+     * The passing stop's title shows at least one whole line, inside the window and above the
+     * bar, and the card still says what it is, shown or not.
+     */
+    private fun assertTitleReadable(heightDp: Int, timeLeft: String) {
+        val title = compose.onNodeWithText(name.lowercase(), useUnmergedTree = true).fetchSemanticsNode()
+        val layout = layouts().single { it.first == name.lowercase() }.second
+        // A long title ends in an ellipsis; the lines it shows are whole.
+        assertTrue("the title has a line", layout.lineCount >= 1)
+        assertTrue("the title's lines fit its box", layout.multiParagraph.height <= layout.size.height + 0.5f)
+        val time = compose.onNodeWithText(timeLeft, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the title is above the bar: ${title.boundsInRoot.bottom} > ${time.top}", title.boundsInRoot.bottom <= time.top)
+        assertTrue("the title is inside the window", title.boundsInRoot.top >= 0f && title.boundsInRoot.bottom <= heightDp)
+        // What the card leaves out at large text it still says.
+        val label = RuntimeEnvironment.getApplication().getString(R.string.nav_passing)
+        val said = compose.onNodeWithText(label).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals("the label, the title and the category: $said", 3, said.size)
+        assertEquals(label, said[0])
+        assertEquals(name.lowercase(), said[1])
+    }
+
+    private fun checkPassingAt2(locale: Locale) {
+        val state = walking(41, ExtraTime.Left(372.0)).copy(passing = stop())
+        show(state, 360, 640, 2f)
+        assertTitleReadable(640, Formats.duration(state.remainingSeconds, locale))
+        assertWhole(Formats.duration(state.remainingSeconds, locale))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun inEnglishOnASmallPhoneAtLargeTextThePassingTitleStaysReadable() = checkPassingAt2(Locale.ENGLISH)
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun inGermanOnASmallPhoneAtLargeTextThePassingTitleStaysReadable() = checkPassingAt2(Locale.GERMAN)
 
     @Test
     @Config(qualifiers = "w891dp-h411dp")
-    fun onItsSideAtLargeTextTheBarIsWholeAndTheMapKeepsItsRoom() {
-        show(walking(41, ExtraTime.Left(372.0)).copy(passing = stop()), 891, 411, 2f)
+    fun onItsSideAtLargeTextTheBarIsWholeTheTitleReadableAndTheMapKeepsItsRoom() {
+        val state = walking(41, ExtraTime.Left(372.0)).copy(passing = stop())
+        show(state, 891, 411, 2f)
         val arrival = compose.onAllNodes(SemanticsMatcher("the arrival line") { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("arrive") } == true
         }, useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
         val end = compose.onNodeWithContentDescription("End walk", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the end button is inside the window: ${end.bottom}", end.bottom <= 411f)
         assertTrue("the bar's second line is inside the window: ${arrival.bottom}", arrival.bottom <= 411f)
+        assertTitleReadable(411, Formats.duration(state.remainingSeconds, Locale.ENGLISH))
         val eye = compose.onNodeWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         // The map is what lies above the bottom stack.
         assertTrue("the map keeps room: it ends at ${eye.bottom + 12}", eye.bottom + 12 >= 411 * 0.45f)

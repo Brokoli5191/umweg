@@ -120,6 +120,20 @@ private fun ArrivedGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.a
 @Composable
 private fun PassingGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
 
+// At large text the card keeps its picture and a line of the title.
+
+@Preview(name = "passing, 360x640, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun PassingLargeFontPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
+
+@Preview(name = "passing, night, 891x411, font 2.0, de", showBackground = true, widthDp = 891, heightDp = 411, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingLandscapeLargeFontNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passing)
+
+@Preview(name = "passing, grey, 360x640, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingLargeFontGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
+
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
