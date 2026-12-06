@@ -137,10 +137,6 @@ the owner decides.
   theme the app set last (UmwegActivity), on every start but the first after installing.
   `android:windowDisablePreview` would hide the wrong ground on the older versions, at the
   price of a start that shows nothing until the app has drawn.
-- **The attribution list in grey.** MapLibre's list of the map's sources (the "i") writes its
-  entries in MapLibre's own blue (`#1E8CAB`) in every look, grey included. The color is a
-  resource, not a theme attribute: replacing it for night mode would change dark as well, so a
-  white list in grey alone would need the app to draw the list itself.
 - **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
   `walk.json`); a grey one would need that key to name the look.
 - **A picture that does not load, in grey.** A stop's picture that fails to load leaves its box

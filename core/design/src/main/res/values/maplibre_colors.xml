@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MapLibre writes the entries of its attribution list (the "i") in its own blue, #1E8CAB, which
+     fails 4.5:1 on the raised paper in light (3.82:1) and in dark (4.31:1). The app's resource
+     wins over the library's. The color is also MapLibre's fallback for the attribution icon's tint
+     and for colorPrimary, both of which the app sets itself. The grey appearance runs in night
+     mode, so it takes the values-night one: the pen of the dark palette, 7:1 on black. -->
+<resources>
+    <color name="maplibre_blue">@color/umweg_pen</color>
+</resources>
