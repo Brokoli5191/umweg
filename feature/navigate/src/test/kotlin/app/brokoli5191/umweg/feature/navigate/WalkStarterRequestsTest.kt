@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,7 @@ class WalkStarterRequestsTest {
     private fun show() {
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry.owner) {
-                UmwegTheme {
+                UmwegTheme(Palette.Light) {
                     starter = rememberWalkStarter(session)
                 }
             }
@@ -109,6 +110,8 @@ class WalkStarterRequestsTest {
         answer(emptyMap<String, Boolean>())
 
         compose.onNodeWithText(context.getString(R.string.nav_needs_precise_location)).assertIsDisplayed()
+        // It says why the walk cannot start: a failure, in red ink.
+        assertEquals(Palette.Light.colors.error, compose.onNodeWithText(context.getString(R.string.nav_needs_precise_location)).textColor())
         assertEquals(NavigationState.Idle, session.state.value)
 
         start()

@@ -193,6 +193,40 @@ private fun RoughStartGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.ro
 @Composable
 private fun PlacesFailedLargeFontGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.placesFailed)
 
+// Failures are in red ink in every appearance (docs/SPEC.md, section 2); "nothing found" is not one.
+
+@Preview(name = "search failed, paper", showBackground = true)
+@Composable
+private fun SearchFailedPaperPreview() = PlanPreview(Palette.Light, PreviewStates.searchFailed)
+
+@Preview(name = "search failed, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SearchFailedNightPreview() = PlanPreview(Palette.Dark, PreviewStates.searchFailed)
+
+@Preview(name = "search failed, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SearchFailedGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.searchFailed)
+
+@Preview(name = "nothing found, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun NothingFoundPaperPreview() = PlanPreview(Palette.Light, PreviewStates.nothingFound)
+
+@Preview(name = "no way, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun NoRoutePaperPreview() = PlanPreview(Palette.Light, PreviewStates.noRoute)
+
+@Preview(name = "no way, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoRouteNightPreview() = PlanPreview(Palette.Dark, PreviewStates.noRoute)
+
+@Preview(name = "no way, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoRouteGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.noRoute)
+
+@Preview(name = "too far, paper", showBackground = true)
+@Composable
+private fun TooFarPaperPreview() = PlanPreview(Palette.Light, PreviewStates.tooFar)
+
 @Preview(name = "suggestions, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun SuggestionsPseudoPreview() = PlanPreview(Palette.Light, PreviewStates.suggestions)
@@ -226,6 +260,11 @@ private object PreviewStates {
             Place("preview:3", "Elm Gallery", listOf("Tarn Row 12", "Brightwater"), LatLon(47.02, 9.04)),
         ),
     )
+
+    /** The search did not answer. */
+    val searchFailed = PlanUiState(destinationQuery = "Elm", editing = PlanField.Destination, search = SearchStatus.Failed)
+
+    val nothingFound = searchFailed.copy(search = SearchStatus.NoResults)
 
     val route = PlanUiState(
         destinationQuery = there.name,
@@ -293,6 +332,10 @@ private object PreviewStates {
     val noPosition = noStart.copy(locationAccess = LocationAccess.Granted)
 
     val offline = route.copy(route = RouteState.Failed(RouteFailure.Unavailable))
+
+    val noRoute = route.copy(route = RouteState.Failed(RouteFailure.NoRoute))
+
+    val tooFar = route.copy(route = RouteState.Failed(RouteFailure.TooFar))
 }
 
 private object PreviewActions : PlanActions {

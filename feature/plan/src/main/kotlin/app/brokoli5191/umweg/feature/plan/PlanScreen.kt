@@ -492,7 +492,8 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: 
                         text = text,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = colors.inkMuted,
+                        // A search that did not answer is a failure, in red ink; "nothing found" is not.
+                        color = if (status == R.string.plan_search_failed) colors.error else colors.inkMuted,
                     )
                 }
             }
@@ -605,7 +606,12 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
         val note = (state.route as? RouteState.Ready)?.note
         if (note != null) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(stringResource(note.message), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = UmwegTheme.colors.inkMuted)
+                Text(
+                    text = stringResource(note.message),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (note.isError) UmwegTheme.colors.error else UmwegTheme.colors.inkMuted,
+                )
                 if (note == RouteNote.PlacesFailed) {
                     InkButton(stringResource(R.string.plan_retry), onClick = actions::onRetry, seed = RETRY_SEED, modifier = Modifier.padding(top = 8.dp), enabled = !state.replanning)
                 }
@@ -694,7 +700,12 @@ private fun RouteSummary(
                         color = if (replanning) colors.inkMuted else colors.ink,
                     )
                 }
-                is RouteState.Failed -> Text(stringResource(route.reason.message), live.padding(vertical = 4.dp), style = style, color = colors.ink)
+                is RouteState.Failed -> Text(
+                    text = stringResource(route.reason.message),
+                    modifier = live.padding(vertical = 4.dp),
+                    style = style,
+                    color = if (route.reason.isError) colors.error else colors.ink,
+                )
             }
         }
         if (route is RouteState.Ready) {
@@ -727,6 +738,23 @@ private val RouteNote.message: Int
         RouteNote.PlacesFailed -> R.string.plan_note_places_failed
         RouteNote.TooLong -> R.string.plan_note_too_long
         RouteNote.NoPlaces -> R.string.plan_note_no_places
+    }
+
+/**
+ * Whether the walk is missing because something failed: the position, a service, the way. That
+ * line is in red ink (docs/SPEC.md, section 2). Being there already is no failure.
+ */
+private val RouteFailure.isError: Boolean
+    get() = when (this) {
+        RouteFailure.NoStart, RouteFailure.RoughStart, RouteFailure.NoRoute, RouteFailure.TooFar, RouteFailure.Unavailable -> true
+        RouteFailure.AlreadyThere -> false
+    }
+
+/** Whether the note says that something failed, in red ink, rather than how the walk is. */
+private val RouteNote.isError: Boolean
+    get() = when (this) {
+        RouteNote.PlacesFailed -> true
+        RouteNote.TooLong, RouteNote.NoPlaces -> false
     }
 
 /** Less extra time than this reads as "direct". */

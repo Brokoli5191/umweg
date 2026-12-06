@@ -43,7 +43,10 @@ data class UmwegColors(
     val penDim: Color,
     /** Hairlines. */
     val rule: Color,
-    /** Errors, in red ink. Not part of the spec's table; Material needs an error role. */
+    /**
+     * Red ink, for every note that reports a failure (docs/SPEC.md, section 2), in all three
+     * palettes; also Material's error role.
+     */
     val error: Color,
     val palette: Palette,
     /**
