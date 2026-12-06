@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Title of the settings page, in the hand font. -->
+    <!-- Title of the settings page. -->
     <string name="settings_title">settings</string>
     <!-- Content description of the back button on the settings pages. -->
     <string name="settings_back">Back</string>
 
     <!-- Section title: light, dark or grey. -->
     <string name="settings_appearance">appearance</string>
-    <!-- Appearance options, written in the hand font. Grey: white on black, the map in greys. -->
+    <!-- Appearance options. Grey: white on black, the map in greys. -->
     <string name="settings_appearance_light">light</string>
     <string name="settings_appearance_dark">dark</string>
     <string name="settings_appearance_grey">grey</string>
@@ -19,7 +19,7 @@
 
     <!-- Section title: which launcher icon the app has. -->
     <string name="settings_icon">app icon</string>
-    <!-- Launcher icon options, written in the hand font. -->
+    <!-- Launcher icon options. -->
     <string name="settings_icon_hand_drawn">hand-drawn</string>
     <string name="settings_icon_material">material</string>
     <string name="settings_icon_note">It can take a moment to show on your home screen.</string>
@@ -62,10 +62,10 @@
     <string name="credits_wikimedia">texts and pictures</string>
     <string name="credits_umweg">this app</string>
 
-    <!-- The credit lines write "Copyright", not the sign: the hand font has no ©, and every
-         string has to be in it (FontCoverageTest). -->
-    <!-- Credit lines that end in a license have it as an argument (credits_license_*), so the name is
-         kept on one line in code: its no-break hyphen is not in the hand font. -->
+    <!-- The credit lines write "Copyright" in words; their wording is the owner's. Every string has
+         to be in the hand font (FontCoverageTest). -->
+    <!-- Credit lines that end in a license have it as an argument (credits_license_*): the name is made
+         one unit in code (unbreakable), as are the names that come from the city packs. -->
     <string name="credits_license_odbl" translatable="false">ODbL 1.0</string>
     <string name="credits_license_cc_by_sa" translatable="false">CC BY-SA 4.0</string>
     <string name="credits_license_cc0" translatable="false">CC0 1.0</string>

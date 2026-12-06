@@ -19,7 +19,7 @@ import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
- * A button as an ink-outline pill: a hand-drawn line around a lowercase label in the title
+ * A button as an ink-outline pill: a hand-drawn line around a lowercase label in the hand
  * font (docs/SPEC.md, section 2). [seed] fixes the wobble of the line.
  */
 @Composable

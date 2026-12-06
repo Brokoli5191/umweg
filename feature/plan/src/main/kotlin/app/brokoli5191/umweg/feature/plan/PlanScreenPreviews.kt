@@ -211,6 +211,14 @@ private fun SearchFailedGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.
 @Composable
 private fun NothingFoundPaperPreview() = PlanPreview(Palette.Light, PreviewStates.nothingFound)
 
+@Preview(name = "nothing found, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NothingFoundNightPreview() = PlanPreview(Palette.Dark, PreviewStates.nothingFound)
+
+@Preview(name = "nothing found, grey, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NothingFoundGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.nothingFound)
+
 @Preview(name = "no way, paper, de", showBackground = true, locale = "de")
 @Composable
 private fun NoRoutePaperPreview() = PlanPreview(Palette.Light, PreviewStates.noRoute)
@@ -226,6 +234,14 @@ private fun NoRouteGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.noRou
 @Preview(name = "too far, paper", showBackground = true)
 @Composable
 private fun TooFarPaperPreview() = PlanPreview(Palette.Light, PreviewStates.tooFar)
+
+@Preview(name = "too far, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TooFarNightPreview() = PlanPreview(Palette.Dark, PreviewStates.tooFar)
+
+@Preview(name = "too far, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TooFarGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.tooFar)
 
 @Preview(name = "suggestions, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable

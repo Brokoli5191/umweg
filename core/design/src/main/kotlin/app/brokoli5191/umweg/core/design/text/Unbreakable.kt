@@ -10,8 +10,9 @@ const val UNBREAKABLE_WHOLE_LIMIT = 16
 
 /**
  * A license name that does not break over two lines: no-break spaces and no-break hyphens
- * ("CC BY-SA 4.0"). The no-break hyphen (U+2011) is not in the hand font, so it cannot be in a
- * string resource (FontCoverageTest); names are passed to the strings as arguments and made here.
+ * ("CC BY-SA 4.0"). The no-break hyphen (U+2011) is in the hand font (it draws the hyphen), so it
+ * could stand in a string resource; but licenses come from the city packs and the sources as plain
+ * text too, so names are passed to the strings as arguments and made here, all alike.
  *
  * A name longer than [UNBREAKABLE_WHOLE_LIMIT] can be wider than a line, and one made wholly
  * unbreakable then breaks at any letter. Of such a name the hyphens stay no-break, and only the

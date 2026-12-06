@@ -24,14 +24,14 @@
     <string name="nav_passing">you\'re passing</string>
     <!-- Accessibility: what tapping the card does. -->
     <string name="nav_open_stop">show details</string>
-    <!-- Heading at the destination. Shown in the hand font, lowercase. -->
+    <!-- Heading at the destination. Shown in lowercase. -->
     <string name="nav_arrived">arrived. that was lovely.</string>
     <!-- Under the heading at the destination: how many stops the walk went past. -->
     <plurals name="nav_arrived_stops">
         <item quantity="one">You passed %1$d place on the way.</item>
         <item quantity="other">You passed %1$d places on the way.</item>
     </plurals>
-    <!-- Button at the destination: back to planning. Shown in the hand font, lowercase. -->
+    <!-- Button at the destination: back to planning. Shown in lowercase. -->
     <string name="nav_done">done</string>
     <!-- Bottom bar: the arrival, %1$s a time of day formatted for the language ("2:35 PM"). -->
     <string name="nav_arrival">arrive&#160;%1$s</string>
@@ -57,18 +57,18 @@
 
     <!-- Before the first walk on Android 13 and later: why the app asks for notifications, one line. The system dialog follows. -->
     <string name="nav_ask_notifications">So you hear about the next turn and the places you pass, even with the screen off.</string>
-    <!-- Button in the line above: goes on to the system dialog. Shown in the hand font, lowercase. -->
+    <!-- Button in the line above: goes on to the system dialog. Shown in lowercase. -->
     <string name="nav_continue">continue</string>
-    <!-- Button that goes ahead without what was asked. Shown in the hand font, lowercase. -->
+    <!-- Button that goes ahead without what was asked. Shown in lowercase. -->
     <string name="nav_not_now">not now</string>
     <!-- The precise location was not allowed: the walk cannot start. -->
     <string name="nav_needs_precise_location">To guide you on foot, I need your precise location. You can allow it in the app\'s settings.</string>
-    <!-- Button that opens the app's page, or the location switch, in the system settings. Shown in the hand font, lowercase. -->
+    <!-- Button that opens the app's page, or the location switch, in the system settings. Shown in lowercase. -->
     <string name="nav_open_settings">settings</string>
     <!-- The phone's Location switch is off: the walk cannot start. -->
     <string name="nav_needs_location_on">Location is switched off. To guide you on foot, I need it on.</string>
     <!-- Google Play services is missing, turned off, updating or too old: the walk cannot start for now. Must stay true for all of those. -->
     <string name="nav_needs_play_services">To guide you on foot, I need Google Play services, and on this phone they are missing, turned off, out of date or not working right now. You can still plan a walk from an address.</string>
-    <!-- Button that closes the line above. Shown in the hand font, lowercase. -->
+    <!-- Button that closes the line above. Shown in lowercase. -->
     <string name="nav_ok">ok</string>
 </resources>

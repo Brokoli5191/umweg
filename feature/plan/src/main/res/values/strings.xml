@@ -9,9 +9,9 @@
     <!-- Detour control: spoken value of a stop. %1$s is a percentage formatted for the language, e.g. "15%". -->
     <string name="detour_more">+%1$s</string>
 
-    <!-- Plan screen: placeholder of the destination field. Shown in the hand font, lowercase. -->
+    <!-- Plan screen: placeholder of the destination field. Shown in lowercase. -->
     <string name="plan_where_to">Where to?</string>
-    <!-- Plan screen: placeholder of the start field. Left empty, the walk starts at the current position. Shown in the hand font, lowercase. -->
+    <!-- Plan screen: placeholder of the start field. Left empty, the walk starts at the current position. Shown in lowercase. -->
     <string name="plan_from_my_location">from your location</string>
     <!-- Plan screen: link under the destination field; opens the start field. -->
     <string name="plan_from_here">from here</string>
@@ -28,7 +28,7 @@
     <string name="plan_search_nothing">Nothing found.</string>
     <string name="plan_search_failed">The search is not answering right now.</string>
 
-    <!-- Heading above the detour control. Shown in the hand font, lowercase. -->
+    <!-- Heading above the detour control. Shown in lowercase. -->
     <string name="plan_detour_heading">how much of a detour?</string>
     <!-- Route status while waiting for the current position. -->
     <string name="plan_locating">Finding where you are…</string>
@@ -36,7 +36,7 @@
     <string name="plan_planning">Drawing the way…</string>
     <!-- Extra walking time of the detour over the direct way. %1$s is a duration, e.g. "6 min". -->
     <string name="plan_extra">+%1$s&#160;detour</string>
-    <!-- Plan screen: the start button, sets off on the planned walk. Shown in the hand font, lowercase. -->
+    <!-- Plan screen: the start button, sets off on the planned walk. Shown in lowercase. -->
     <string name="plan_start">off we go</string>
     <string name="plan_failed_no_start">I don\'t know where you are. Enter a starting point above.</string>
     <string name="plan_failed_rough_start">I only know roughly where you are. Enter a starting point above.</string>
