@@ -59,7 +59,7 @@ The API addresses are set in the app's build (`gradle.properties`) and in the ci
 |---|---|
 | **Place cache**: places, trees and place texts fetched for the areas you planned in. | Fresh for 7 days, then fetched again; if the service cannot be reached, the older copy still serves. Entries older than 60 days are deleted when the app starts. |
 | **Visits**: the places you walked past, and when. | 30 days. The app uses them to prefer other places next time. Older ones are deleted the next time you plan a walk; until then they stay on the phone. |
-| **Settings**: the look (light or dark), the place categories you hid, and a flag that the app has asked about notifications. | Until you change them or delete the app's data. Android itself keeps the app language and the launcher icon you chose. |
+| **Settings**: the look (light, dark or grey), the place categories you hid, and a flag that the app has asked about notifications. | Until you change them or delete the app's data. Android itself keeps the app language and the launcher icon you chose. |
 | **Picture cache**: pictures you were shown, kept by the image library (Coil) in the app's cache folder. | Size-limited; Android may clear it at any time. |
 | **Map cache**: map tiles that MapLibre keeps so that the map loads faster. | Kept by the map library under its own rules, until you clear the app's storage. |
 

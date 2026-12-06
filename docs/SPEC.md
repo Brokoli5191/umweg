@@ -58,7 +58,7 @@ This is an **original app inspired by a concept**. Do not copy names, copy text,
 - Re-route when the user is more than 30 m off route for 10 s. Recompute from the current position and keep the remaining selected stops if they still fit the budget, otherwise drop the worst.
 
 **D. Settings**
-- Appearance: System / Light / Dark.
+- Appearance: Light / Dark / Grey (section 2). There is no "System" option: a new install starts in the look the system has at its first start (Dark on a dark system, otherwise Light) and keeps it until it is changed. An install an older version left on "System" settles the same way, once.
 - Language: System default plus every shipped language (per-app language, section 8).
 - App icon: Hand-drawn / Material (section 2, "App icon"). Only show this row when both variants exist.
 - Categories on/off: art, trees, historic, curiosities, fountains, parks.
@@ -72,19 +72,20 @@ The identity is **ink on paper**: warm off-white paper, near-black ink for text,
 
 ### Color tokens
 
-| Token | Light ("paper") | Dark ("night paper") |
-|---|---|---|
-| paper (background) | `#FBF8EC` | `#14151A` |
-| paperRaised (sheets, cards) | `#FFFDF4` | `#1C1D24` |
-| ink (primary text, banner bg) | `#17171A` | `#ECE8DA` |
-| inkMuted (secondary text) | `#86837A` | `#9C998F` |
-| pen (accent, route, glyphs) | `#2236C4` | `#8FA3FF` |
-| penDim (dashed direct route) | `#9A988F` | `#5A5C66` |
-| rule (hairlines) | `#17171A` @ 85 % | `#ECE8DA` @ 70 % |
+| Token | Light ("paper") | Dark ("night paper") | Grey |
+|---|---|---|---|
+| paper (background) | `#FBF8EC` | `#14151A` | `#000000` |
+| paperRaised (sheets, cards) | `#FFFDF4` | `#1C1D24` | `#000000` |
+| ink (primary text, banner bg) | `#17171A` | `#ECE8DA` | `#FFFFFF` |
+| inkMuted (secondary text) | `#86837A` | `#9C998F` | `#999999` |
+| pen (accent, route, glyphs) | `#2236C4` | `#8FA3FF` | `#FFFFFF` |
+| penDim (dashed direct route) | `#9A988F` | `#5A5C66` | `#808080` |
+| rule (hairlines) | `#17171A` @ 85 % | `#ECE8DA` @ 70 % | `#FFFFFF` @ 70 % |
 
 - The code departs from two values of this table for contrast, and `ContrastTest` checks both: inkMuted is `#726F68` in light mode, for 4.5:1 as body text on paper, and penDim is `#939087` light and `#60626D` dark, for the 3:1 that WCAG 2.1 (SC 1.4.11) asks of a line that carries meaning (the dashed direct route, the rest of the walk on the progress rail). penDim moved along its own hue by the smallest step that passes.
 - In dark mode the pen blue is lifted, because the light-mode blue fails contrast on dark paper. Verify WCAG AA (4.5:1) for pen-on-paper text in both themes with a unit test that computes contrast ratios, and adjust the hex values if the test fails.
 - In dark mode the navigation banner flips to `paperRaised` with an ink-colored outline, not pure white.
+- Grey is white on black for AMOLED screens, with the map in greys (section 3). Like dark mode, it has light system bar icons and puts the banner on `paperRaised` with an ink outline. Sheets and cards are as black as the ground, so their hairline is ink at 30 % instead of 15 %. Pictures keep their colors, and errors stay red: `#FF3B3B` (5.9:1 on black), not the dark palette's salmon. `ContrastTest` checks grey like the other two: inkMuted 7.4:1 and penDim 5.3:1 on black, and penDim at least 3:1 on every area and line of the grey map.
 - **Disable dynamic color / Material You** for the app UI. The palette is the identity. Use Material 3 (Compose `material3`) only as the component base and override every color, shape and typography token. (The *Material app icon* variant below is a separate thing.)
 
 ### Typography
@@ -97,7 +98,7 @@ The identity is **ink on paper**: warm off-white paper, near-black ink for text,
 ### Shapes and lines
 - Buttons are hand-drawn outline pills: an irregular stroked path, not a perfect stadium shape. Implement a `HandDrawnOutline` `Shape`/`Modifier` that generates a slightly wobbly closed path from a seed, so it stays stable across recompositions.
 - Input fields use a single bottom rule with no box.
-- Bottom sheets have a 28 dp top radius, a paperRaised background and a 1 dp ink hairline at 15 % instead of a shadow.
+- Bottom sheets have a 28 dp top radius, a paperRaised background and a 1 dp ink hairline at 15 % (30 % in grey) instead of a shadow.
 
 ### Glyphs (icons): delivered, owner-drawn
 All 34 glyphs are **final and already in `design/glyphs/`** (fill-only, single-color SVGs). **Do not redraw, restyle or replace them.**
@@ -127,9 +128,10 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
 
 - Use **MapLibre Native Android** (current stable `org.maplibre.gl:android-sdk`, OpenGL variant).
 - Vector tiles: OpenFreeMap (`https://tiles.openfreemap.org/…`, no key).
-- **Own styles** live in `app/src/main/assets/styles/paper.json` and `night.json`. Derive them from the OpenFreeMap *positron* style and recolor:
+- **Own styles** live in `app/src/main/assets/styles/paper.json`, `night.json` and `grey.json`. Derive them from the OpenFreeMap *positron* style and recolor:
   - paper: background `#F3EFE2`, blocks slightly warmer, parks muted green `#CFE3B8`, water `#CFE0EA`, streets white with thin grey casing, labels in an ink grey sans.
   - night: background `#15161B`, blocks `#1B1D23`, streets `#2A2D36`, parks `#1E3025`, water `#17263A`, labels `#8D8A80`.
+  - grey: greys only, no area or line lighter than `#333333`, so the white route and glyphs stand out: background `#000000`, blocks `#111111`, parks `#161616`, water `#1A1A1A`, buildings `#262626`, streets `#333333`, labels `#A0A0A0` with a black halo.
   - Keep the label density low and drop POI icons from the basemap; our glyphs are the POIs.
   - Map labels use the app language with fallback to the local name (`name:<lang>` → `name`), set at runtime when the language changes.
 - Switch styles live when the theme changes, keeping the camera.

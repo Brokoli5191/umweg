@@ -114,3 +114,16 @@ the owner decides.
 - **The language of a city's notice.** A city pack gives the notice its license asks for (Vienna's
   is German) without saying its language, so TalkBack reads it in the voice of the UI language. A
   `language` field next to the notice in the pack would let the app mark it.
+- **The chosen look from the first moment on Android 9 to 11.** Before Android 12 the system
+  draws the window an app starts in from the manifest theme, in the system's night mode, before
+  any of the app's code runs. A dark or grey Umweg on a light phone starts on light paper for a
+  moment, and grey on a dark phone starts on night paper. Android 12 and later take the splash
+  theme the app set last (UmwegActivity), on every start but the first after installing.
+  `android:windowDisablePreview` would hide the wrong ground on the older versions, at the
+  price of a start that shows nothing until the app has drawn.
+- **The attribution list in grey.** MapLibre's list of the map's sources (the "i") writes its
+  entries in MapLibre's own blue (`#1E8CAB`) in every look, grey included. The color is a
+  resource, not a theme attribute: replacing it for night mode would change dark as well, so a
+  white list in grey alone would need the app to draw the list itself.
+- **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
+  `walk.json`); a grey one would need that key to name the look.

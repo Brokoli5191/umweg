@@ -30,7 +30,7 @@ two match. If the UI cannot work without it, add the name to `requiredGlyphs` in
 - a file name is not a valid resource name (`a-z`, `0-9`, `_`).
 
 The drawables are black; the app tints them at runtime with `pen` (or `ink` where noted), so
-one source serves both themes. The drawable name is `glyph_<file name>`, except for
+one source serves every appearance. The drawable name is `glyph_<file name>`, except for
 `glyph_notification.svg`, which already has the prefix.
 
 **Mirroring in right-to-left layouts:** `ui_back` is `autoMirrored="true"`. All other glyphs,
