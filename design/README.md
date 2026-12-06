@@ -15,7 +15,9 @@ Delivered artwork for Umweg. The app build consumes `glyphs/`, `app-icon/` and `
 Regenerate glyphs: `cd tools/glyphs && python3 outline_svg.py ../..` writes `glyphs-src/` from
 `glyph_defs.py` (the clean strokes; edit the glyphs there), then draws each glyph by hand with
 `pen.py` and outlines it into `glyphs/`. The output is the same on every run (with the same
-library versions). The pen pass, its parameters and per-glyph settings are described in
+library versions). How strongly the hand shows is `INTENSITY` in `pen.py` (2.5 as shipped;
+1.0 gives the first, gentler pass); `--intensity X` draws one run at another value to compare.
+The pen pass, its parameters and per-glyph settings are described in
 `docs/ASSETS.md` ("How the glyphs are drawn"). It needs Python 3 with numpy and opencv-python
 (tested with Python 3.13, numpy 2.5.3, opencv-python-headless 5.1.0.95). Add `--app-icon` only
 to rebuild `app-icon/` (and `glyphs-src/app_icon.svg`) from `glyph_defs.py`; that path renders

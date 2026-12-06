@@ -3,8 +3,9 @@ Glyphs: glyph_defs.py holds the clean stroke drawings (written to glyphs-src/). 
 again by hand, with a fine pen, at 100 px per unit; the ink is traced with OpenCV, smoothed, simplified
 and written as one <path> with nonzero winding.
 App icon (only with --app-icon): rendered with rsvg-convert and traced as it always was; it is not redrawn.
+--intensity X draws with the hand at X instead of pen.INTENSITY (to compare variants; 1.0 = the gentle first pass).
 Needs numpy, opencv-python (and rsvg-convert for --app-icon).
-Usage: python3 outline_svg.py <design_dir> [--app-icon]"""
+Usage: python3 outline_svg.py <design_dir> [--app-icon] [--intensity X]"""
 import os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # glyph_defs, pen (also under python3 -I)
 import cv2, numpy as np
@@ -83,7 +84,7 @@ def fill_svg(vb, d, color="#000"):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vb} {vb}" width="{vb}" height="{vb}">'
             f'<path fill="{color}" d="{d}"/></svg>\n')
 
-def main(out, app_icon=False):
+def main(out, app_icon=False, intensity=None):
     gl, src_dir = os.path.join(out, "glyphs"), os.path.join(out, "glyphs-src")
     for p in (gl, src_dir):
         os.makedirs(p, exist_ok=True)
@@ -91,7 +92,7 @@ def main(out, app_icon=False):
     for name, (vb, w, body) in sorted(g.G.items()):
         src = source_svg(vb, w, body)
         open(os.path.join(src_dir, f"{name}.svg"), "w").write(src + "\n")
-        ink = pen.render(name, vb, src, PX_PER_UNIT)
+        ink = pen.render(name, vb, src, PX_PER_UNIT, intensity=intensity)
         d, bb = trace_ink(ink)
         open(os.path.join(gl, f"{name}.svg"), "w").write(fill_svg(vb, d))
         pad = min(bb[0], bb[1], vb - bb[2], vb - bb[3])
@@ -114,5 +115,9 @@ def main(out, app_icon=False):
         print(*r)
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--app-icon"]
-    main(args[0], app_icon="--app-icon" in sys.argv[1:])
+    args, intensity = sys.argv[1:], None
+    if "--intensity" in args:
+        i = args.index("--intensity")
+        intensity = float(args[i + 1])
+        del args[i:i + 2]
+    main([a for a in args if a != "--app-icon"][0], app_icon="--app-icon" in args, intensity=intensity)

@@ -100,7 +100,7 @@ The identity is **ink on paper**: warm off-white paper, near-black ink for text,
 - Bottom sheets have a 28 dp top radius, a paperRaised background and a 1 dp ink hairline at 15 % instead of a shadow.
 
 ### Glyphs (icons): delivered, owner-drawn
-All 34 glyphs are **final and already in `design/glyphs/`** (fill-only, single-color SVGs). **Do not redraw, restyle or replace them.** Their hand-drawn line (width that follows the pen, soft, tapering or inky ends, a slight lean and wobble) is part of the delivered look; `design/tools/glyphs/` adds it to the owner's clean stroke sources when they are outlined (`docs/ASSETS.md`).
+All 34 glyphs are **final and already in `design/glyphs/`** (fill-only, single-color SVGs). **Do not redraw, restyle or replace them.** Their hand-drawn line (an oval nib whose width follows the direction of the stroke, soft, tapering or inky ends, bowed runs, rounded corners, circles closed by hand) is part of the delivered look; `design/tools/glyphs/` adds it to the owner's clean stroke sources when they are outlined (`docs/ASSETS.md`).
 
 - Write `docs/ASSETS.md` with the asset list and specs from the "Asset list" appendix at the end of this file, and mark every listed asset as delivered.
 - Add a Gradle task `importGlyphs` that converts every SVG in `design/glyphs/` into a VectorDrawable in `:core:design` (`res/drawable/glyph_<name>.xml`). It must fail the build if a required name is missing, an SVG uses strokes instead of fills, or uses more than one color. Changing a glyph must be a pure file drop into `design/glyphs/` plus a rebuild.
@@ -281,7 +281,7 @@ Start with milestone 1. Do not ask for confirmation between milestones unless a 
 - SVG, viewBox `0 0 24 24` for UI glyphs and `0 0 32 32` for category and marker glyphs, with about 2 units of padding.
 - **One color, filled paths only** (convert pen strokes to outlines). No strokes, no gradients, no embedded bitmaps, no text.
 - Black (`#000`) fill; the app recolors it.
-- Line weight should look like a fine/medium fountain-pen nib at 24 dp: roughly 1.6–2.6 units, thinner along the nib and thicker across it, with soft, tapering or inky ends.
+- Line weight should look like a medium fountain-pen nib at 24 dp: roughly 1.5–2.6 units along a stroke, thinner along the nib and thicker across it, tapering to under 1 unit at soft starts and lifted ends, or ending inky.
 - File names exactly as listed below (`design/glyphs/<name>.svg`).
 
 ### Categories (32×32)

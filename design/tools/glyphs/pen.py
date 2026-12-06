@@ -1,4 +1,4 @@
-"""Pen pass: draws the clean stroke glyphs again as if by hand, with a fine fountain pen.
+"""Pen pass: draws the clean stroke glyphs again as if by hand, with a fountain pen.
 
 Input is a glyph's clean stroke source (the markup in glyph_defs.py, written to glyphs-src/).
 Output is a high-resolution ink mask; outline_svg.py traces it into a fill-only SVG.
@@ -6,23 +6,28 @@ Output is a high-resolution ink mask; outline_svg.py traces it into a fill-only 
 What the pass does (lengths in glyph units; at the size a glyph is drawn, 1 unit = 1 dp):
   * Geometry. The whole glyph sits on a slow, smooth warp field. Every open stroke is drawn run
     by run between its ends and corners: each end or corner lands a little off, each run gets a
-    slight bow and a slow wobble that fades out towards its ends. Circles get a little uneven.
-    Nothing is jittered at high frequency.
-  * The pen. A round tip whose width follows the direction of travel against the angle of the
-    nib (a stroke along the nib's long axis is thinner than one across it) and the pressure of a
-    hand: a soft start or an inky one, a slow swell, a lifted (tapering) end or a stopped one,
-    and a little more ink where the pen turns a sharp corner.
-  * Closed shapes are drawn as one stroke. A circle starts near the top and its end runs on past
-    the start and peels off inwards as the pen lifts; a shape with corners starts at one and
-    overshoots it a little.
+    bow and a slow wobble that fade out towards its ends, and the pen turns each corner on a
+    short curve. Circles get uneven. Nothing is jittered at high frequency.
+  * The pen. An oval nib held at a fixed angle: a stroke along the nib's long axis is thinner
+    than one across it (the owner's X: "/" heavy, "\\" light), and the oval print shapes the
+    corners and the ends. Its size follows the pressure of a hand: a soft start or an inky one,
+    a slow swell, a trend from heavy to light (or back) along the stroke, a lifted (tapering)
+    end or a stopped one, and a little more ink where the pen turns a sharp corner.
+  * Closed shapes are drawn as one stroke. A circle starts near the top, coming in from a
+    little outside its line; its end runs on past the start and peels off inwards as the pen
+    lifts. A shape with corners starts at one and overshoots it a little.
   * Joints. A stroke that ends on another stroke's line lifts the pen as it arrives (so its end
     does not bulge out on the far side) or, now and then, runs on across it.
   * Knockouts (white strokes in glyph_defs.py) end the strokes drawn before them short of the
     gap, with pen ends, instead of cutting them with a hard edge. The white shape is still
     painted afterwards as a safety net.
+  * Calm. Where the clean glyph keeps a narrow white channel (the trunk of a tree, the flutes
+    of a column, a dot inside a ring), the hand stays as steady as at intensity 1.0, so the
+    channel stays open (Calm).
   * Fit. If the hand strays out of the glyph's padding (the clean glyph's smallest margin), the
     glyph is drawn again a little smaller about its centre (or its map anchor).
-  * Ink settles into the sharp inner corners where strokes overlap.
+  * Ink settles into the sharp inner corners where strokes overlap and fills tiny pockets.
+How strongly the hand shows is one number, INTENSITY (hand_pen); 1.0 is the gentle first pass.
 Everything random comes from a hash of the glyph's name and the stroke's geometry, so a rerun
 gives the same files, a knockout moves exactly like the stroke it frees, and editing one stroke
 leaves the others as they were.
@@ -46,6 +51,9 @@ class Pen:
     nib_angle: float = 15.0              # deg; long axis of the nib (x right, y down, clockwise)
     nib_angle_jitter: float = 4.0        # deg, per glyph
     nib_ratio: float = 0.74              # short / long axis = thinnest / thickest line
+    nib_shape: float = 0.0               # 0: a round tip whose size follows the direction of
+                                         # travel; 1: an oval nib held at nib_angle (its print
+                                         # turns corners and ends strokes like a real nib)
     weight: float = 1.0                  # mean line width / the glyph's stroke-width
     # pressure along a stroke, as factors of the width
     soft_start: tuple = (0.50, 0.66)     # width a soft start begins with
@@ -61,21 +69,25 @@ class Pen:
     swell_wavelength: float = 14.0
     corner_ink: float = 0.08             # extra width at a sharp corner
     min_width: float = 0.55              # never thinner than this factor
+    trend: float = 0.0                   # a stroke grows heavier or lighter along its length (+-)
     # geometry
     lean: float = 0.14                   # how far the free ends of a stroke move (radius)
     corner_lean: float = 0.10            # how far a corner moves (radius), also a pattern cell's
     bow: float = 0.010                   # bow of a straight run per unit of its length (sigma)
+    bow_floor: float = 0.0               # ... and at least this much
     bow_max: float = 0.25
     wobble: float = 0.025                # slow wobble of a run
     wobble_wavelength: float = 7.0
     loop_wobble: float = 0.0022          # unevenness of a smooth loop per unit of perimeter
     loop_wobble_max: float = 0.14
+    corner_round: tuple = (0.0, 0.0)     # radius of the curve the pen turns a corner with
     warp: float = 0.12                   # amplitude of the glyph-wide warp field
     warp_wavelength: float = 26.0
     # closing a loop
     overlap: tuple = (0.9, 1.5)          # how far a smooth loop runs on past its start
     overlap_offset: tuple = (0.35, 0.55)  # how far its end peels off inwards
     loop_lift_end: tuple = (0.45, 0.60)  # the end of a loop lifts off as it peels away
+    lead_in: tuple = (0.0, 0.0)          # a loop starts this far outside its line and joins it
     corner_overshoot: tuple = (0.12, 0.30)  # how far a loop that starts at a corner runs past it
     # a stroke that ends on another one's line, clear of its ends (a T-joint), lifts the pen as
     # it arrives or runs on across the line by this much
@@ -90,17 +102,19 @@ class Pen:
                                          # end stops before the gap, a hard cut ran into it
 
 
-#: Per-glyph differences from Pen().
+#: Per-glyph differences from Pen() (the glyph's pen at intensity 1.0); "share" is how much of
+#: the intensity above 1.0 the glyph takes (default 1).
 OVERRIDES = {
-    # a white status-bar icon at 24 dp: a simple, even silhouette without thin ends
+    # a white status-bar icon at 24 dp: a simple, even silhouette without thin ends, at every
+    # intensity
     "glyph_notification": dict(nib_ratio=0.86, soft_start=(0.88, 0.92), lift_end=(0.86, 0.90),
-                               swell=0.05, min_width=0.85, land_blob=(0.03, 0.05)),
+                               swell=0.05, min_width=0.85, land_blob=(0.03, 0.05), share=0.0),
     # close parallel lines (the flutes of the column 0.6 apart, the small tree's trunk 0.4):
     # a steadier hand and a rounder, slightly finer nib keep the white between them open
     "cat_historic": dict(lean=0.08, bow=0.006, wobble=0.015, weight=0.94, nib_ratio=0.85),
     "cat_park": dict(lean=0.08, bow=0.006, wobble=0.015, weight=0.94, nib_ratio=0.85),
     # the progress rail's 16-unit dot stays a calm dot
-    "marker_rail_stop": dict(dot_unround=0.03, dot_wobble=0.02),
+    "marker_rail_stop": dict(dot_unround=0.03, dot_wobble=0.02, share=0.4),
 }
 
 #: Points that must not move (the map anchors marker_destination at the foot of its pole,
@@ -112,8 +126,61 @@ SAMPLE = 0.04        # sample spacing along a stroke
 CORNER_DEG = 32.0    # a joint that turns more than this is a corner
 
 
-def pen_for(name):
-    return replace(Pen(), **OVERRIDES.get(name, {}))
+#: How strongly the hand shows (1.0: the first, gentle version of the pass; 2.5: the glyphs as
+#: shipped). hand_pen() scales the defaults above with it; outline_svg.py --intensity overrides
+#: it for a run.
+INTENSITY = 2.5
+
+
+def hand_pen(intensity=1.0, base=Pen()):
+    """The defaults with the hand turned up (or down): geometry scales with the intensity, the
+    nib contrast with its 0.6th power, and what only a stronger hand adds (the oval nib, sharper
+    and longer tapers, inkier blobs, a pressure trend, bows of at least some size, rounded
+    corners, a loop's lead-in) with intensity - 1. hand_pen(1.0) is Pen()."""
+    g, c, x = intensity, intensity ** 0.6, max(0.0, intensity - 1.0)
+    sc = lambda pair, f: (pair[0] * f, pair[1] * f)
+    return replace(
+        base,
+        nib_angle=base.nib_angle + min(15.0, 10.0 * x),
+        nib_ratio=max(0.45, 1.0 - (1.0 - base.nib_ratio) * c),
+        nib_shape=min(1.0, base.nib_shape + x / 0.8),
+        soft_start=sc(base.soft_start, 1.0 - 0.25 * x),
+        soft_len=base.soft_len * (1.0 + 0.4 * x),
+        lift_end=sc(base.lift_end, 1.0 - 0.25 * x),
+        lift_len=base.lift_len * (1.0 + 0.4 * x),
+        land_blob=sc(base.land_blob, 1.0 + 0.8 * x),
+        stop_blob=sc(base.stop_blob, 1.0 + 0.8 * x),
+        swell=base.swell * (1.0 + x),
+        swell_wavelength=base.swell_wavelength / (1.0 + 0.4 * x),
+        min_width=max(0.3, base.min_width - 0.15 * x),
+        weight=base.weight * (1.0 + 0.025 * x),      # the tapers take ink; the body gives it back
+        trend=base.trend + 0.12 * x,
+        lean=base.lean * g, corner_lean=base.corner_lean * g,
+        bow=base.bow * g + 0.008 * x, bow_floor=base.bow_floor + 0.012 * x,
+        bow_max=base.bow_max * g + 0.25 * x,
+        wobble=base.wobble * g + 0.03 * x,
+        loop_wobble=base.loop_wobble * g + 0.002 * x,
+        loop_wobble_max=base.loop_wobble_max * g + 0.15 * x,
+        warp=base.warp * g + 0.06 * x,
+        corner_round=(base.corner_round[0] + 0.2 * x, base.corner_round[1] + 0.45 * x),
+        overlap=sc(base.overlap, 1.0 + 0.3 * x),
+        overlap_offset=sc(base.overlap_offset, 1.0 + 0.6 * x),
+        lead_in=(base.lead_in[0] + 0.15 * x, base.lead_in[1] + 0.3 * x),
+        corner_overshoot=sc(base.corner_overshoot, 1.0 + 0.5 * x),
+        joint_overshoot=sc(base.joint_overshoot, 1.0 + 0.5 * x),
+        dot_unround=base.dot_unround * (1.0 + 0.8 * x),
+        dot_wobble=base.dot_wobble * (1.0 + x),
+        fill_wobble=base.fill_wobble * (1.0 + x),
+    )
+
+
+def pen_for(name, intensity=None):
+    """The pen a glyph is drawn with at an intensity (default INTENSITY): its OVERRIDES are the
+    glyph's pen at 1.0, and it takes the share `share` (default 1) of the intensity above 1."""
+    o = dict(OVERRIDES.get(name, {}))
+    share = o.pop("share", 1.0)
+    i = INTENSITY if intensity is None else intensity
+    return hand_pen(1.0 + share * (i - 1.0), base=replace(Pen(), **o))
 
 
 # ---------------------------------------------------------------- deterministic randomness
@@ -452,12 +519,16 @@ class Stroke:
 
 
 class Hand:
-    """One glyph's hand: its warp field, nib angle and the per-stroke choices."""
+    """One glyph's hand: its warp field, nib angle and the per-stroke choices. `pen` is the
+    pen at the intensity drawn, `steady` the same glyph's pen at 1.0; where the calm field
+    (Calm) is below 1, the hand moves that share of the way back to the steady pen."""
 
-    def __init__(self, name, vb, pen):
+    def __init__(self, name, vb, pen, steady=None, calm=None):
         self.name, self.vb, self.pen = name, vb, pen
+        self.steady, self.calm = steady or pen, calm
         self.rng = r = Rng(name)
         self.nib = math.radians(pen.nib_angle + pen.nib_angle_jitter * r.s("nib"))
+        self.nib0 = math.radians(self.steady.nib_angle + self.steady.nib_angle_jitter * r.s("nib"))
         waves = []
         for j, (lam, amp) in enumerate(((1.0, 1.0), (0.6, 0.55), (0.37, 0.3))):
             k = 2 * math.pi / (pen.warp_wavelength * lam)
@@ -476,7 +547,20 @@ class Hand:
         return out
 
     def warp(self, p):
-        return p + self._field(p) - self.w0
+        if self.steady.warp == self.pen.warp:
+            return p + self._field(p) - self.w0
+        m = self.mix("warp", self.calm_at(p)) / max(self.pen.warp, 1e-9)
+        return p + m[:, None] * (self._field(p) - self.w0)
+
+    def calm_at(self, pts):
+        return np.ones(len(pts)) if self.calm is None else self.calm.at(pts)
+
+    def mix(self, name, c):
+        """A pen value at calm c (0: the steady pen's, 1: the pen's); c may be an array."""
+        a, b = getattr(self.steady, name), getattr(self.pen, name)
+        if isinstance(a, tuple):
+            return tuple(x + c * (y - x) for x, y in zip(a, b))
+        return a + c * (b - a)
 
     def deform(self, sub, key):
         """The sub as this hand draws it, then the glyph's warp. A smooth loop gets a little
@@ -488,9 +572,11 @@ class Hand:
         s = arclen(pts, sub.closed)
         L = s[-1]
         d = np.zeros_like(pts)
+        c_pts = self.calm_at(pts)
         if sub.closed and not sub.corners:
             s = s[:-1]
-            amp = min(pen.loop_wobble * L, pen.loop_wobble_max)
+            amp0 = min(self.steady.loop_wobble * L, self.steady.loop_wobble_max)
+            amp = amp0 + c_pts * (min(pen.loop_wobble * L, pen.loop_wobble_max) - amp0)
             for k, w in ((2, 1.0), (3, 0.4)):
                 for ax in (0, 1):
                     d[:, ax] += amp * w * np.cos(2 * math.pi * k * s / L + 2 * math.pi * r.u(key, "loop", k, ax))
@@ -506,12 +592,13 @@ class Hand:
             if sub.closed and k == n:
                 jit[k] = jit[knots[0]]
                 continue
+            c = float(c_pts[k % n])
             if not sub.closed and k in (0, n - 1):
-                radius = pen.lean                  # a free end
+                radius = self.mix("lean", c)       # a free end
             else:                                  # a corner: limited by its runs
                 runs = [sk[j] - sk[j - 1]] if j > 0 else []
                 runs += [sk[j + 1] - sk[j]] if j + 1 < len(knots) else []
-                radius = min(pen.corner_lean, 0.08 * min(runs))
+                radius = min(self.mix("corner_lean", c), 0.08 * min(runs))
             jit[k] = r.disc(radius, key, "knot", k)
         for j in range(len(knots) - 1):
             a, b = knots[j], knots[j + 1]
@@ -525,9 +612,13 @@ class Hand:
             chord = p1 - p0
             cn = np.linalg.norm(chord)
             nrm = np.array([-chord[1], chord[0]]) / cn if cn > 1e-6 else np.zeros(2)
-            bow = float(np.clip(r.n(key, "bow", a) * pen.bow * ls, -pen.bow_max, pen.bow_max))
+            z = r.n(key, "bow", a)
+            c = c_pts[idx]
+            bow0, bow = (math.copysign(min(q.bow_max, ls * (q.bow_floor + q.bow * abs(z))), z)
+                         for q in (self.steady, pen))
+            bow = bow0 + c * (bow - bow0)
             dd = (1 - t)[:, None] * jit[a] + t[:, None] * jit[b] + (bow * np.sin(np.pi * t))[:, None] * nrm
-            amp = pen.wobble * min(1.0, ls / 6.0)
+            amp = self.mix("wobble", c) * min(1.0, ls / 6.0)
             win = np.sin(np.pi * t) ** 0.8
             for ax in (0, 1):
                 dd[:, ax] += amp * win * noise1(r, seg_s, pen.wobble_wavelength, key, "wob", a, ax, octaves=2)
@@ -549,11 +640,22 @@ class Hand:
             d[np.arange(a, b) % n] = (1 - t) * jit[j] + t * jit[j + 1]
         return replace(sub, pts=self.warp(pts + d))
 
-    def pressure(self, s, corners_s, key, start=None, end=None, soft=None, lift=None, lift_len=None):
-        """Width factor along a stroke of arc lengths s."""
-        pen, r = self.pen, self.rng
+    def pressure(self, s, corners_s, key, start=None, end=None, soft=None, lift=None, lift_len=None,
+                 pts=None):
+        """Width factor along a stroke of arc lengths s (at points pts: the calm field there
+        mixes the steady pen's pressure in)."""
+        sig = self._pressure(self.pen, s, corners_s, key, start, end, soft, lift, lift_len)
+        if self.steady is self.pen or pts is None:
+            return sig
+        sig0 = self._pressure(self.steady, s, corners_s, key, start, end, soft, lift, lift_len)
+        return sig0 + self.calm_at(pts) * (sig - sig0)
+
+    def _pressure(self, pen, s, corners_s, key, start=None, end=None, soft=None, lift=None, lift_len=None):
+        r = self.rng
         L = s[-1]
         sig = 1 + pen.swell * noise1(r, s, pen.swell_wavelength, key, "swell", octaves=1)
+        v = r.s(key, "trend")
+        sig *= 1 + pen.trend * math.copysign(0.5 + 0.5 * abs(v), v) * (1 - 2 * s / max(L, 1e-6))
         start = start or ("soft" if r.u(key, "start") < pen.p_soft_start else "land")
         end = end or ("lift" if r.u(key, "end") < pen.p_lift_end else "stop")
         if start == "soft":
@@ -571,22 +673,58 @@ class Hand:
             sig *= 1 + pen.corner_ink * np.exp(-((s - sc) / 0.35) ** 2)
         return np.maximum(sig, pen.min_width)
 
-    def nib_axes(self, width):
+    def nib_axes(self, width, pen=None):
         """Semi-axes (long, short) of the nib for a line of mean width `width`."""
-        q = self.pen.nib_ratio
-        a = width * self.pen.weight * math.pi / (4 * _ellip_e(math.sqrt(max(0.0, 1 - q * q))))
+        pen = pen or self.pen
+        q = pen.nib_ratio
+        a = width * pen.weight * math.pi / (4 * _ellip_e(math.sqrt(max(0.0, 1 - q * q))))
         return a, a * q
 
     def open_stroke(self, pts, corners, width, key, start=None, end=None, soft=None, lift=None):
+        pts, corners = self.round_corners(pts, corners, key)
         s = arclen(pts)
         corners_s = [s[c] for c in corners if 0 < c < len(pts) - 1]
-        return Stroke(pts, self.pressure(s, corners_s, key, start, end, soft, lift), width)
+        return Stroke(pts, self.pressure(s, corners_s, key, start, end, soft, lift, pts=pts), width)
+
+    def round_corners(self, pts, corners, key):
+        """The pen does not turn on the spot: each inner corner of a polyline becomes a short
+        curve (a quadratic Bezier from a little before the corner to a little after it), less
+        so where the corner is acute. Returns the points and the indices of the corners."""
+        n = len(pts)
+        inner = sorted(c for c in corners if 0 < c < n - 1)
+        if max(self.pen.corner_round[1], self.steady.corner_round[1]) <= 0 or not inner:
+            return pts, inner
+        calm = self.calm_at(pts[inner])
+        s = arclen(pts)
+        knots = [0] + inner + [n - 1]
+        out, new, last = [], [], 0
+        for j, c in enumerate(inner):
+            din, dout = pts[c] - pts[max(c - 3, 0)], pts[min(c + 3, n - 1)] - pts[c]
+            cosang = din @ dout / max(np.linalg.norm(din) * np.linalg.norm(dout), 1e-9)
+            turn = math.degrees(math.acos(float(np.clip(cosang, -1, 1))))
+            rad = self.rng.between(self.mix("corner_round", float(calm[j])), key, "round", j)
+            rad *= float(np.clip((180 - turn) / 90, 0.3, 1.0))
+            rad = min(rad, 0.3 * (s[c] - s[knots[j]]), 0.3 * (s[knots[j + 2]] - s[c]))
+            done = sum(len(o) for o in out)
+            if rad < 2 * SAMPLE:
+                new.append(done + c - last)
+                continue
+            i0 = max(last, int(np.searchsorted(s, s[c] - rad)))
+            i1 = min(n - 1, int(np.searchsorted(s, s[c] + rad)))
+            m = max(3, int(math.ceil(2 * rad / SAMPLE)))
+            t = np.linspace(0, 1, m)[:, None]
+            out.append(pts[last:i0])
+            new.append(done + (i0 - last) + m // 2)
+            out.append((1 - t) ** 2 * pts[i0] + 2 * (1 - t) * t * pts[c] + t * t * pts[i1])
+            last = i1 + 1
+        out.append(pts[last:])
+        return np.vstack([o for o in out if len(o)]), new
 
     def loop_stroke(self, sub, width, key):
-        """A closed shape as one stroke. A smooth loop starts thin near the top and its end
-        crosses the start and peels off inwards while the pen lifts, leaving the small tick of
-        a hand-closed O (as in the hand font). A shape that starts at a corner comes back to it
-        and runs on a little, straight."""
+        """A closed shape as one stroke. A smooth loop starts near the top, coming in from a
+        little outside its line; its end crosses the start and peels off inwards while the pen
+        lifts, leaving the small tick of a hand-closed O (as in the hand font). A shape that
+        starts at a corner comes back to it and runs on a little, straight."""
         pen, r = self.pen, self.rng
         pts, n = sub.pts, len(sub.pts)
         i0 = 0
@@ -599,14 +737,15 @@ class Hand:
         corners = sorted((k - i0) % n for k in sub.corners)
         loop = np.vstack([pts, pts[:1]])
         L = arclen(pts, True)[-1]
+        c0 = float(self.calm_at(pts[:1])[0])          # calm where the pen starts and closes
         if corners and corners[0] == 0:
             d = loop[-1] - loop[-2]
             d /= max(np.linalg.norm(d), 1e-9)
-            ov = r.between(pen.corner_overshoot, key, "ovc")
+            ov = r.between(self.mix("corner_overshoot", c0), key, "ovc")
             m = max(1, int(math.ceil(ov / SAMPLE)))
             full = np.vstack([loop, loop[-1] + d * (np.arange(1, m + 1) * ov / m)[:, None]])
             return self.open_stroke(full, corners[1:] + [n], width, key, start="soft", end="lift")
-        ov = min(r.between(pen.overlap, key, "ov"), 0.2 * L)
+        ov = min(r.between(self.mix("overlap", c0), key, "ov"), 0.2 * L)
         m = int(math.ceil(ov / (L / n)))
         full = np.vstack([loop, pts[1:m + 1]])
         sf = arclen(full)
@@ -615,11 +754,15 @@ class Hand:
         nrm = np.stack([-t[:, 1], t[:, 0]], 1)
         inward = 1.0 if nrm[0] @ (pts.mean(axis=0) - pts[0]) > 0 else -1.0
         clear = L / (2 * math.pi) - width / 2          # inner radius of the drawn ring
-        off = r.between(pen.overlap_offset, key, "ovoff") * min(1.0, clear / 2.0) * inward
+        off = r.between(self.mix("overlap_offset", c0), key, "ovoff") * min(1.0, clear / 2.0) * inward
         # the end runs over the start and peels off past it
         x = np.clip((sf - L) / ov, 0, 1)
         full = full + nrm * (off * x * x)[:, None]
-        sig = self.pressure(sf, [], key, start="land", end="lift", lift=pen.loop_lift_end, lift_len=ov)
+        # and the start comes in from a little outside the line, so the two cross
+        lead = r.between(self.mix("lead_in", c0), key, "lead") * min(1.0, clear / 2.0)
+        x = np.clip(1 - sf / ov, 0, 1)
+        full = full - nrm * (inward * lead * x * x)[:, None]
+        sig = self.pressure(sf, [], key, start="land", end="lift", lift=pen.loop_lift_end, lift_len=ov, pts=full)
         return Stroke(full, sig, width)
 
 
@@ -647,12 +790,30 @@ def direction_factor(pts, nib, q, smooth=0.25):
     return f
 
 
+def _prints(st, hand, pen, nib):
+    """The pen's print at each point of a stroke, (n, 48, 2) about the point: a round tip whose
+    radius follows the direction of travel against the nib, an oval nib held at the nib's
+    angle, or in between (Pen.nib_shape); its size follows pressure."""
+    a, b = hand.nib_axes(st.width, pen)
+    m = pen.nib_shape
+    rad = a * st.sig * direction_factor(st.pts, nib, pen.nib_ratio) if m < 1 else 0.0
+    if m <= 0:
+        return rad[:, None, None] * _UNIT[None]
+    long_ = ((1 - m) * rad + m * a * st.sig)[:, None, None]     # semi-axes of each print
+    short = ((1 - m) * rad + m * b * st.sig)[:, None, None]
+    u = np.array([math.cos(nib), math.sin(nib)])
+    v = np.array([-u[1], u[0]])
+    return long_ * (_UNIT[:, :1] * u)[None] + short * (_UNIT[:, 1:] * v)[None]
+
+
 def draw_pen(canvas, st, hand, ppu, value=255):
-    """Sweep a round pen tip along the stroke (the union of hulls of consecutive prints); its
-    radius follows pressure and the direction of travel against the nib."""
-    a, _ = hand.nib_axes(st.width)
-    rad = a * st.sig * direction_factor(st.pts, hand.nib, hand.pen.nib_ratio)
-    prints = _ip(st.pts[:, None, :] + rad[:, None, None] * _UNIT[None], ppu)
+    """Sweep the pen's print along the stroke (the union of hulls of consecutive prints); where
+    the calm field is below 1 the print is that share of the way back to the steady pen's."""
+    shape = _prints(st, hand, hand.pen, hand.nib)
+    if hand.steady is not hand.pen:
+        c = hand.calm_at(st.pts)[:, None, None]
+        shape = _prints(st, hand, hand.steady, hand.nib0) * (1 - c) + shape * c
+    prints = _ip(st.pts[:, None, :] + shape, ppu)
     if len(prints) == 1:
         cv2.fillConvexPoly(canvas, cv2.convexHull(prints[0]), value, cv2.LINE_8, 4)
     for i in range(len(prints) - 1):
@@ -674,11 +835,12 @@ def fill_subs(canvas, subs, ppu, value):
 
 def blob(hand, sub, key, dot):
     """A filled shape, slightly uneven; a dot is also a little out of round."""
-    pen, r = hand.pen, hand.rng
+    r = hand.rng
+    calm = float(hand.calm_at(sub.pts).min())
     c = sub.pts.mean(axis=0)
     v = sub.pts - c
     ang = np.arctan2(v[:, 1], v[:, 0])
-    rel = pen.dot_wobble if dot else pen.fill_wobble
+    rel = hand.mix("dot_wobble" if dot else "fill_wobble", calm)
     f = np.ones(len(v))
     for k, w in ((2, 1.0), (3, 0.5)):
         f += rel * w * np.cos(k * ang + 2 * math.pi * r.u(key, "blob", k))
@@ -686,7 +848,7 @@ def blob(hand, sub, key, dot):
     if dot:
         a = 2 * math.pi * r.u(key, "elong")
         e = np.array([math.cos(a), math.sin(a)])
-        out = out + (out @ e)[:, None] * e[None] * (pen.dot_unround * r.s(key, "elongamt"))
+        out = out + (out @ e)[:, None] * e[None] * (hand.mix("dot_unround", calm) * r.s(key, "elongamt"))
     return replace(sub, pts=c + out)
 
 
@@ -729,14 +891,121 @@ def _split(path, keep, min_len):
     return out
 
 
-def render(name, vb, body_svg, ppu=100, pen=None):
-    """The hand-drawn ink mask (uint8, 255 = ink) of a clean source SVG."""
-    pen = pen or pen_for(name)
-    hand = Hand(name, vb, pen)
+class Calm:
+    """How much of the hand each place of a glyph takes, from 0 to 1. Where the clean glyph
+    keeps a narrow white channel between two lines (the trunk of a tree, the flutes of a
+    column), a stronger hand would close it, so there it stays its steady (1.0) self: the share
+    rises from 0 beside a channel GAP[0] units wide to 1 beside one of GAP[1] or more. A channel
+    is measured across each line (and ahead of its free ends), so lines that meet or cross do
+    not count; nor does the white that widens away from a corner or a joint (by more than
+    WEDGE per unit of length), nor a knockout, whose gap moves with the stroke it frees."""
+    GAP = (0.8, 2.2)
+    WEDGE = 0.5
+    PPU = 20                     # resolution of the field
+
+    def __init__(self, marks, shape, ppu, step=0.02):
+        ink = _paint_clean([m for m in marks if m.ink], shape, ppu) > 127
+        lo, hi = self.GAP
+        spots = []               # (x, y, calm, half width) where the calm is below 1
+        for m in marks:
+            if not (m.ink and m.kind == "stroke"):
+                continue
+            hw = m.width / 2
+            d = np.arange(hw - 0.06, hw + hi + 0.6, step)
+            for sub in m.subs:
+                pts = sub.pts[::2]
+                t = np.gradient(np.vstack([pts[-1:], pts, pts[:1]]), axis=0)[1:-1] if sub.closed \
+                    else np.gradient(pts, axis=0)
+                t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+                nrm = np.stack([-t[:, 1], t[:, 0]], 1)
+                sl = arclen(pts)
+                gap = np.minimum(self._channel(self._gap(ink, pts, nrm, d, ppu, hi), sl, hi),
+                                 self._channel(self._gap(ink, pts, -nrm, d, ppu, hi), sl, hi))
+                if not sub.closed:
+                    gap[0] = min(gap[0], self._gap(ink, pts[:1], -t[:1], d, ppu, hi)[0])
+                    gap[-1] = min(gap[-1], self._gap(ink, pts[-1:], t[-1:], d, ppu, hi)[0])
+                c = np.clip((gap - lo) / (hi - lo), 0, 1)
+                spots += [(x, y, v, hw) for (x, y), v in zip(pts, c) if v < 1]
+        for m in marks:          # dots and other filled shapes, measured outwards from their edge
+            if not (m.ink and m.kind == "fill") or m.clip:
+                continue
+            d = np.arange(-0.06, hi + 0.6, step)
+            for sub in m.subs:
+                pts = sub.pts[::2]
+                if len(pts) < 3:
+                    continue
+                t = np.gradient(np.vstack([pts[-1:], pts, pts[:1]]), axis=0)[1:-1]
+                t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+                area = np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1])
+                out = np.stack([t[:, 1], -t[:, 0]], 1) * (1.0 if area > 0 else -1.0)
+                gap = self._channel(self._gap(ink, pts, out, d, ppu, hi), arclen(pts), hi)
+                c = np.clip((gap - lo) / (hi - lo), 0, 1)
+                spots += [(x, y, v, 0.0) for (x, y), v in zip(pts, c) if v < 1]
+        f = self.PPU
+        field = np.ones((int(round(shape[0] / ppu * f)), int(round(shape[1] / ppu * f))), np.float32)
+        for x, y, v, hw in sorted(spots, key=lambda q: -q[2]):     # the lowest calm on top
+            cv2.circle(field, (int(round(x * f)), int(round(y * f))), int(round((hw + 0.4) * f)), float(v), -1)
+        self.field = cv2.GaussianBlur(field, (0, 0), 0.5 * f)
+
+    def _channel(self, gap, s, most, half=0.3, least=0.5):
+        """The gaps along a line where a facing line runs alongside it for at least `least`
+        units, and the white between them does not widen away (as it does from a corner)."""
+        out = np.full(len(gap), most)
+        hit = gap < most
+        k = 0
+        while k < len(gap):
+            if not hit[k]:
+                k += 1
+                continue
+            j = k
+            while j + 1 < len(gap) and hit[j + 1]:
+                j += 1
+            if s[j] - s[k] >= least:
+                for i in range(k, j + 1):
+                    a = max(k, int(np.searchsorted(s, s[i] - half)))
+                    b = min(j, int(np.searchsorted(s, s[i] + half)))
+                    if b <= a or abs(gap[b] - gap[a]) <= self.WEDGE * (s[b] - s[a]):
+                        out[i] = gap[i]
+            k = j + 1
+        return out
+
+    @staticmethod
+    def _gap(ink, pts, dirs, d, ppu, most):
+        """Width of the white from each point's own ink, along its direction, to the next ink."""
+        h, w = ink.shape
+        q = np.round((pts[:, None, :] + dirs[:, None, :] * d[None, :, None]) * ppu).astype(int)
+        inside = (q[..., 0] >= 0) & (q[..., 0] < w) & (q[..., 1] >= 0) & (q[..., 1] < h)
+        v = np.zeros(inside.shape, bool)
+        v[inside] = ink[q[..., 1][inside], q[..., 0][inside]]
+        first_white = np.argmax(~v, 1)
+        after = v & (np.arange(len(d))[None] > first_white[:, None])
+        found = (~v).any(1) & after.any(1)
+        return np.where(found, (np.argmax(after, 1) - first_white) * (d[1] - d[0]), most)
+
+    def at(self, pts):
+        f, (h, w) = self.PPU, self.field.shape
+        x = np.clip(pts[:, 0] * f, 0, w - 1.001)
+        y = np.clip(pts[:, 1] * f, 0, h - 1.001)
+        x0, y0 = x.astype(int), y.astype(int)
+        fx, fy = x - x0, y - y0
+        F = self.field
+        return ((F[y0, x0] * (1 - fx) + F[y0, x0 + 1] * fx) * (1 - fy)
+                + (F[y0 + 1, x0] * (1 - fx) + F[y0 + 1, x0 + 1] * fx) * fy).astype(float)
+
+
+def render(name, vb, body_svg, ppu=100, pen=None, intensity=None):
+    """The hand-drawn ink mask (uint8, 255 = ink) of a clean source SVG, at an intensity
+    (default INTENSITY) or with a given pen (then without the calm field)."""
+    if pen is None:
+        pen, steady = pen_for(name, intensity), pen_for(name, 1.0)
+        steady = pen if steady == pen else steady
+    else:
+        steady = pen
     size = int(round(vb * ppu))
     shape = (size, size)
     marks = parse_source(body_svg)
     clean_box = _ink_box(_paint_clean(marks, shape, ppu), ppu)
+    hand = Hand(name, vb, pen, steady, None if steady is pen else Calm(marks, shape, ppu))
 
     # 1. geometry, keyed by the source geometry (a knockout moves with the stroke it frees)
     for m in marks:
@@ -749,10 +1018,14 @@ def render(name, vb, body_svg, ppu=100, pen=None):
     _joints(marks, hand)
 
     # 2. draw; if the hand strayed out of the glyph's padding, draw it again a little smaller
+    #    (again if a blob or a swell still reaches out; never below 0.9 in all)
     canvas = _paint_hand(marks, hand, shape, ppu)
-    k = _fit(clean_box, _ink_box(canvas, ppu), hand, marks)
-    if k < 1.0:
-        a = np.array(ANCHORS.get(name, (vb / 2, vb / 2)), float)
+    a, total = np.array(ANCHORS.get(name, (vb / 2, vb / 2)), float), 1.0
+    for _ in range(4):
+        k = max(_fit(clean_box, _ink_box(canvas, ppu), hand, marks), 0.9 / total)
+        if k >= 1.0:
+            break
+        total *= k
         for m in marks:
             for sub in m.subs + (m.clip or []):
                 sub.pts = a + k * (sub.pts - a)
@@ -760,12 +1033,19 @@ def render(name, vb, body_svg, ppu=100, pen=None):
     return _ink(canvas, ppu)
 
 
-def _ink(canvas, ppu, radius=0.06):
+def _ink(canvas, ppu, radius=0.06, pocket=0.06):
     """Ink settles into the sharp inner corners where strokes overlap (a closing, far smaller
-    than any gap the glyph keeps)."""
+    than any gap the glyph keeps) and fills the tiny pockets of white (below `pocket` square
+    units; the smallest counter of a clean glyph has more than 2) that strokes close off."""
     r = max(1, int(round(radius * ppu)))
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    return cv2.morphologyEx(canvas, cv2.MORPH_CLOSE, k)
+    out = cv2.morphologyEx(canvas, cv2.MORPH_CLOSE, k)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats((out <= 127).astype(np.uint8), connectivity=4)
+    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])).tolist())
+    tiny = [i for i in range(1, n) if i not in edge and stats[i, cv2.CC_STAT_AREA] < pocket * ppu * ppu]
+    if tiny:
+        out[np.isin(lab, tiny)] = 255
+    return out
 
 
 def render_clean(vb, body_svg, ppu=100):
@@ -922,7 +1202,7 @@ def _joints(marks, hand):
                 ends[end] = "soft" if end == 0 else "lift"
                 if kind != "cross" or r.u(key, "joint", end) >= pen.p_joint_overshoot:
                     continue
-                ov = r.between(pen.joint_overshoot, key, "jointlen", end)
+                ov = r.between(hand.mix("joint_overshoot", float(hand.calm_at(p[None])[0])), key, "jointlen", end)
                 k = max(1, int(math.ceil(ov / SAMPLE)))
                 ext = p + d * (np.arange(1, k + 1) * ov / k)[:, None]
                 if end == 0:
