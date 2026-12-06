@@ -9,6 +9,7 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.UiFont
+import kotlin.math.max
 
 /**
  * Every Material 3 type role, overridden, and all of them in one [font]: the hand font, or what
@@ -52,8 +53,12 @@ internal fun umwegTypography(font: UiFont): Typography {
         hyphens = hyphens,
     )
 
-    fun titleStyle(size: Float, lineHeight: Float) =
-        style(size * scale, lineHeight * scale, 0f, LineBreak.Heading, Hyphens.None, FontWeight.Normal)
+    // The hand font's lines are never closer than its own line box, also the large titles, whose
+    // Material line height is tighter (1.12 to 1.22 of the size).
+    fun titleStyle(size: Float, lineHeight: Float): TextStyle {
+        val handLines = if (font.isHand) size * scale * HAND_TEXT_LINE_HEIGHT else 0f
+        return style(size * scale, max(lineHeight * scale, handLines), 0f, LineBreak.Heading, Hyphens.None, FontWeight.Normal)
+    }
 
     // Material's size, line height and tracking; the hand font sets it from handSize.
     fun textStyle(size: Float, lineHeight: Float, tracking: Float, handSize: Float, hyphens: Hyphens, weight: FontWeight) =

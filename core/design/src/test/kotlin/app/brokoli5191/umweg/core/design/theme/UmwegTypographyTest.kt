@@ -60,7 +60,9 @@ class UmwegTypographyTest {
             val m = material.regular().getValue(name)
             if (name in TITLES) {
                 assertEquals(name, m.fontSize.value * HandFont.SIZE_SCALE, style.fontSize.value, EPSILON)
-                assertEquals(name, m.lineHeight.value * HandFont.SIZE_SCALE, style.lineHeight.value, EPSILON)
+                // Material's line height, or the font's line box where that is tighter (the large display roles).
+                val lineBox = m.fontSize.value * HandFont.SIZE_SCALE * HAND_TEXT_LINE_HEIGHT
+                assertEquals(name, maxOf(m.lineHeight.value * HandFont.SIZE_SCALE, lineBox), style.lineHeight.value, EPSILON)
             } else {
                 assertTrue(name, style.fontSize.value >= m.fontSize.value * HandFont.SIZE_SCALE - EPSILON)
                 assertEquals(name, style.fontSize.value * HAND_TEXT_LINE_HEIGHT, style.lineHeight.value, EPSILON)
@@ -80,12 +82,30 @@ class UmwegTypographyTest {
     fun theLinesOfTextAreAsFarApartAsTheFontsOwnLinesAndNeverTouch() {
         val font = TrueTypeMetrics.read(repoRoot.resolve("design/font/hand_regular.ttf"))
         val em = font.unitsPerEm.toFloat()
+        // Android takes the line box from the OS/2 typo values (the font asks for it), not the hhea
+        // ones: they must say the same.
+        assertTrue("USE_TYPO_METRICS", font.usesTypoMetrics)
+        assertEquals(font.ascender, font.typoAscender)
+        assertEquals(font.descender, font.typoDescender)
+        assertEquals(font.lineGap, font.typoLineGap)
         // The font's line box: a paragraph's lines lie as close as single lines one under the other.
-        assertEquals((font.ascender - font.descender + font.lineGap) / em, HAND_TEXT_LINE_HEIGHT, EPSILON)
+        assertEquals(font.typoLineBox, HAND_TEXT_LINE_HEIGHT, EPSILON)
         // Every glyph fits a line: one line's marks do not reach the descenders of the line
         // above, and a single line, as tall as the line box, cuts no glyph.
         assertTrue("glyphs ${font.yMin}..${font.yMax}", (font.yMax - font.yMin) / em <= HAND_TEXT_LINE_HEIGHT)
         assertTrue("glyphs ${font.yMin}..${font.yMax}", font.yMax <= font.ascender && font.yMin >= font.descender)
+    }
+
+    @Test
+    fun noRoleHasLinesCloserThanTheFontsLineBox() {
+        val font = TrueTypeMetrics.read(repoRoot.resolve("design/font/hand_regular.ttf"))
+        val roles = hand.all()
+        assertEquals(30, roles.size)
+        for ((name, style) in roles) {
+            val box = style.fontSize.value * font.typoLineBox
+            assertTrue("$name: line height ${style.lineHeight.value} under the line box $box", style.lineHeight.value >= box - EPSILON)
+            assertTrue("$name: line height under the glyphs' span", style.lineHeight.value >= style.fontSize.value * font.glyphSpan - EPSILON)
+        }
     }
 
     @Test
