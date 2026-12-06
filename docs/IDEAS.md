@@ -28,6 +28,11 @@ the owner decides.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
+- **More signs in the hand font.** Umweg Hand 1.100 lacks `{ }`, which could be drawn from its
+  parentheses; `÷` and `±`, from its drawn bar and dots and its plus; the other Latin-1 signs,
+  such as `®`, `£`, `¢`, `¥` and `²`; and ĸ ŉ Ŋ ŋ ſ of Latin Extended-A. No shipped string uses
+  them (`FontCoverageTest` would name one), but data such as a place's name or text can, and
+  Android then draws the sign from a system font. They are the owner's to draw.
 - **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
   docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
   with the sound or vibration of its channel, and in front TalkBack reads the banner's
