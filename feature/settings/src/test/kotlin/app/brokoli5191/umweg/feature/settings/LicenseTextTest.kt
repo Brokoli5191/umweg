@@ -15,7 +15,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +31,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The license pages: part names wrap at their dots and colons, and a license that is gone is not shown blank. */
+/**
+ * The license pages: part names wrap at their dots and colons, a license that is gone is not
+ * shown blank, and a license's own text is in the system sans under headings in the hand font.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w360dp-h640dp")
@@ -63,6 +69,33 @@ class LicenseTextTest {
             val end = layout.getLineEnd(line)
             assertFalse("breaks inside a word at $end", text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit())
         }
+    }
+
+    @Test
+    fun aLicensesOwnTextIsInTheSystemSansAndEverythingElseInTheHandFont() {
+        val notice = LicenseNotice(
+            "bsd", "BSD 2-Clause License", url = null, parts = listOf("Gestures", "Maps"),
+            texts = listOf(
+                NoticeText("# Maps notice\n\nCopyright (c) 2026 the Maps authors", parts = listOf("Maps")),
+                NoticeText("Copyright (c) 2026 the Gestures authors", parts = listOf("Gestures")),
+            ),
+        )
+        compose.setContent { UmwegTheme { LicenseScreen(notice, onBack = {}) } }
+        for (text in listOf("Copyright (c) 2026 the Maps authors", "Copyright (c) 2026 the Gestures authors")) {
+            assertEquals(text, FontFamily.Default, styleOf(text).fontFamily)
+        }
+        // The page's title and sections, the parts, and the headings, the text's own among them.
+        for (text in listOf("bsd 2-clause license", "parts of the app", "Gestures and Maps", "full text", "Maps", "Gestures", "Maps notice")) {
+            assertEquals(text, HandFont.family, styleOf(text).fontFamily)
+        }
+    }
+
+    /** The style [text] is laid out in. */
+    private fun styleOf(text: String): TextStyle {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.single().layoutInput.style
     }
 
     @Test

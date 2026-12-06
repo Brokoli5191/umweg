@@ -73,6 +73,7 @@ import app.brokoli5191.umweg.core.design.BuildConfig
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
 import app.brokoli5191.umweg.core.design.text.uiLanguageCode
+import app.brokoli5191.umweg.core.design.theme.SystemSans
 import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
@@ -387,10 +388,12 @@ private val AttributionGap: Dp = 8.dp
 
 /**
  * The basemap attribution text (docs/SPEC.md, section 3). Over a real map it folds away after
- * its first seconds ([AttributionFold]); MapLibre's "i" lists the sources from then on.
+ * its first seconds ([AttributionFold]); MapLibre's "i" lists the sources from then on. It is
+ * the map's credits, on the map, so it is in the system sans, not the hand font
+ * ([SystemSans.mapCredits]; docs/SPEC.md, section 2, "Typography").
  */
 @Composable
-private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
+internal fun MapAttribution(text: String, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val density = LocalDensity.current
     // The text follows the font scale only up to 1.3: the attribution must stay a line or two
@@ -400,7 +403,7 @@ private fun MapAttribution(text: String, modifier: Modifier = Modifier) {
             // A "©" at the end of a line is no use: it goes with the word after it.
             text = text.replace("© ", "©\u00A0"),
             modifier = modifier.background(MapAttributionColors.backdrop(colors), MaterialTheme.shapes.extraSmall).padding(horizontal = 4.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
+            style = SystemSans.mapCredits,
             color = MapAttributionColors.text(colors),
         )
     }

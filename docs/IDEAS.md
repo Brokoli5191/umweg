@@ -114,3 +114,9 @@ the owner decides.
 - **The language of a city's notice.** A city pack gives the notice its license asks for (Vienna's
   is German) without saying its language, so TalkBack reads it in the voice of the UI language. A
   `language` field next to the notice in the pack would let the app mark it.
+- **Room for the passing card at large text.** In the hand font, the walk's bottom bar needs more
+  height at 200 % text than it did in the sans: on a 360 × 640 dp phone about 265 dp instead of
+  195. The bar keeps its room and the "you're passing" card above it gives way, so there the card
+  has no room left for any text, and on a phone on its side only for its label. The card could
+  lie over the map at large text, give up its label before its title, or the extra time could
+  join the line above it when it moves under the time left.

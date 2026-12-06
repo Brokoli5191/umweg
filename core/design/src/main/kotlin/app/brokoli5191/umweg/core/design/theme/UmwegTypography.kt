@@ -8,13 +8,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
-import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.font.TitleFont
 
 /**
- * Every Material 3 type role, overridden. Display, headline, title and the button label
- * (labelLarge) use the title font (the hand font, or its per-script override); body text,
- * numbers and small labels use the system sans.
+ * Every Material 3 type role, overridden, and all of them in one [font]: the hand font, or what
+ * [app.brokoli5191.umweg.core.design.font.HandFont] resolves for a script it does not cover.
+ * Display, headline, title and the button label (labelLarge) are titles; body text, numbers
+ * and the small labels are text. The few texts that stay in the system sans take [SystemSans].
+ *
+ * A fallback font is set at Material's sizes, line heights and tracking (titles without
+ * tracking). The hand font's letters are small for their size, so it is set larger, by its
+ * [TitleFont.sizeScale], and with no tracking: it has none of its own to undo. Titles keep
+ * Material's proportions. Text has the small roles a size up (labelMedium and bodySmall from
+ * 13 sp, labelSmall from 12 sp), and its lines [HAND_TEXT_LINE_HEIGHT] times its size apart.
  *
  * Body text hyphenates ([Hyphens.Auto], by the language the text is set in: the style's locale
  * list, else the device's). Android's automatic hyphenation is eager: it also breaks a word where
@@ -24,36 +30,45 @@ import app.brokoli5191.umweg.core.design.font.TitleFont
  * (LineBreak.Strategy.Simple), so titles break as [LineBreak.Heading] (balanced: no single word
  * on the last line) and body text as [LineBreak.Paragraph] (high quality).
  */
-internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Default): Typography {
-    val scale = if (title.isHand) HandFont.SIZE_SCALE else 1f
+internal fun umwegTypography(font: TitleFont): Typography {
+    val scale = font.sizeScale
 
-    fun titleStyle(size: Float, lineHeight: Float) = TextStyle(
-        fontFamily = title.family,
-        fontWeight = FontWeight.Normal,
-        fontSynthesis = FontSynthesis.None,
-        fontSize = (size * scale).sp,
-        lineHeight = (lineHeight * scale).sp,
-        letterSpacing = 0.sp,
-        lineBreak = LineBreak.Heading,
-        hyphens = Hyphens.None,
-    )
-
-    fun bodyStyle(
+    fun style(
         size: Float,
         lineHeight: Float,
         tracking: Float,
-        weight: FontWeight = FontWeight.Normal,
-        hyphens: Hyphens = Hyphens.Auto,
-    ) =
-        TextStyle(
-            fontFamily = body,
-            fontWeight = weight,
-            fontSize = size.sp,
-            lineHeight = lineHeight.sp,
-            letterSpacing = tracking.sp,
-            lineBreak = LineBreak.Paragraph,
-            hyphens = hyphens,
-        )
+        lineBreak: LineBreak,
+        hyphens: Hyphens,
+        weight: FontWeight,
+    ) = TextStyle(
+        fontFamily = font.family,
+        fontWeight = weight,
+        // A single weight: bold or italic would be smeared, not drawn.
+        fontSynthesis = FontSynthesis.None,
+        fontSize = size.sp,
+        lineHeight = lineHeight.sp,
+        letterSpacing = tracking.sp,
+        lineBreak = lineBreak,
+        hyphens = hyphens,
+    )
+
+    fun titleStyle(size: Float, lineHeight: Float) =
+        style(size * scale, lineHeight * scale, 0f, LineBreak.Heading, Hyphens.None, FontWeight.Normal)
+
+    // Material's size, line height and tracking; the hand font sets it from handSize.
+    fun textStyle(size: Float, lineHeight: Float, tracking: Float, handSize: Float, hyphens: Hyphens, weight: FontWeight) =
+        if (font.isHand) {
+            val handSp = handSize * scale
+            style(handSp, handSp * HAND_TEXT_LINE_HEIGHT, 0f, LineBreak.Paragraph, hyphens, weight)
+        } else {
+            style(size, lineHeight, tracking, LineBreak.Paragraph, hyphens, weight)
+        }
+
+    fun bodyStyle(size: Float, lineHeight: Float, tracking: Float, handSize: Float = size) =
+        textStyle(size, lineHeight, tracking, handSize, Hyphens.Auto, FontWeight.Normal)
+
+    fun labelStyle(size: Float, lineHeight: Float, handSize: Float) =
+        textStyle(size, lineHeight, 0.5f, handSize, Hyphens.None, FontWeight.Medium)
 
     val displayLarge = titleStyle(57f, 64f)
     val displayMedium = titleStyle(45f, 52f)
@@ -65,13 +80,14 @@ internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Def
     val titleMedium = titleStyle(16f, 24f)
     val titleSmall = titleStyle(14f, 20f)
     val labelLarge = titleStyle(14f, 20f)
-    val labelMedium = bodyStyle(12f, 16f, 0.5f, FontWeight.Medium, Hyphens.None)
-    val labelSmall = bodyStyle(11f, 16f, 0.5f, FontWeight.Medium, Hyphens.None)
+    val labelMedium = labelStyle(12f, 16f, handSize = 13f)
+    val labelSmall = labelStyle(11f, 16f, handSize = 12f)
     val bodyLarge = bodyStyle(16f, 24f, 0.5f)
-    val bodyMedium = bodyStyle(14f, 20f, 0.25f)
-    val bodySmall = bodyStyle(12f, 16f, 0.4f)
+    val bodyMedium = bodyStyle(14f, 20f, 0.2f)
+    val bodySmall = bodyStyle(12f, 16f, 0.4f, handSize = 13f)
 
-    // The hand font has a single weight, so its emphasized roles equal the regular ones.
+    // The hand font has a single weight, so its emphasized roles equal the regular ones; a
+    // fallback sans has the weights.
     return Typography(
         displayLarge = displayLarge,
         displayMedium = displayMedium,
@@ -103,5 +119,45 @@ internal fun umwegTypography(title: TitleFont, body: FontFamily = FontFamily.Def
         labelLargeEmphasized = labelLarge,
         labelMediumEmphasized = labelMedium.copy(fontWeight = FontWeight.SemiBold),
         labelSmallEmphasized = labelSmall.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
+/**
+ * The distance between the lines of the hand font's text, in its size. Its lowercase letters
+ * are small and its ascenders short, so the 1.43 to 1.5 of Material's medium and large body
+ * text would leave wide gaps between its lines. At 1.35 a long descender (g, q: 0.4) touches a
+ * tall capital in the line below (an accented one, 0.98) only where one stands right over the
+ * other.
+ */
+internal const val HAND_TEXT_LINE_HEIGHT: Float = 1.35f
+
+/**
+ * The texts that are not set in the hand font (docs/SPEC.md, section 2, "Typography"), in the
+ * system sans, whatever the UI language.
+ */
+object SystemSans {
+    /**
+     * The basemap's credits, written over the map: the map is not the hand font's place, and
+     * MapLibre's own labels on it are not ours either.
+     */
+    val mapCredits: TextStyle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.5.sp,
+        lineBreak = LineBreak.Paragraph,
+        hyphens = Hyphens.None,
+    )
+
+    /** A license's own text on the open-source licenses page: long legal text, to be read through. */
+    val licenseText: TextStyle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.2.sp,
+        lineBreak = LineBreak.Paragraph,
+        hyphens = Hyphens.Auto,
     )
 }
