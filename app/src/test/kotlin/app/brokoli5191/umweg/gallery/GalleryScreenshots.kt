@@ -52,9 +52,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Every screen and every state a user can meet, as pictures, for looking at before a release:
- * English and German, light and dark, font scale 1.0 and 2.0, a typical phone (411 x 891 dp)
- * and a small one (360 x 640 dp). Robolectric draws the real Compose screens; the map is a plain
- * stand-in. Runs only when asked for (tools/gallery/README.md):
+ * English and German, light, dark and grey, font scale 1.0 and 2.0, a typical phone
+ * (411 x 891 dp) and a small one (360 x 640 dp). Robolectric draws the real Compose screens;
+ * the map is a plain stand-in. Runs only when asked for (tools/gallery/README.md):
  *
  *     ./gradlew :app:testDebugUnitTest --tests '*GalleryScreenshots*' -Pumweg.gallery=<directory>
  */

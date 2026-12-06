@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.brokoli5191.umweg.core.city.CityPacks
 import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Category
 
@@ -33,52 +34,52 @@ private fun SettingsPseudoRtlPreview() = SettingsPreview(dark = true)
 
 @Preview(name = "cities, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun CitiesPaperPreview() = UmwegTheme(darkTheme = false) { CitiesScreen(PreviewSettings.state, onBack = {}) }
+private fun CitiesPaperPreview() = UmwegTheme(Palette.Light) { CitiesScreen(PreviewSettings.state, onBack = {}) }
 
 @Preview(name = "cities, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun CitiesNightPreview() = UmwegTheme(darkTheme = true) { CitiesScreen(PreviewSettings.state, onBack = {}) }
+private fun CitiesNightPreview() = UmwegTheme(Palette.Dark) { CitiesScreen(PreviewSettings.state, onBack = {}) }
 
 @Preview(name = "cities, rtl", showBackground = true, locale = "ar")
 @Composable
-private fun CitiesRtlPreview() = UmwegTheme(darkTheme = false) { CitiesScreen(PreviewSettings.state, onBack = {}) }
+private fun CitiesRtlPreview() = UmwegTheme(Palette.Light) { CitiesScreen(PreviewSettings.state, onBack = {}) }
 
 @Preview(name = "cities, none, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
-private fun NoCitiesPseudoPreview() = UmwegTheme(darkTheme = false) { CitiesScreen(PreviewSettings.state.copy(cities = emptyList()), onBack = {}) }
+private fun NoCitiesPseudoPreview() = UmwegTheme(Palette.Light) { CitiesScreen(PreviewSettings.state.copy(cities = emptyList()), onBack = {}) }
 
 @Preview(name = "attribution, paper", showBackground = true, heightDp = 1400)
 @Composable
-private fun AttributionPaperPreview() = UmwegTheme(darkTheme = false) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+private fun AttributionPaperPreview() = UmwegTheme(Palette.Light) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
 
 @Preview(name = "attribution, night, de", showBackground = true, heightDp = 1400, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun AttributionNightPreview() = UmwegTheme(darkTheme = true) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+private fun AttributionNightPreview() = UmwegTheme(Palette.Dark) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
 
 @Preview(name = "attribution, rtl, night", showBackground = true, heightDp = 1400, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun AttributionRtlPreview() = UmwegTheme(darkTheme = true) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+private fun AttributionRtlPreview() = UmwegTheme(Palette.Dark) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
 
 @Preview(name = "attribution, pseudo ar-XB", showBackground = true, heightDp = 1400, locale = "ar-rXB")
 @Composable
-private fun AttributionPseudoPreview() = UmwegTheme(darkTheme = false) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+private fun AttributionPseudoPreview() = UmwegTheme(Palette.Light) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
 
 @Preview(name = "licenses, paper", showBackground = true)
 @Composable
-private fun LicensesPaperPreview() = UmwegTheme(darkTheme = false) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+private fun LicensesPaperPreview() = UmwegTheme(Palette.Light) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
 
 @Preview(name = "licenses, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun LicensesNightPreview() = UmwegTheme(darkTheme = true) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+private fun LicensesNightPreview() = UmwegTheme(Palette.Dark) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
 
 @Preview(name = "licenses, pseudo ar-XB", showBackground = true, locale = "ar-rXB")
 @Composable
-private fun LicensesPseudoRtlPreview() = UmwegTheme(darkTheme = false) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+private fun LicensesPseudoRtlPreview() = UmwegTheme(Palette.Light) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
 
 // The page titles at the largest font scale on a narrow phone: they wrap, and are not cut off.
 @Preview(name = "attribution, 360 dp, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
 @Composable
-private fun AttributionLargeFontPreview() = UmwegTheme(darkTheme = false) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+private fun AttributionLargeFontPreview() = UmwegTheme(Palette.Light) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
 
 @Preview(
     name = "attribution, 360 dp, font 2.0, night, de",
@@ -90,11 +91,11 @@ private fun AttributionLargeFontPreview() = UmwegTheme(darkTheme = false) { Attr
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
-private fun AttributionLargeFontNightPreview() = UmwegTheme(darkTheme = true) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+private fun AttributionLargeFontNightPreview() = UmwegTheme(Palette.Dark) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
 
 @Preview(name = "licenses, 360 dp, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
 @Composable
-private fun LicensesLargeFontPreview() = UmwegTheme(darkTheme = false) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+private fun LicensesLargeFontPreview() = UmwegTheme(Palette.Light) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
 
 @Preview(
     name = "licenses, 360 dp, font 2.0, night, de",
@@ -106,34 +107,34 @@ private fun LicensesLargeFontPreview() = UmwegTheme(darkTheme = false) { License
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
-private fun LicensesLargeFontNightPreview() = UmwegTheme(darkTheme = true) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+private fun LicensesLargeFontNightPreview() = UmwegTheme(Palette.Dark) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
 
 @Preview(name = "license, paper", showBackground = true, heightDp = 1000)
 @Composable
-private fun LicensePaperPreview() = UmwegTheme(darkTheme = false) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
+private fun LicensePaperPreview() = UmwegTheme(Palette.Light) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
 
 @Preview(name = "license, night, de", showBackground = true, heightDp = 1000, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun LicenseNightPreview() = UmwegTheme(darkTheme = true) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
+private fun LicenseNightPreview() = UmwegTheme(Palette.Dark) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
 
 @Preview(name = "license, link only, paper", showBackground = true)
 @Composable
-private fun LicenseLinkPaperPreview() = UmwegTheme(darkTheme = false) { LicenseScreen(PreviewSettings.licenses[1], onBack = {}) }
+private fun LicenseLinkPaperPreview() = UmwegTheme(Palette.Light) { LicenseScreen(PreviewSettings.licenses[1], onBack = {}) }
 
 @Preview(name = "license, link only, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun LicenseLinkNightPreview() = UmwegTheme(darkTheme = true) { LicenseScreen(PreviewSettings.licenses[1], onBack = {}) }
+private fun LicenseLinkNightPreview() = UmwegTheme(Palette.Dark) { LicenseScreen(PreviewSettings.licenses[1], onBack = {}) }
 
 @Preview(name = "license, play services parts, paper, de", showBackground = true, heightDp = 1000, locale = "de")
 @Composable
-private fun PlayServicesPartsPaperPreview() = UmwegTheme(darkTheme = false) { LicenseScreen(PreviewSettings.licenses[2], onBack = {}) }
+private fun PlayServicesPartsPaperPreview() = UmwegTheme(Palette.Light) { LicenseScreen(PreviewSettings.licenses[2], onBack = {}) }
 
 @Preview(name = "license, play services parts, rtl, night", showBackground = true, heightDp = 1000, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun PlayServicesPartsRtlPreview() = UmwegTheme(darkTheme = true) { LicenseScreen(PreviewSettings.licenses[2], onBack = {}) }
+private fun PlayServicesPartsRtlPreview() = UmwegTheme(Palette.Dark) { LicenseScreen(PreviewSettings.licenses[2], onBack = {}) }
 
 @Composable
-private fun SettingsPreview(dark: Boolean) = UmwegTheme(darkTheme = dark) {
+private fun SettingsPreview(dark: Boolean) = UmwegTheme(if (dark) Palette.Dark else Palette.Light) {
     SettingsScreen(PreviewSettings.state, PreviewSettings.actions, onOpen = {}, onBack = {})
 }
 

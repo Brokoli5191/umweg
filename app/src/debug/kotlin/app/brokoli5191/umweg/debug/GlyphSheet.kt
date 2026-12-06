@@ -28,12 +28,13 @@ import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphDefaults
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
- * Every glyph from design/glyphs/, once on paper and once at night: at its size (1×), at
- * twice that, at map-marker size, all pen-tinted, and once in ink. Each half sets its own
- * theme; the surrounding [UmwegTheme] only colors the margins.
+ * Every glyph from design/glyphs/, on paper, at night and in grey: at its size (1×), at twice
+ * that, at map-marker size, all pen-tinted, and once in ink. Each part sets its own theme; the
+ * surrounding [UmwegTheme] only colors the margins.
  */
 @Composable
 internal fun GlyphSheet(modifier: Modifier = Modifier) {
@@ -41,26 +42,32 @@ internal fun GlyphSheet(modifier: Modifier = Modifier) {
         modifier.fillMaxSize().background(UmwegTheme.colors.paper),
         contentPadding = WindowInsets.safeDrawing.asPaddingValues(),
     ) {
-        for (dark in listOf(false, true)) {
-            item(key = "header-$dark") {
-                UmwegTheme(darkTheme = dark) { Header(dark) }
+        for (palette in Palette.entries) {
+            item(key = "header-$palette") {
+                UmwegTheme(palette) { Header(palette) }
             }
-            items(Glyph.entries, key = { "${it.name}-$dark" }) { glyph ->
-                UmwegTheme(darkTheme = dark) { GlyphRow(glyph) }
+            items(Glyph.entries, key = { "${it.name}-$palette" }) { glyph ->
+                UmwegTheme(palette) { GlyphRow(glyph) }
             }
         }
     }
 }
 
 @Composable
-private fun Header(dark: Boolean) {
+private fun Header(palette: Palette) {
     val colors = UmwegTheme.colors
     Row(
         Modifier.fillMaxWidth().background(colors.paper).padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         HandTitle(
-            stringResource(if (dark) R.string.debug_glyph_sheet_night else R.string.debug_glyph_sheet_paper),
+            stringResource(
+                when (palette) {
+                    Palette.Light -> R.string.debug_glyph_sheet_paper
+                    Palette.Dark -> R.string.debug_glyph_sheet_night
+                    Palette.Grey -> R.string.debug_glyph_sheet_grey
+                },
+            ),
             Modifier.weight(1f),
         )
         for ((label, width) in listOf(
@@ -109,8 +116,8 @@ private val CELL_GAP = 12.dp
 private val SMALL_CELL = 32.dp + CELL_GAP
 private val LARGE_CELL = 64.dp + CELL_GAP
 
-@Preview(name = "glyph sheet", heightDp = 2400)
+@Preview(name = "glyph sheet", heightDp = 3600)
 @Composable
 private fun GlyphSheetPreview() {
-    UmwegTheme(darkTheme = false) { GlyphSheet() }
+    UmwegTheme(Palette.Light) { GlyphSheet() }
 }

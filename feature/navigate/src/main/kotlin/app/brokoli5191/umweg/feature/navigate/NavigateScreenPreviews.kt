@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
@@ -17,85 +18,119 @@ import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import kotlin.math.PI
 import kotlin.math.sin
 
-// Previews of every navigation state in both themes, right-to-left, in German and in the pseudo
-// locales. The places and streets are made up; the map is a placeholder with the route
+// Previews of every navigation state in the three appearances, right-to-left, in German and in
+// the pseudo locales. The places and streets are made up; the map is a placeholder with the route
 // sketched on it.
 
 @Preview(name = "walking, paper", showBackground = true)
 @Composable
-private fun WalkingPaperPreview() = NavigatePreview(dark = false, PreviewStates.walking)
+private fun WalkingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.walking)
 
 @Preview(name = "walking, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun WalkingNightPreview() = NavigatePreview(dark = true, PreviewStates.walking)
+private fun WalkingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.walking)
 
 @Preview(name = "passing, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun PassingPaperPreview() = NavigatePreview(dark = false, PreviewStates.passing)
+private fun PassingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
 
 @Preview(name = "passing, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun PassingNightPreview() = NavigatePreview(dark = true, PreviewStates.passing)
+private fun PassingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passing)
 
 @Preview(name = "passing, rtl", showBackground = true, locale = "ar")
 @Composable
-private fun PassingRtlPreview() = NavigatePreview(dark = false, PreviewStates.passing)
+private fun PassingRtlPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
 
 @Preview(name = "others, moved by hand, paper", showBackground = true)
 @Composable
-private fun OthersPaperPreview() = NavigatePreview(dark = false, PreviewStates.others)
+private fun OthersPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.others)
 
 @Preview(name = "others, moved by hand, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun OthersNightRtlPreview() = NavigatePreview(dark = true, PreviewStates.others)
+private fun OthersNightRtlPreview() = NavigatePreview(Palette.Dark, PreviewStates.others)
 
 @Preview(name = "waiting, paper", showBackground = true)
 @Composable
-private fun WaitingPaperPreview() = NavigatePreview(dark = false, PreviewStates.waiting)
+private fun WaitingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.waiting)
 
 @Preview(name = "waiting, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun WaitingNightPreview() = NavigatePreview(dark = true, PreviewStates.waiting)
+private fun WaitingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.waiting)
 
 @Preview(name = "rerouting, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun ReroutingPaperPreview() = NavigatePreview(dark = false, PreviewStates.rerouting)
+private fun ReroutingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.rerouting)
 
 @Preview(name = "rerouting, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun ReroutingNightPreview() = NavigatePreview(dark = true, PreviewStates.rerouting)
+private fun ReroutingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.rerouting)
 
 @Preview(name = "detours walked, paper", showBackground = true)
 @Composable
-private fun DetoursWalkedPaperPreview() = NavigatePreview(dark = false, PreviewStates.detoursWalked)
+private fun DetoursWalkedPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.detoursWalked)
 
 @Preview(name = "detours walked, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun DetoursWalkedNightPreview() = NavigatePreview(dark = true, PreviewStates.detoursWalked)
+private fun DetoursWalkedNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.detoursWalked)
 
 @Preview(name = "arrived, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun ArrivedPaperPreview() = NavigatePreview(dark = false, PreviewStates.arrived)
+private fun ArrivedPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.arrived)
 
 @Preview(name = "arrived, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun ArrivedNightPreview() = NavigatePreview(dark = true, PreviewStates.arrived)
+private fun ArrivedNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.arrived)
 
 @Preview(name = "arrived, rtl", showBackground = true, locale = "ar")
 @Composable
-private fun ArrivedRtlPreview() = NavigatePreview(dark = false, PreviewStates.arrived)
+private fun ArrivedRtlPreview() = NavigatePreview(Palette.Light, PreviewStates.arrived)
+
+// The grey appearance: every state once.
+
+@Preview(name = "walking, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
+
+@Preview(name = "passing, de, grey", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
+
+@Preview(name = "others, moved by hand, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun OthersGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.others)
+
+@Preview(name = "waiting, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WaitingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.waiting)
+
+@Preview(name = "rerouting, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReroutingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.rerouting)
+
+@Preview(name = "detours walked, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DetoursWalkedGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.detoursWalked)
+
+@Preview(name = "arrived, de, grey", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ArrivedGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.arrived)
+
+@Preview(name = "passing, grey, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
 
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
-private fun PassingPseudoPreview() = NavigatePreview(dark = false, PreviewStates.passing)
+private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
 
 @Preview(name = "detours walked, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun DetoursWalkedPseudoRtlPreview() = NavigatePreview(dark = true, PreviewStates.detoursWalked)
+private fun DetoursWalkedPseudoRtlPreview() = NavigatePreview(Palette.Dark, PreviewStates.detoursWalked)
 
 @Composable
-private fun NavigatePreview(dark: Boolean, state: NavigateUiState) {
-    UmwegTheme(darkTheme = dark) { NavigateScreen(state, PreviewActions) }
+private fun NavigatePreview(palette: Palette, state: NavigateUiState) {
+    UmwegTheme(palette) { NavigateScreen(state, PreviewActions) }
 }
 
 private object PreviewStates {
