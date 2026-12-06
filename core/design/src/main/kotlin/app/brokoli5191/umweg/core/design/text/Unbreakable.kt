@@ -25,3 +25,14 @@ fun String.unbreakable(): String {
     if (lastSpace < 0) return hyphensKept
     return hyphensKept.replaceRange(lastSpace, lastSpace + 1, " ")
 }
+
+private val HyphenBetweenLetters = Regex("(?<=\\p{L})-(?=\\p{L})")
+
+/**
+ * [this] with a zero-width space after each hyphen between letters ("Nussbaum-Weitzenegger"), so
+ * that a long name can break after the hyphen. In text set without hyphenation
+ * ([androidx.compose.ui.text.style.Hyphens.None]) Android sees no place to break after a hyphen
+ * and breaks the word at any letter instead; automatic hyphenation would break names at other
+ * places than their own. For what is displayed only: keep the original for search and speech.
+ */
+fun String.breakableAtHyphens(): String = replace(HyphenBetweenLetters, "-\u200B")

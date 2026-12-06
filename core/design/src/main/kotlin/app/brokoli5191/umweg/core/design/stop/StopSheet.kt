@@ -75,6 +75,7 @@ import app.brokoli5191.umweg.core.design.component.skeletonStatus
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.breakableAtHyphens
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.plainLanguageCode
 import app.brokoli5191.umweg.core.design.text.unbreakable
@@ -237,7 +238,7 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         }
         // Names: no hyphens, they are read as they are.
         stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], uiLanguageCode()), LocalContext.current.resources)?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None))
+            Text(it.breakableAtHyphens(), style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None))
         }
         Spacer(Modifier.height(4.dp))
         Column {

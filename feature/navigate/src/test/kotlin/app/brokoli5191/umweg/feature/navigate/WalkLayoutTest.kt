@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -212,9 +213,67 @@ class WalkLayoutTest {
         assertTrue("the end button is inside the window: ${end.bottom}", end.bottom <= 411f)
         assertTrue("the bar's second line is inside the window: ${arrival.bottom}", arrival.bottom <= 411f)
         assertTitleReadable(411, Formats.duration(state.remainingSeconds, Locale.ENGLISH))
+        assertMapKeepsItsRoom(411f, cardShown = true)
+    }
+
+    /**
+     * The map's room lies between the banner's bottom and the bottom stack's top, and holds the
+     * map's buttons. The stack takes at most half the window, so without a passing card the room
+     * is at least the other half less the banner; the card keeps its least even beyond that cap,
+     * and the room gives way to it.
+     */
+    private fun assertMapKeepsItsRoom(windowPx: Float, cardShown: Boolean) {
+        val banner = compose.onNodeWithTag(BannerTag).fetchSemanticsNode().boundsInRoot
+        val room = compose.onNodeWithTag(MapRoomTag).fetchSemanticsNode().boundsInRoot
+        val stack = compose.onNodeWithTag(BottomStackTag).fetchSemanticsNode().boundsInRoot
+        assertEquals("the room starts at the banner's bottom", banner.bottom, room.top, 1f)
+        assertEquals("the room ends at the stack's top", stack.top, room.bottom, 1f)
+        assertTrue("the stack is inside the window: ${stack.bottom}", stack.bottom <= windowPx + 1f)
         val eye = compose.onNodeWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        // The map is what lies above the bottom stack.
-        assertTrue("the map keeps room: it ends at ${eye.bottom + 12}", eye.bottom + 12 >= 411 * 0.45f)
+        assertTrue("the map's button lies in its room", eye.top >= room.top - 1f && eye.bottom <= room.bottom + 1f)
+        assertTrue("the room ${room.height} holds a button ${eye.height}", room.height >= eye.height)
+        if (!cardShown) {
+            val guaranteed = windowPx * 0.5f - banner.height
+            assertTrue("the room ${room.height} is at least $guaranteed", room.height >= guaranteed - 1f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp")
+    fun onItsSideAtLargeTextWithoutACardTheMapKeepsAtLeastHalfTheWindowLessTheBanner() {
+        show(walking(41, ExtraTime.Left(372.0)), 891, 411, 2f)
+        assertMapKeepsItsRoom(411f, cardShown = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun theBannerDistanceAndTheBarNumbersAskForTabularFigures() {
+        val state = walking(41, ExtraTime.Left(372.0))
+        show(state, 360, 640, 1f)
+        val locale = Locale.ENGLISH
+        val units = app.brokoli5191.umweg.core.design.format.UnitSystem.forDevice(locale, locale)
+        val shown = layouts()
+        fun features(text: String) = shown.single { it.first == text }.second.layoutInput.style.fontFeatureSettings
+        assertEquals("tnum", features(Formats.distance(120.0, locale, units)))
+        assertEquals("tnum", features(Formats.duration(state.remainingSeconds, locale)))
+        assertEquals("tnum", features(Formats.distance(state.remainingMeters, locale, units)))
+        assertEquals("tnum", features("+" + Formats.duration(372.0, locale)))
+    }
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun theBannerStatusIsNotHyphenatedAtNormalOrLargeText() {
+        val waiting = walking(41, ExtraTime.Direct).copy(next = null, rerouting = true)
+        for (scale in listOf(1f, 2f)) {
+            show(waiting, 360, 640, scale)
+            val message = RuntimeEnvironment.getApplication().getString(R.string.nav_rerouting)
+            val layout = layouts().single { it.first == message }.second
+            assertEquals(androidx.compose.ui.text.style.Hyphens.None, layout.layoutInput.style.hyphens)
+            for (line in 0 until layout.lineCount - 1) {
+                val end = layout.getLineEnd(line)
+                assertFalse("'$message' breaks inside a word at $end", message[end - 1].isLetter() && message[end].isLetter())
+            }
+        }
     }
 
     @Test

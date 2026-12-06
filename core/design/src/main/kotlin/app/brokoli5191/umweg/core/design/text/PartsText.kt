@@ -46,7 +46,7 @@ fun PartsText(
     val separator = stringResource(R.string.parts_separator)
     Layout(
         content = {
-            for (part in parts) Text(part, style = style, color = color, maxLines = maxLines, overflow = overflow)
+            for (part in parts) Text(part.breakableAtHyphens(), style = style, color = color, maxLines = maxLines, overflow = overflow)
             repeat(parts.size - 1) { Text(separator, style = style, color = color, maxLines = 1) }
         },
         modifier = modifier.clearAndSetSemantics { text = AnnotatedString(parts.joinToString(separator)) },

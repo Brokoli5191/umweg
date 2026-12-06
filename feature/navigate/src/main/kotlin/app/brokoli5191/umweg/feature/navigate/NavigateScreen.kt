@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -208,8 +209,8 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             attributionEndInset = if (state.arrived) 0.dp else MapButtonSize + MapButtonMargin,
         )
         Column(Modifier.fillMaxSize()) {
-            if (!state.arrived) Banner(state, Modifier.onSizeChanged { bannerHeight = it.height })
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (!state.arrived) Banner(state, Modifier.testTag(BannerTag).onSizeChanged { bannerHeight = it.height })
+            Box(Modifier.weight(1f).fillMaxWidth().testTag(MapRoomTag)) {
                 if (!state.arrived) {
                     ProgressRail(
                         stops = state.stops,
@@ -230,7 +231,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                     )
                 }
             }
-            BottomStack(windowHeight * BottomShare, Modifier.onSizeChanged { bottomHeight = it.height }) {
+            BottomStack(windowHeight * BottomShare, Modifier.testTag(BottomStackTag).onSizeChanged { bottomHeight = it.height }) {
                 AnimatedContent(
                     targetState = state.passing.takeUnless { state.arrived },
                     transitionSpec = {
@@ -286,8 +287,8 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
                 Text(
                     text = stringResource(if (state.rerouting) R.string.nav_rerouting else R.string.nav_waiting),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    // No lone last word on a line at large text.
-                    style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+                    // No lone last word on a line at large text, and no hyphens in a short sentence ("neu-" "en Weg").
+                    style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading, hyphens = Hyphens.None),
                     color = content,
                 )
             } else {
@@ -692,6 +693,11 @@ private const val HALO_ALPHA = 0.85f
  * for it (a script the hand font does not cover).
  */
 private const val TABULAR = "tnum"
+
+/** For tests: the banner, the room the map keeps between it and the bottom stack, and that stack. */
+internal const val BannerTag = "walk-banner"
+internal const val MapRoomTag = "walk-map-room"
+internal const val BottomStackTag = "walk-bottom"
 
 private val RailWidth = 24.dp
 private val RailMargin = 8.dp

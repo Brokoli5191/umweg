@@ -73,6 +73,38 @@ class PartsTextTest {
         if (scale >= 2f) assertTrue("the parts are set on more than one line", blocks.map { it.top }.distinct().size > 1)
     }
 
+    @Test
+    fun aLongHyphenatedNameBreaksAfterTheHyphenNeverInsideTheLetters() {
+        val name = "Maria Hinterhuber-Weißenegger"
+        compose.setContent {
+            UmwegTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                    Box(Modifier.width(240.dp)) {
+                        PartsText(listOf(name), MaterialTheme.typography.labelMedium, UmwegTheme.colors.ink)
+                    }
+                }
+            }
+        }
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNode(
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        assertTrue("the name takes more than one line", layout.lineCount > 1)
+        for (line in 0 until layout.lineCount - 1) {
+            val end = layout.getLineEnd(line, visibleEnd = false)
+            assertTrue("line $line ends inside a word of \"$text\"", !(text[end - 1].isLetter() && text[end].isLetter()))
+        }
+    }
+
+    @Test
+    fun theZeroWidthSpaceGoesOnlyAfterAHyphenBetweenLetters() {
+        assertEquals("Nussbaum-\u200BWeitzenegger", "Nussbaum-Weitzenegger".breakableAtHyphens())
+        assertEquals("1-2 -x a- b", "1-2 -x a- b".breakableAtHyphens())
+    }
+
     private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 1.5f
 
     private fun sameLine(a: Rect, b: Rect) = a.top < b.bottom && b.top < a.bottom
