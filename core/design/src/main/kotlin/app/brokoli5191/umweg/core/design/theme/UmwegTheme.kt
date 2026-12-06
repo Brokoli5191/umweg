@@ -8,15 +8,17 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.brokoli5191.umweg.core.design.font.HandFont
-import app.brokoli5191.umweg.core.design.font.TitleFont
+import app.brokoli5191.umweg.core.design.font.UiFont
 import app.brokoli5191.umweg.core.design.text.uiScriptCode
 
 private val LocalUmwegColors = staticCompositionLocalOf { LightUmwegColors }
-private val LocalTitleFont = staticCompositionLocalOf { TitleFont(HandFont.family, isHand = true) }
+private val LocalUiFont = staticCompositionLocalOf { UiFont(HandFont.family, isHand = true) }
 
 /**
- * The app theme: one of the three palettes, the hand font for titles and Material 3 as the
- * component base with every color, type and shape role overridden. No dynamic color.
+ * The app theme: one of the three palettes; the hand font for all of the app's text, titles and
+ * body text alike, or what stands in for it in a script it does not cover (only the map's credits
+ * and the license texts stay in the system sans, [SystemSans]); and Material 3 as the component
+ * base with every color, type and shape role overridden. No dynamic color.
  *
  * @param palette the appearance set in the settings; the app passes it. Without it (previews,
  *   tests) the night mode picks the paper or the night palette.
@@ -27,12 +29,12 @@ fun UmwegTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = palette.colors
-    val titleFont = HandFont.forScript(uiScriptCode())
+    val font = HandFont.forScript(uiScriptCode())
     val colorScheme = remember(colors) { colors.toColorScheme() }
-    val typography = remember(titleFont) { umwegTypography(titleFont) }
+    val typography = remember(font) { umwegTypography(font) }
     CompositionLocalProvider(
         LocalUmwegColors provides colors,
-        LocalTitleFont provides titleFont,
+        LocalUiFont provides font,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -49,8 +51,8 @@ object UmwegTheme {
         @Composable @ReadOnlyComposable
         get() = LocalUmwegColors.current
 
-    /** The title font resolved for the current UI script. */
-    val titleFont: TitleFont
+    /** The font of the app's text, resolved for the current UI script. */
+    val font: UiFont
         @Composable @ReadOnlyComposable
-        get() = LocalTitleFont.current
+        get() = LocalUiFont.current
 }

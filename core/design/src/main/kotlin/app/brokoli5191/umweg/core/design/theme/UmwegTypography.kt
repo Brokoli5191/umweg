@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
-import app.brokoli5191.umweg.core.design.font.TitleFont
+import app.brokoli5191.umweg.core.design.font.UiFont
 
 /**
  * Every Material 3 type role, overridden, and all of them in one [font]: the hand font, or what
@@ -18,7 +18,7 @@ import app.brokoli5191.umweg.core.design.font.TitleFont
  *
  * A fallback font is set at Material's sizes, line heights and tracking (titles without
  * tracking). The hand font's letters are small for their size, so it is set larger, by its
- * [TitleFont.sizeScale], and with no tracking: it has none of its own to undo. Titles keep
+ * [UiFont.sizeScale], and with no tracking: it has none of its own to undo. Titles keep
  * Material's proportions. Text has the small roles a size up (labelMedium and bodySmall from
  * 13 sp, labelSmall from 12 sp), and its lines [HAND_TEXT_LINE_HEIGHT] times its size apart.
  *
@@ -30,7 +30,7 @@ import app.brokoli5191.umweg.core.design.font.TitleFont
  * (LineBreak.Strategy.Simple), so titles break as [LineBreak.Heading] (balanced: no single word
  * on the last line) and body text as [LineBreak.Paragraph] (high quality).
  */
-internal fun umwegTypography(font: TitleFont): Typography {
+internal fun umwegTypography(font: UiFont): Typography {
     val scale = font.sizeScale
 
     fun style(

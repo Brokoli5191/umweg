@@ -31,7 +31,7 @@
     <string name="settings_more">where it all comes from</string>
     <!-- Page and link title: the city packs the app ships. -->
     <string name="settings_cities">cities</string>
-    <!-- The same as a link in the settings, in sentence case: it is set in the body font. -->
+    <!-- The same as a link in the settings, in sentence case: there it is body text, not a title. -->
     <string name="settings_cities_link">Cities</string>
     <string name="settings_no_cities">No city packs yet. Walks use the open data that is there everywhere.</string>
     <!-- Page and link title: every source and license. -->
@@ -92,7 +92,7 @@
     <string name="credits_artwork_detail">Drawn by hand for %1$s. %2$s</string>
     <string name="credits_font" translatable="false">Umweg Hand</string>
     <!-- %1$s is the app's name, %2$s the license (credits_license_ofl). -->
-    <string name="credits_font_detail">The handwriting in titles and buttons, made for %1$s. %2$s</string>
+    <string name="credits_font_detail">The handwriting of the app\'s text, made for %1$s. %2$s</string>
 
     <!-- Pages the source lines open. -->
     <string name="credits_link_openstreetmap" translatable="false">https://www.openstreetmap.org/copyright</string>

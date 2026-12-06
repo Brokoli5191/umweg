@@ -5,7 +5,7 @@
     <string name="wordmark" translatable="false">umweg.</string>
 
     <!-- ISO 15924 code of the script this language is written in (Latn, Cyrl, Grek, …).
-         Picks the title font: the hand font covers Latn only. See docs/TRANSLATING.md. -->
+         Picks the font of the app's text: the hand font covers Latn only. See docs/TRANSLATING.md. -->
     <string name="ui_script">Latn</string>
 
     <!-- Language code (ISO 639) of this translation. Map labels, search results and walking

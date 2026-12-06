@@ -8,7 +8,7 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.HandFont
-import app.brokoli5191.umweg.core.design.font.TitleFont
+import app.brokoli5191.umweg.core.design.font.UiFont
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,7 +48,7 @@ class UmwegTypographyTest {
 
     @Test
     fun aFontForAScriptSetsEveryRole() {
-        val other = umwegTypography(TitleFont(FontFamily.Serif, isHand = false))
+        val other = umwegTypography(UiFont(FontFamily.Serif, isHand = false))
         for ((name, style) in other.all()) assertEquals(name, FontFamily.Serif, style.fontFamily)
     }
 

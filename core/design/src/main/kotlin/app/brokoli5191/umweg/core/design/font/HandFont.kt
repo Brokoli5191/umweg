@@ -7,11 +7,12 @@ import androidx.compose.ui.text.font.FontWeight
 import app.brokoli5191.umweg.core.design.R
 
 /**
- * The family the app's text is set in (titles, body text, numbers, labels; not the few texts
- * of [app.brokoli5191.umweg.core.design.theme.SystemSans]), and whether it is the hand font itself.
+ * The family all of the app's text is set in for the UI's script: titles, body text, numbers and
+ * labels alike (not the few texts of [app.brokoli5191.umweg.core.design.theme.SystemSans]), and
+ * whether it is the hand font itself or what stands in for it.
  */
 @Immutable
-data class TitleFont(val family: FontFamily, val isHand: Boolean) {
+data class UiFont(val family: FontFamily, val isHand: Boolean) {
     /** How much larger than Material's type scale the text is set: [HandFont.SIZE_SCALE] for the hand font. */
     val sizeScale: Float
         get() = if (isHand) HandFont.SIZE_SCALE else 1f
@@ -45,8 +46,8 @@ object HandFont {
      */
     const val SIZE_SCALE: Float = 1.45f
 
-    fun forScript(script: String): TitleFont = when (script) {
-        in coveredScripts -> TitleFont(family, isHand = true)
-        else -> TitleFont(overrides[script] ?: FontFamily.SansSerif, isHand = false)
+    fun forScript(script: String): UiFont = when (script) {
+        in coveredScripts -> UiFont(family, isHand = true)
+        else -> UiFont(overrides[script] ?: FontFamily.SansSerif, isHand = false)
     }
 }

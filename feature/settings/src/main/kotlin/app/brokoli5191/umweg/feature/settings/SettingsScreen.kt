@@ -393,8 +393,8 @@ internal fun Section(@StringRes title: Int, content: @Composable ColumnScope.() 
 }
 
 /**
- * A choice among a few options as words in the title font; the chosen one is circled by a
- * hand-drawn pen line. Read out as radio buttons.
+ * A choice among a few options as lowercase words, like the labels of buttons; the chosen one is
+ * circled by a hand-drawn pen line. Read out as radio buttons.
  */
 @Composable
 private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
