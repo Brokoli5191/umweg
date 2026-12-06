@@ -24,7 +24,8 @@ What the pass does (lengths in glyph units; at the size a glyph is drawn, 1 unit
   * Calm. Where the clean glyph keeps a narrow white channel (the trunk of a tree, the flutes
     of a column, a dot inside a ring), the hand stays as steady as at intensity 1.0, so the
     channel stays open (Calm). A glyph can ask for the same at its arrowheads, which then stay
-    open, pointed heads, and along a line that crosses it out (OVERRIDES).
+    open, pointed heads, along a line that crosses it out, and where the pen closes a ring
+    (OVERRIDES).
   * Fit. If the hand strays out of the glyph's padding (the clean glyph's smallest margin), the
     glyph is drawn again a little smaller about its centre (or its map anchor).
   * Ink settles into the sharp inner corners where strokes overlap and fills tiny pockets.
@@ -113,6 +114,9 @@ class Pen:
                                          # glyph's open strokes; None: by chance
     trend_sign: float = 0.0              # 1: every stroke heavy to light, -1: light to heavy;
                                          # 0: either way
+    close_calm: float = 1.0              # the hand's share where the pen closes a smooth loop (as
+                                         # in Calm): at its start, back to 1 over Calm.CLOSE units
+                                         # either way
 
 
 #: Per-glyph differences from Pen() (the glyph's pen at intensity 1.0); "share" is how much of
@@ -140,6 +144,14 @@ OVERRIDES = {
     # light at the foot, heavier towards the top, ending in a short, pointed lift: the top step
     # is the head of the stairs
     "turn_stairs": dict(ends=("soft", "lift"), trend_sign=-1.0, lift_len=0.8, lift_end=(0.35, 0.45)),
+    # the start marker's ring closes calmly, its end running on over the start without peeling
+    # off: the tick of a hand-closed O sat right beside the arrow's tip
+    "marker_start": dict(close_calm=0.0, overlap_offset=(0.0, 0.0)),
+    # at 28 dp on the map the fountain read as a CJK character: jets that end without a blob or a
+    # hook, a lip without ticks at its corners, half the warp (the jets stay level either side of
+    # the spout) and a rounder nib keep it a fountain
+    "cat_fountain": dict(ends=(None, "stop"), stop_blob=(0.0, 0.0), corner_overshoot=(0.0, 0.0),
+                         corner_ink=0.0, corner_lean=0.05, warp=0.06, nib_ratio=0.85),
 }
 
 #: Points that must not move (the map anchors marker_destination at the foot of its pole,
@@ -758,12 +770,7 @@ class Hand:
         starts at a corner comes back to it and runs on a little, straight."""
         pen, r = self.pen, self.rng
         pts, n = sub.pts, len(sub.pts)
-        i0 = 0
-        if sub.smooth_loop:   # start near the top, between about 11 and 2 o'clock
-            c = pts.mean(axis=0)
-            want = math.radians(-90 + 55 * r.s(key, "startang"))
-            ang = np.arctan2(pts[:, 1] - c[1], pts[:, 0] - c[0])
-            i0 = int(np.argmin(np.abs(np.angle(np.exp(1j * (ang - want))))))
+        i0 = loop_start(pts, r, key) if sub.smooth_loop else 0
         pts = np.roll(pts, -i0, axis=0)
         corners = sorted((k - i0) % n for k in sub.corners)
         loop = np.vstack([pts, pts[:1]])
@@ -795,6 +802,14 @@ class Hand:
         full = full - nrm * (inward * lead * x * x)[:, None]
         sig = self.pressure(sf, [], key, start="land", end="lift", lift=pen.loop_lift_end, lift_len=ov, pts=full)
         return Stroke(full, sig, width)
+
+
+def loop_start(pts, r, key):
+    """Where the pen starts a smooth loop: near the top, between about 11 and 2 o'clock."""
+    c = pts.mean(axis=0)
+    want = math.radians(-90 + 55 * r.s(key, "startang"))
+    ang = np.arctan2(pts[:, 1] - c[1], pts[:, 0] - c[0])
+    return int(np.argmin(np.abs(np.angle(np.exp(1j * (ang - want))))))
 
 
 # ---------------------------------------------------------------- rendering
@@ -932,11 +947,15 @@ class Calm:
     WEDGE per unit of length), nor a knockout, whose gap moves with the stroke it frees."""
     GAP = (0.8, 2.2)
     WEDGE = 0.5
+    CLOSE = 6.0                  # where the pen closes a loop (Pen.close_calm), the calm fades
+                                 # out over this many units either side of its start
     PPU = 20                     # resolution of the field
 
-    def __init__(self, marks, shape, ppu, step=0.02, head=1.0, reach=1.0, cross=1.0, arrows=None):
-        """`head`, `reach` and `cross` (Pen.head_calm, head_reach, cross_calm) set the field
-        along the glyph's arrowheads (with `arrows`, see _arrows) and crossing lines."""
+    def __init__(self, marks, shape, ppu, step=0.02, head=1.0, reach=1.0, cross=1.0, arrows=None,
+                 close=1.0, rng=None):
+        """`head`, `reach`, `cross` and `close` (Pen.head_calm, head_reach, cross_calm,
+        close_calm) set the field along the glyph's arrowheads (with `arrows`, see _arrows), its
+        crossing lines and where its smooth loops close (with the hand's `rng`)."""
         ink = _paint_clean([m for m in marks if m.ink], shape, ppu) > 127
         lo, hi = self.GAP
         spots = []               # (x, y, calm, half width) where the calm is below 1
@@ -974,11 +993,16 @@ class Calm:
                 gap = self._channel(self._gap(ink, pts, out, d, ppu, hi), arclen(pts), hi)
                 c = np.clip((gap - lo) / (hi - lo), 0, 1)
                 spots += [(x, y, v, 0.0) for (x, y), v in zip(pts, c) if v < 1]
-        for i, m in enumerate(marks if min(head, cross) < 1 else []):   # where a glyph asks
+        for i, m in enumerate(marks if min(head, cross, close) < 1 else []):   # where a glyph asks
             if not (m.ink and m.kind == "stroke"):
                 continue
             crossing = cross < 1 and any(not k.ink and k.kind == "stroke" and k.key == m.key for k in marks)
             for j, sub in enumerate(m.subs):
+                if close < 1 and sub.smooth_loop:   # where the pen closes a ring, fading out over
+                    s = arclen(sub.pts, True)         # CLOSE units either side of its start
+                    d = np.abs(s[:-1] - s[loop_start(sub.pts, rng, f"{m.key}#{j}")])
+                    v = close + (1 - close) * np.clip(np.minimum(d, s[-1] - d) / self.CLOSE, 0, 1)
+                    spots += [(x, y, c, m.width / 2) for (x, y), c in zip(sub.pts[::2], v[::2]) if c < 1]
                 pts = sub.pts[::2]
                 if crossing:            # a line that a knockout frees: it crosses others out
                     spots += [(x, y, cross, m.width / 2) for x, y in pts]
@@ -1053,7 +1077,8 @@ def render(name, vb, body_svg, ppu=100, pen=None, intensity=None):
     arrows = _arrows(marks) if pen.head_calm < 1 else {}
     _force_ends(marks, pen, arrows)
     calm = None if steady is pen else Calm(marks, shape, ppu, head=pen.head_calm, reach=pen.head_reach,
-                                           cross=pen.cross_calm, arrows=arrows)
+                                           cross=pen.cross_calm, arrows=arrows, close=pen.close_calm,
+                                           rng=Rng(SAME_HAND.get(name, name)))
     hand = Hand(name, vb, pen, steady, calm)
 
     # 1. geometry, keyed by the source geometry (a knockout moves with the stroke it frees)

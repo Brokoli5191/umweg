@@ -89,7 +89,7 @@ factors of the glyph's stroke width; 1.0 values in brackets where they differ; `
 | Joints | A stroke that ends on another stroke's line (a T-joint) lifts the pen as it arrives, so its end does not bulge out on the far side, or runs on across the line; never into a loop. Arrow tips and corners keep their own ends. | run-on 0.21–0.70 [0.12–0.40] in 60 % of clear T-joints |
 | Knockouts | A white stroke ends the strokes drawn before it with pen ends short of the gap, instead of cutting them; stubs shorter than two widths are left out. | the gap keeps 65 % of the white stroke's margin |
 | Fills | Dots come out uneven and out of round; the squares of the checkered flag move with shared corners, so they still meet. | dots ±8.8 % [±4 %], outline wobble 3.75 % [1.5 %] |
-| Calm | Where the clean glyph keeps a narrow white channel beside a line (measured across each line and ahead of its free ends; lines that meet, white that widens away from a corner, and knockouts do not count), the hand there moves back towards its 1.0 self, so the channel stays open: the trunks of the trees, the column's flutes and volutes, the lashes of the eye, the dot in the info sign, the inside of the gear's teeth. A glyph can ask for the same at its arrowheads and along a line that crosses it out (per-glyph settings below). | 1.0 beside a channel of 0.8 or less, 2.5 beside one of 2.2 or more |
+| Calm | Where the clean glyph keeps a narrow white channel beside a line (measured across each line and ahead of its free ends; lines that meet, white that widens away from a corner, and knockouts do not count), the hand there moves back towards its 1.0 self, so the channel stays open: the trunks of the trees, the column's flutes and volutes, the lashes of the eye, the dot in the info sign, the inside of the gear's teeth. A glyph can ask for the same at its arrowheads, along a line that crosses it out, and where the pen closes a ring (per-glyph settings below). | 1.0 beside a channel of 0.8 or less, 2.5 beside one of 2.2 or more |
 | Fit | If the drawing strays out of the glyph's safe zone (the clean glyph's smallest margin less 0.15), it is drawn again smaller about its centre, or about the map anchor of `marker_destination` (repeated while a blob still reaches out, never below 0.9 in all). | |
 | Ink | Ink settles into the sharp inner corners where strokes overlap and fills tiny pockets of white that strokes close off. | closing, radius 0.06; pockets under 0.06 square units |
 
@@ -125,11 +125,24 @@ settings (the clean sources stay as they were):
   (`trend_sign` −1) and ends in a short, pointed lift (to 0.22–0.28 over 1.3) instead of a long
   taper, so the top step is the head of the stairs.
 
+After the review on the map, where the markers are 28 dp, two more:
+
+- `marker_start`: the ring closes calmly (`close_calm` 0). Where the pen starts and closes it,
+  it draws as at 1.0 (no lead-in from outside the line; the pressure and nib of 1.0), easing back
+  to the full hand over 6 units either side. The end runs on over the start without peeling off
+  inwards (`overlap_offset` 0). The tick of a hand-closed O sat right beside the arrow's tip.
+- `cat_fountain`: the jets (and the spout) stop at their ends without extra ink instead of
+  ending in a blob or a lifted hook. The bowl's lip has no overshoot where its loop starts, no
+  extra ink at its other corner, and corners that land off by at most 0.13 [0.05]. Less warp
+  (0.24 instead of 0.39) keeps the jets level on either side of the spout, and the nib is
+  rounder (0.85 at 1.0, 0.74 at 2.5). Before this, the fountain read as a CJK character (空) on
+  the map.
+
 **Calibration.** The numbers were set against the owner's own pen strokes, an X and a + photographed
 on squared paper (`design/tools/glyphs/reference/`), and against the hand font
 (`design/font/specimen_light.png`): the heavy "/" and light "\\" of the X, the + with a heavier,
 slightly bowed vertical, starts and ends thinner or inky, circles closed with an inward tick.
-The line weight stays that of the clean glyphs: on average 97 % of their ink (86 % for
+The line weight stays that of the clean glyphs: on average 98 % of their ink (86 % for
 `ui_external_link`, up to 110 % for `turn_uturn`).
 
 **Check.** `outline_svg.py` prints each glyph's padding and path length, and `CHECK` where the
