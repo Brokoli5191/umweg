@@ -123,13 +123,15 @@ internal fun umwegTypography(font: UiFont): Typography {
 }
 
 /**
- * The distance between the lines of the hand font's text, in its size. Its lowercase letters
- * are small and its ascenders short, so the 1.43 to 1.5 of Material's medium and large body
- * text would leave wide gaps between its lines. At 1.35 a long descender (g, q: 0.4) touches a
- * tall capital in the line below (an accented one, 0.98) only where one stands right over the
- * other.
+ * The distance between the lines of the hand font's text, in its size: the font's own line box
+ * (0.914 em above the baseline, 0.311 below, no gap). So the lines of a paragraph lie as far
+ * apart as single lines set one under the other (a single line is as tall as the line box), and
+ * a screen's text has one even rhythm. Its lowercase letters are small and its ascenders short,
+ * so the 1.43 to 1.5 of Material's body text would leave wide gaps between its lines. Lines do
+ * not touch: the deepest descender (g, j: 0.302) and the tallest mark on a capital (Â, Ŝ: 0.904)
+ * take 1.206. UmwegTypographyTest checks it against the font file.
  */
-internal const val HAND_TEXT_LINE_HEIGHT: Float = 1.35f
+internal const val HAND_TEXT_LINE_HEIGHT: Float = 1.225f
 
 /**
  * The texts that are not set in the hand font (docs/SPEC.md, section 2, "Typography"), in the

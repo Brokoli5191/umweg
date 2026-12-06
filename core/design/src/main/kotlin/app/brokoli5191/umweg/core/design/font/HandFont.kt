@@ -40,9 +40,11 @@ object HandFont {
 
     /**
      * Hand-font sizes are scaled up against Material's type scale: the hand font's lowercase
-     * letters are about 0.35 em high, the system sans' about 0.53 em, and most text is lowercase
-     * (titles all of it). Its capitals and digits are as tall as the sans', so they come out
-     * larger.
+     * letters are about a third of an em high (0.335), the system sans' about half (0.53), and
+     * most text is lowercase (titles all of it). 1.45 was chosen for Umweg Hand 1.100 from the
+     * gallery (tools/gallery), at font scale 1.0 and 2.0: body text reads comfortably, and a line
+     * holds about a tenth fewer letters than the sans' at Material's size; more would cost words
+     * per line. Its capitals and digits are as tall as the sans', so they come out larger.
      */
     const val SIZE_SCALE: Float = 1.45f
 

@@ -8,7 +8,9 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.HandFont
+import app.brokoli5191.umweg.core.design.font.TrueTypeMetrics
 import app.brokoli5191.umweg.core.design.font.UiFont
+import app.brokoli5191.umweg.core.design.repoRoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,6 +66,26 @@ class UmwegTypographyTest {
                 assertEquals(name, style.fontSize.value * HAND_TEXT_LINE_HEIGHT, style.lineHeight.value, EPSILON)
             }
         }
+    }
+
+    @Test
+    fun theHandFontIsSetAtTheChosenSizeAndLineSpacing() {
+        // Chosen for Umweg Hand 1.100 from the gallery (tools/gallery), at font scale 1.0 and 2.0:
+        // a change is a decision, not a side effect.
+        assertEquals(1.45f, HandFont.SIZE_SCALE, 0f)
+        assertEquals(1.225f, HAND_TEXT_LINE_HEIGHT, 0f)
+    }
+
+    @Test
+    fun theLinesOfTextAreAsFarApartAsTheFontsOwnLinesAndNeverTouch() {
+        val font = TrueTypeMetrics.read(repoRoot.resolve("design/font/hand_regular.ttf"))
+        val em = font.unitsPerEm.toFloat()
+        // The font's line box: a paragraph's lines lie as close as single lines one under the other.
+        assertEquals((font.ascender - font.descender + font.lineGap) / em, HAND_TEXT_LINE_HEIGHT, EPSILON)
+        // Every glyph fits a line: one line's marks do not reach the descenders of the line
+        // above, and a single line, as tall as the line box, cuts no glyph.
+        assertTrue("glyphs ${font.yMin}..${font.yMax}", (font.yMax - font.yMin) / em <= HAND_TEXT_LINE_HEIGHT)
+        assertTrue("glyphs ${font.yMin}..${font.yMax}", font.yMax <= font.ascender && font.yMin >= font.descender)
     }
 
     @Test
