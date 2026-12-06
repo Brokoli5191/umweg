@@ -165,9 +165,11 @@ object Formats {
 
     /**
      * Plain spaces become no-break spaces, so that a value does not split over two lines ("53" on
-     * one, "Min." on the next). The narrow no-break spaces ICU writes itself stay as they are.
+     * one, "Min." on the next). So do the thin and the narrow no-break spaces ICU writes itself
+     * (U+2009, and U+202F before "PM" from Android 14 on): the hand font has neither, and the
+     * no-break space is the one it has.
      */
-    private fun String.unbreakable() = replace(' ', '\u00A0')
+    private fun String.unbreakable() = replace(' ', '\u00A0').replace('\u2009', '\u00A0').replace('\u202F', '\u00A0')
 
     private const val METERS_PER_FOOT = 0.3048
     private const val METERS_PER_YARD = 0.9144
