@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.feature.plan
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -125,20 +126,22 @@ class PlanScreenTest {
         compose.setContent {
             UmwegTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                        PlanPanel(state(note), Recorder(), onStart = {})
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        // The cap the screen puts on the panel, not an unbounded one.
+                        PlanPanel(state(note), Recorder(), onStart = {}, maxHeight = planPanelMaxHeight(maxHeight, state(note)))
                     }
                 }
             }
         }
         val start = compose.onNodeWithText(text(R.string.plan_start).lowercase())
         start.assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.plan_detour_heading), ignoreCase = true).assertIsDisplayed()
         val message = when (note) {
             RouteNote.PlacesFailed -> R.string.plan_note_places_failed
             RouteNote.TooLong -> R.string.plan_note_too_long
             RouteNote.NoPlaces -> R.string.plan_note_no_places
         }
+        // The note, and the retry button after a failure, show without scrolling: the panel scrolled
+        // to them when they came, and the summary below them is whole.
         compose.onNodeWithText(text(message)).assertIsDisplayed()
         if (note == RouteNote.PlacesFailed) compose.onNodeWithText(text(R.string.plan_retry).lowercase()).assertIsDisplayed()
         assertTrue(start.getBoundsInRoot().bottom <= 640.dp)

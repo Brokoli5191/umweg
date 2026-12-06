@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.min
@@ -259,7 +262,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                     if (state.editing != null) {
                         Suggestions(state, onPick, maxHeight = suggestionsRoom, modifier = Modifier.padding(horizontal = 12.dp))
                     } else if (panelShown) {
-                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding))
+                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding), compact = true)
                     }
                 }
                 if (summaryShown) {
@@ -285,8 +288,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                // At most half the window: with large text the rest scrolls, and the map stays in view.
-                PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = maxHeight / 2)
+                PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = planPanelMaxHeight(maxHeight, state))
             }
         }
     }
@@ -597,15 +599,27 @@ private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Colo
     }
 }
 
-/** What scrolls in the panel: the heading, the detour control and the note about the walk. */
+/**
+ * What scrolls in the panel: the heading, the detour control and the note about the walk. When a
+ * note appears, or changes, it is scrolled into view whole, its retry button included: a failure
+ * is not left below the fold at a large text size (in the column at the side, where the header
+ * scrolls with it, only a failure is).
+ */
 @Composable
-private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier) {
+private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, compact: Boolean = false) {
     Column(modifier) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
         val note = (state.route as? RouteState.Ready)?.note
         if (note != null) {
-            Column(Modifier.fillMaxWidth().padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+            val inView = remember { BringIntoViewRequester() }
+            LaunchedEffect(note) {
+                // After the first layout, when the scrolling part knows how far it can go.
+                withFrameNanos { }
+                // In the column at the side the header scrolls with the note: it gives way to a failure only.
+                if (!compact || note.isError) inView.bringIntoView()
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp).bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(
                     text = stringResource(note.message),
                     modifier = Modifier.padding(top = 4.dp),
@@ -768,6 +782,16 @@ private const val SummarySkeletonWidth = 0.6f
 
 /** A window on its side, wider than tall, shorter than this, puts the header and the panel in a column at its start. */
 private val CompactHeight = 480.dp
+
+/**
+ * The panel takes at most half the window: with large text the rest scrolls, and the map stays in
+ * view. A failure note takes a little more, so that it and its retry button show whole at the
+ * largest text size.
+ */
+internal fun planPanelMaxHeight(windowHeight: Dp, state: PlanUiState): Dp {
+    val failed = (state.route as? RouteState.Ready)?.note?.isError == true
+    return windowHeight * if (failed) 0.6f else 0.5f
+}
 
 /** The width of the column at the side: half the window, at most 440 dp, and the start insets on top. */
 internal fun sideColumnWidth(window: Dp, startInset: Dp): Dp = min(window / 2, 440.dp) + startInset
