@@ -77,6 +77,23 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun aFailedWriteIsLoggedNotThrownAndTheScreenKeepsTheStoredValue() = runTest(dispatcher) {
+        val vm = settings()
+        fake.failing = true
+        vm.onAppearanceChange(Appearance.Grey)
+        vm.onCategoryShownChange(Category.Park, shown = false)
+        runCurrent()
+        // Nothing crashed, and the screen still shows what is stored.
+        assertEquals(Appearance.Light, vm.state.value.appearance)
+        assertEquals(emptySet<Category>(), vm.state.value.hidden)
+
+        fake.failing = false
+        vm.onAppearanceChange(Appearance.Grey)
+        runCurrent()
+        assertEquals(Appearance.Grey, vm.state.value.appearance)
+    }
+
+    @Test
     fun theStoredSettingsAreNotShownAsDefaultsBeforeTheyArrive() = runTest(dispatcher) {
         val arriving = MutableSharedFlow<UserSettings>()
         store = object : SettingsStore {
@@ -192,10 +209,19 @@ private class FakeSettingsStore : SettingsStore {
 
     override suspend fun settleAppearance(systemDark: Boolean) = state.value.appearance
 
-    override suspend fun setAppearance(appearance: Appearance) = state.update { it.copy(appearance = appearance) }
+    /** The disk is full: every write fails the way DataStore's do. */
+    var failing = false
 
-    override suspend fun setCategoryShown(category: Category, shown: Boolean) = state.update {
-        it.copy(hiddenCategories = if (shown) it.hiddenCategories - category else it.hiddenCategories + category)
+    override suspend fun setAppearance(appearance: Appearance) {
+        if (failing) throw java.io.IOException("No space left on device")
+        state.update { it.copy(appearance = appearance) }
+    }
+
+    override suspend fun setCategoryShown(category: Category, shown: Boolean) {
+        if (failing) throw java.io.IOException("No space left on device")
+        state.update {
+            it.copy(hiddenCategories = if (shown) it.hiddenCategories - category else it.hiddenCategories + category)
+        }
     }
 }
 
