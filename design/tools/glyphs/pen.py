@@ -23,14 +23,15 @@ What the pass does (lengths in glyph units; at the size a glyph is drawn, 1 unit
     painted afterwards as a safety net.
   * Calm. Where the clean glyph keeps a narrow white channel (the trunk of a tree, the flutes
     of a column, a dot inside a ring), the hand stays as steady as at intensity 1.0, so the
-    channel stays open (Calm).
+    channel stays open (Calm). A glyph can ask for the same at its arrowheads, which then stay
+    open, pointed heads, and along a line that crosses it out (OVERRIDES).
   * Fit. If the hand strays out of the glyph's padding (the clean glyph's smallest margin), the
     glyph is drawn again a little smaller about its centre (or its map anchor).
   * Ink settles into the sharp inner corners where strokes overlap and fills tiny pockets.
 How strongly the hand shows is one number, INTENSITY (hand_pen); 1.0 is the gentle first pass.
-Everything random comes from a hash of the glyph's name and the stroke's geometry, so a rerun
-gives the same files, a knockout moves exactly like the stroke it frees, and editing one stroke
-leaves the others as they were.
+Everything random comes from a hash of the glyph's name (or of the glyph whose hand it shares,
+SAME_HAND) and the stroke's geometry, so a rerun gives the same files, a knockout moves exactly
+like the stroke it frees, and editing one stroke leaves the others as they were.
 """
 import hashlib
 import math
@@ -100,6 +101,18 @@ class Pen:
     # knockouts
     gap: float = 0.65                    # share of a knockout's margin kept as the gap: a pen
                                          # end stops before the gap, a hard cut ran into it
+    # for single glyphs (OVERRIDES); the defaults change nothing
+    head_calm: float = 1.0               # the hand's share at an arrowhead and at the end of its
+                                         # shaft (as in Calm). Below 1 the head is also an open
+                                         # one: its arms land and stop (blunt ends) and the shaft
+                                         # lifts as it reaches the tip, so no ink pools there
+    head_reach: float = 1.0              # how far along the shaft that reaches, in arm lengths
+    cross_calm: float = 1.0              # the hand's share along a crossing line (a stroke that a
+                                         # knockout frees, as the slash of ui_eye_off)
+    ends: tuple = (None, None)           # start ("soft"/"land") and end ("lift"/"stop") of the
+                                         # glyph's open strokes; None: by chance
+    trend_sign: float = 0.0              # 1: every stroke heavy to light, -1: light to heavy;
+                                         # 0: either way
 
 
 #: Per-glyph differences from Pen() (the glyph's pen at intensity 1.0); "share" is how much of
@@ -115,11 +128,27 @@ OVERRIDES = {
     "cat_park": dict(lean=0.08, bow=0.006, wobble=0.015, weight=0.94, nib_ratio=0.85),
     # the progress rail's 16-unit dot stays a calm dot
     "marker_rail_stop": dict(dot_unround=0.03, dot_wobble=0.02, share=0.4),
+    # ui_eye crossed out (SAME_HAND), with a calm slash that leaves the lids and the pupil
+    "ui_eye_off": dict(cross_calm=0.25),
+    # four small arrows at 24 dp: open, steady heads that keep apart, shafts that land firmly at
+    # their tails and a rounder nib, so they do not run together into a four-pointed star
+    "ui_recenter": dict(head_calm=0.0, ends=("land", None), nib_ratio=0.85),
+    # the hooked head of a sharp turn: open and steady from the corner on, so it reads as a
+    # direction rather than as a knot at the end of the wave
+    "turn_sharp_left": dict(head_calm=0.0, head_reach=2.0, nib_ratio=0.85),
+    "turn_sharp_right": dict(head_calm=0.0, head_reach=2.0, nib_ratio=0.85),
+    # light at the foot, heavier towards the top, ending in a short, pointed lift: the top step
+    # is the head of the stairs
+    "turn_stairs": dict(ends=("soft", "lift"), trend_sign=-1.0, lift_len=0.8, lift_end=(0.35, 0.45)),
 }
 
 #: Points that must not move (the map anchors marker_destination at the foot of its pole,
 #: OverlayLayers.kt). Other glyphs keep their centre.
 ANCHORS = {"marker_destination": (11.0, 26.8)}
+
+#: Glyphs drawn by another glyph's hand: the strokes they share come out the same (ui_eye_off is
+#: ui_eye, crossed out).
+SAME_HAND = {"ui_eye_off": "ui_eye"}
 
 STEP = 0.02          # flattening resolution of the source geometry
 SAMPLE = 0.04        # sample spacing along a stroke
@@ -526,7 +555,7 @@ class Hand:
     def __init__(self, name, vb, pen, steady=None, calm=None):
         self.name, self.vb, self.pen = name, vb, pen
         self.steady, self.calm = steady or pen, calm
-        self.rng = r = Rng(name)
+        self.rng = r = Rng(SAME_HAND.get(name, name))
         self.nib = math.radians(pen.nib_angle + pen.nib_angle_jitter * r.s("nib"))
         self.nib0 = math.radians(self.steady.nib_angle + self.steady.nib_angle_jitter * r.s("nib"))
         waves = []
@@ -655,6 +684,8 @@ class Hand:
         L = s[-1]
         sig = 1 + pen.swell * noise1(r, s, pen.swell_wavelength, key, "swell", octaves=1)
         v = r.s(key, "trend")
+        if pen.trend_sign:
+            v = math.copysign(v, pen.trend_sign)
         sig *= 1 + pen.trend * math.copysign(0.5 + 0.5 * abs(v), v) * (1 - 2 * s / max(L, 1e-6))
         start = start or ("soft" if r.u(key, "start") < pen.p_soft_start else "land")
         end = end or ("lift" if r.u(key, "end") < pen.p_lift_end else "stop")
@@ -903,7 +934,9 @@ class Calm:
     WEDGE = 0.5
     PPU = 20                     # resolution of the field
 
-    def __init__(self, marks, shape, ppu, step=0.02):
+    def __init__(self, marks, shape, ppu, step=0.02, head=1.0, reach=1.0, cross=1.0, arrows=None):
+        """`head`, `reach` and `cross` (Pen.head_calm, head_reach, cross_calm) set the field
+        along the glyph's arrowheads (with `arrows`, see _arrows) and crossing lines."""
         ink = _paint_clean([m for m in marks if m.ink], shape, ppu) > 127
         lo, hi = self.GAP
         spots = []               # (x, y, calm, half width) where the calm is below 1
@@ -941,6 +974,18 @@ class Calm:
                 gap = self._channel(self._gap(ink, pts, out, d, ppu, hi), arclen(pts), hi)
                 c = np.clip((gap - lo) / (hi - lo), 0, 1)
                 spots += [(x, y, v, 0.0) for (x, y), v in zip(pts, c) if v < 1]
+        for i, m in enumerate(marks if min(head, cross) < 1 else []):   # where a glyph asks
+            if not (m.ink and m.kind == "stroke"):
+                continue
+            crossing = cross < 1 and any(not k.ink and k.kind == "stroke" and k.key == m.key for k in marks)
+            for j, sub in enumerate(m.subs):
+                pts = sub.pts[::2]
+                if crossing:            # a line that a knockout frees: it crosses others out
+                    spots += [(x, y, cross, m.width / 2) for x, y in pts]
+                role = (arrows or {}).get((i, j))
+                if role and head < 1:   # an arrowhead, and its shaft for `reach` arm lengths
+                    near = np.linalg.norm(pts - role[1], axis=1) <= (np.inf if role[0] == "head" else reach * role[2])
+                    spots += [(x, y, head, m.width / 2) for x, y in pts[near]]
         f = self.PPU
         field = np.ones((int(round(shape[0] / ppu * f)), int(round(shape[1] / ppu * f))), np.float32)
         for x, y, v, hw in sorted(spots, key=lambda q: -q[2]):     # the lowest calm on top
@@ -1005,7 +1050,11 @@ def render(name, vb, body_svg, ppu=100, pen=None, intensity=None):
     shape = (size, size)
     marks = parse_source(body_svg)
     clean_box = _ink_box(_paint_clean(marks, shape, ppu), ppu)
-    hand = Hand(name, vb, pen, steady, None if steady is pen else Calm(marks, shape, ppu))
+    arrows = _arrows(marks) if pen.head_calm < 1 else {}
+    _force_ends(marks, pen, arrows)
+    calm = None if steady is pen else Calm(marks, shape, ppu, head=pen.head_calm, reach=pen.head_reach,
+                                           cross=pen.cross_calm, arrows=arrows)
+    hand = Hand(name, vb, pen, steady, calm)
 
     # 1. geometry, keyed by the source geometry (a knockout moves with the stroke it frees)
     for m in marks:
@@ -1176,6 +1225,47 @@ def _knock_out(ops, ko, hand, shape, ppu):
             res = _split(path, dist[ip[:, 1], ip[:, 0]] >= reach, 2.0 * m.width)   # no stubs
             new += [path] if res is None else res
         op[1] = new
+
+
+def _arrows(marks, tol=0.05):
+    """The arrows of a source, {(mark, sub): (role, tip, arm)}: an arrowhead ("head") is an open
+    stroke with one corner, the tip, between its two arms; its shaft ("shaft") is the open stroke
+    that ends on the tip. `arm` is the length of the longer arm."""
+    subs = [((i, j), s) for i, m in enumerate(marks) if m.kind == "stroke" and m.ink
+            for j, s in enumerate(m.subs) if not s.closed]
+    out = {}
+    for kh, h in subs:
+        inner = [c for c in h.corners if 0 < c < len(h.pts) - 1]
+        if len(inner) != 1:
+            continue
+        tip = h.pts[inner[0]]
+        arm = max(np.linalg.norm(h.pts[0] - tip), np.linalg.norm(h.pts[-1] - tip))
+        for ks, s in subs:
+            if ks != kh and min(np.linalg.norm(s.pts[0] - tip), np.linalg.norm(s.pts[-1] - tip)) < tol:
+                out[kh], out[ks] = ("head", tip, arm), ("shaft", tip, arm)
+    return out
+
+
+def _force_ends(marks, pen, arrows):
+    """The starts and ends a glyph's pen forces on its open strokes: Pen.ends, and with
+    head_calm below 1 open arrowheads (arms that land and stop, on a shaft that lifts at the
+    tip). A joint (_joints) or a knockout can still end a stroke otherwise."""
+    heads = pen.head_calm < 1
+    if not (heads or any(pen.ends)):
+        return
+    for i, m in enumerate(marks):
+        if m.kind != "stroke" or not m.ink:
+            continue
+        for j, sub in enumerate(m.subs):
+            if sub.closed:
+                continue
+            role, want = arrows.get((i, j)), (None, None)
+            if role and role[0] == "head":
+                want = ("land", "stop")
+            elif role:                  # the shaft lifts at the tip, whichever way it is drawn
+                at_start = np.linalg.norm(sub.pts[0] - role[1]) < np.linalg.norm(sub.pts[-1] - role[1])
+                want = ("soft", None) if at_start else (None, "lift")
+            sub.ends = tuple(w or e for w, e in zip(want, pen.ends))
 
 
 def _joints(marks, hand):
