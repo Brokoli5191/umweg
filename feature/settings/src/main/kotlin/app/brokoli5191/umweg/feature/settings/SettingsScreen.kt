@@ -36,8 +36,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +62,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.component.InkRadio
+import app.brokoli5191.umweg.core.design.component.InkSwitch
 import app.brokoli5191.umweg.core.design.component.LinkKind
 import app.brokoli5191.umweg.core.design.component.linkClickLabel
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
@@ -440,16 +440,17 @@ private fun LanguageChoices(languages: List<String>, selected: String?, onSelect
             .sortedBy { (_, name) -> name.lowercase(Locale.ROOT) }
     }
     Column(Modifier.fillMaxWidth().selectableGroup()) {
-        RadioRow(AnnotatedString(stringResource(R.string.settings_language_system)), selected == null) { onSelect(null) }
-        for ((tag, name) in names) {
+        RadioRow(AnnotatedString(stringResource(R.string.settings_language_system)), selected == null, RADIO_SEED) { onSelect(null) }
+        names.forEachIndexed { index, (tag, name) ->
             val text = buildAnnotatedString { withStyle(SpanStyle(localeList = LocaleList(tag))) { append(name) } }
-            RadioRow(text, selected != null && Locale.forLanguageTag(selected) == Locale.forLanguageTag(tag)) { onSelect(tag) }
+            val chosen = selected != null && Locale.forLanguageTag(selected) == Locale.forLanguageTag(tag)
+            RadioRow(text, chosen, RADIO_SEED + 1 + index) { onSelect(tag) }
         }
     }
 }
 
 @Composable
-private fun RadioRow(text: AnnotatedString, selected: Boolean, onClick: () -> Unit) {
+private fun RadioRow(text: AnnotatedString, selected: Boolean, seed: Int, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -458,13 +459,13 @@ private fun RadioRow(text: AnnotatedString, selected: Boolean, onClick: () -> Un
             .padding(horizontal = PageMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        InkRadio(selected, seed = seed)
         Spacer(Modifier.width(16.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, color = UmwegTheme.colors.ink)
     }
 }
 
-/** A category with its glyph and a switch; the whole row toggles it. */
+/** A category with its glyph and a hand-drawn switch; the whole row toggles it. */
 @Composable
 private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolean) -> Unit) {
     val colors = UmwegTheme.colors
@@ -484,7 +485,7 @@ private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolea
             style = MaterialTheme.typography.bodyLarge,
             color = colors.ink,
         )
-        Switch(checked = shown, onCheckedChange = null)
+        InkSwitch(shown, seed = SWITCH_SEED + category.ordinal)
     }
 }
 
@@ -567,9 +568,9 @@ private fun Map<String, String>.inLanguage(languages: List<String>): String =
 @get:StringRes
 private val Appearance.label: Int
     get() = when (this) {
-        Appearance.System -> R.string.settings_appearance_system
         Appearance.Light -> R.string.settings_appearance_light
         Appearance.Dark -> R.string.settings_appearance_dark
+        Appearance.Grey -> R.string.settings_appearance_grey
     }
 
 @get:StringRes
@@ -587,6 +588,10 @@ private val RowMinHeight = 56.dp
 private val TitleRowHeight = 48.dp
 private val ChoicePadding = 16.dp
 private const val CHOICE_SEED = 41
+
+/** The first wobble of the language rings and of the category switches; each row has its own. */
+private const val RADIO_SEED = 61
+private const val SWITCH_SEED = 81
 
 /** How many lines a page title may take before it ends in an ellipsis. */
 private const val TITLE_LINES = 3

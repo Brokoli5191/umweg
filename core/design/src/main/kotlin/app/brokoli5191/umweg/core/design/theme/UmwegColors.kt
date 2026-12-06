@@ -4,9 +4,28 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * The ink-on-paper palette (docs/SPEC.md, section 2). The palette is the identity, so
- * dynamic color is never used. `res/values(-night)/umweg_colors.xml` mirrors the tokens for
- * the window background and platform dialogs; `ColorTokensTest` keeps both in sync.
+ * The three palettes (docs/SPEC.md, section 2): ink on paper, light ink on night paper, and
+ * white on black with the map in greys. The appearance in the settings picks one.
+ */
+enum class Palette {
+    Light,
+    Dark,
+    Grey,
+    ;
+
+    /** The tokens of this palette. */
+    val colors: UmwegColors
+        get() = when (this) {
+            Light -> LightUmwegColors
+            Dark -> DarkUmwegColors
+            Grey -> GreyUmwegColors
+        }
+}
+
+/**
+ * The tokens of one [Palette] (docs/SPEC.md, section 2). The palette is the identity, so
+ * dynamic color is never used. `res/values/umweg_colors.xml` mirrors the tokens for the window
+ * background, the splash screen and platform dialogs; `ColorTokensTest` keeps both in sync.
  */
 @Immutable
 data class UmwegColors(
@@ -26,10 +45,15 @@ data class UmwegColors(
     val rule: Color,
     /** Errors, in red ink. Not part of the spec's table; Material needs an error role. */
     val error: Color,
-    val isDark: Boolean,
+    val palette: Palette,
+    /**
+     * The 1 dp ink hairline that replaces shadows (bottom sheets): ink at 15 %, or more where
+     * sheets are the same black as the ground beneath them.
+     */
+    val hairline: Color = ink.copy(alpha = 0.15f),
 ) {
-    /** The 1 dp ink hairline at 15 % that replaces shadows (bottom sheets). */
-    val hairline: Color get() = ink.copy(alpha = 0.15f)
+    /** Light ink on a dark ground: the dark and the grey palette. */
+    val isDark: Boolean get() = palette != Palette.Light
 }
 
 val LightUmwegColors = UmwegColors(
@@ -45,7 +69,7 @@ val LightUmwegColors = UmwegColors(
     penDim = Color(0xFF939087),
     rule = Color(0xFF17171A).copy(alpha = 0.85f),
     error = Color(0xFFA8352B),
-    isDark = false,
+    palette = Palette.Light,
 )
 
 val DarkUmwegColors = UmwegColors(
@@ -59,5 +83,26 @@ val DarkUmwegColors = UmwegColors(
     penDim = Color(0xFF60626D),
     rule = Color(0xFFECE8DA).copy(alpha = 0.70f),
     error = Color(0xFFF2A497),
-    isDark = true,
+    palette = Palette.Dark,
+)
+
+/**
+ * White on black for AMOLED screens, the map in greys (docs/SPEC.md, section 2). Sheets are the
+ * black of the ground; a stronger hairline sets them apart. Pictures keep their colors and
+ * errors stay red.
+ */
+val GreyUmwegColors = UmwegColors(
+    paper = Color(0xFF000000),
+    paperRaised = Color(0xFF000000),
+    ink = Color(0xFFFFFFFF),
+    // 7.4:1 on black; see ContrastTest.
+    inkMuted = Color(0xFF999999),
+    pen = Color(0xFFFFFFFF),
+    // 5.3:1 on black, and over 3:1 on the lightest grey of the map (#333333); see ContrastTest.
+    penDim = Color(0xFF808080),
+    rule = Color(0xFFFFFFFF).copy(alpha = 0.70f),
+    // A clear red, not the dark palette's salmon: 5.9:1 on black.
+    error = Color(0xFFFF3B3B),
+    palette = Palette.Grey,
+    hairline = Color(0xFFFFFFFF).copy(alpha = 0.30f),
 )

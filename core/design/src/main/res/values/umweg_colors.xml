@@ -1,10 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mirrors LightUmwegColors (theme/UmwegColors.kt) for the window and platform dialogs.
-     ColorTokensTest fails if the two drift apart. -->
+<!-- Mirrors the three palettes of theme/UmwegColors.kt for the window, the splash screen and
+     platform dialogs. ColorTokensTest fails if the two drift apart. -->
 <resources>
-    <color name="umweg_paper">#FBF8EC</color>
-    <color name="umweg_paper_raised">#FFFDF4</color>
-    <color name="umweg_ink">#17171A</color>
-    <color name="umweg_ink_muted">#726F68</color>
-    <color name="umweg_pen">#2236C4</color>
+    <!-- LightUmwegColors -->
+    <color name="umweg_light_paper">#FBF8EC</color>
+    <color name="umweg_light_paper_raised">#FFFDF4</color>
+    <color name="umweg_light_ink">#17171A</color>
+    <color name="umweg_light_ink_muted">#726F68</color>
+    <color name="umweg_light_pen">#2236C4</color>
+
+    <!-- DarkUmwegColors -->
+    <color name="umweg_dark_paper">#14151A</color>
+    <color name="umweg_dark_paper_raised">#1C1D24</color>
+    <color name="umweg_dark_ink">#ECE8DA</color>
+    <color name="umweg_dark_ink_muted">#9C998F</color>
+    <color name="umweg_dark_pen">#8FA3FF</color>
+
+    <!-- GreyUmwegColors. The grey appearance runs in night mode too, so values-night cannot
+         tell it from the dark one: these have no night variant, and Theme.Umweg.Grey uses them. -->
+    <color name="umweg_grey_paper">#000000</color>
+    <color name="umweg_grey_paper_raised">#000000</color>
+    <color name="umweg_grey_ink">#FFFFFF</color>
+    <color name="umweg_grey_ink_muted">#999999</color>
+    <color name="umweg_grey_pen">#FFFFFF</color>
+    <color name="umweg_grey_hairline">#4DFFFFFF</color>
+
+    <!-- The light palette, or the dark one in night mode (values-night): for Theme.Umweg, which
+         the light and the dark appearance share. -->
+    <color name="umweg_paper">@color/umweg_light_paper</color>
+    <color name="umweg_paper_raised">@color/umweg_light_paper_raised</color>
+    <color name="umweg_ink">@color/umweg_light_ink</color>
+    <color name="umweg_ink_muted">@color/umweg_light_ink_muted</color>
+    <color name="umweg_pen">@color/umweg_light_pen</color>
 </resources>

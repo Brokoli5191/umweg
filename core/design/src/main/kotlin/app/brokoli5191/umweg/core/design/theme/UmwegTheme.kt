@@ -15,15 +15,18 @@ private val LocalUmwegColors = staticCompositionLocalOf { LightUmwegColors }
 private val LocalTitleFont = staticCompositionLocalOf { TitleFont(HandFont.family, isHand = true) }
 
 /**
- * The app theme: the paper or night palette, the hand font for titles and Material 3 as the
+ * The app theme: one of the three palettes, the hand font for titles and Material 3 as the
  * component base with every color, type and shape role overridden. No dynamic color.
+ *
+ * @param palette the appearance set in the settings; the app passes it. Without it (previews,
+ *   tests) the night mode picks the paper or the night palette.
  */
 @Composable
 fun UmwegTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    palette: Palette = if (isSystemInDarkTheme()) Palette.Dark else Palette.Light,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (darkTheme) DarkUmwegColors else LightUmwegColors
+    val colors = palette.colors
     val titleFont = HandFont.forScript(uiScriptCode())
     val colorScheme = remember(colors) { colors.toColorScheme() }
     val typography = remember(titleFont) { umwegTypography(titleFont) }

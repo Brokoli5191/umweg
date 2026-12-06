@@ -4,9 +4,9 @@
     <string name="settings_back">Zurück</string>
 
     <string name="settings_appearance">aussehen</string>
-    <string name="settings_appearance_system">wie das system</string>
     <string name="settings_appearance_light">hell</string>
     <string name="settings_appearance_dark">dunkel</string>
+    <string name="settings_appearance_grey">grau</string>
 
     <string name="settings_language">sprache</string>
     <string name="settings_language_system">Sprache des Systems</string>

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mirrors DarkUmwegColors (theme/UmwegColors.kt). ColorTokensTest keeps them in sync. -->
+<!-- In night mode, Theme.Umweg's colors are the dark palette (values/umweg_colors.xml). -->
 <resources>
-    <color name="umweg_paper">#14151A</color>
-    <color name="umweg_paper_raised">#1C1D24</color>
-    <color name="umweg_ink">#ECE8DA</color>
-    <color name="umweg_ink_muted">#9C998F</color>
-    <color name="umweg_pen">#8FA3FF</color>
+    <color name="umweg_paper">@color/umweg_dark_paper</color>
+    <color name="umweg_paper_raised">@color/umweg_dark_paper_raised</color>
+    <color name="umweg_ink">@color/umweg_dark_ink</color>
+    <color name="umweg_ink_muted">@color/umweg_dark_ink_muted</color>
+    <color name="umweg_pen">@color/umweg_dark_pen</color>
 </resources>

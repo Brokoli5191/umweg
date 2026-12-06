@@ -120,3 +120,16 @@ the owner decides.
   has no room left for any text, and on a phone on its side only for its label. The card could
   lie over the map at large text, give up its label before its title, or the extra time could
   join the line above it when it moves under the time left.
+- **The chosen look from the first moment on Android 9 to 11.** Before Android 12 the system
+  draws the window an app starts in from the manifest theme, in the system's night mode, before
+  any of the app's code runs. A dark or grey Umweg on a light phone starts on light paper for a
+  moment, and grey on a dark phone starts on night paper. Android 12 and later take the splash
+  theme the app set last (UmwegActivity), on every start but the first after installing.
+  `android:windowDisablePreview` would hide the wrong ground on the older versions, at the
+  price of a start that shows nothing until the app has drawn.
+- **The attribution list in grey.** MapLibre's list of the map's sources (the "i") writes its
+  entries in MapLibre's own blue (`#1E8CAB`) in every look, grey included. The color is a
+  resource, not a theme attribute: replacing it for night mode would change dark as well, so a
+  white list in grey alone would need the app to draw the list itself.
+- **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
+  `walk.json`); a grey one would need that key to name the look.

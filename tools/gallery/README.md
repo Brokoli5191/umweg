@@ -20,8 +20,9 @@ What it renders, in `app/src/test/kotlin/app/brokoli5191/umweg/gallery`:
 | `starter` | the walk starter's dialogs: notifications question, precise location needed, location off, no Play services |
 | `settings`, `cities`, `attribution`, `licenses`, `license` | the settings (theme, language, icon, categories in their states), the cities, data and attribution, the open-source licenses and one license page of each kind |
 
-Each state is drawn in English and German, light and dark, at font scale 1.0 and 2.0, on a
-typical phone (411 x 891 dp, `phone`) and a small one (360 x 640 dp, `small`), at density 2.0:
+Each state is drawn in English and German, light, dark and grey, at font scale 1.0 and 2.0,
+on a typical phone (411 x 891 dp, `phone`) and a small one (360 x 640 dp, `small`), at
+density 2.0:
 
     <screen>-<state>-<lang>-<theme>-<scale>-<size>.png
 
@@ -32,7 +33,7 @@ Pages that scroll are also drawn on a window 4500 dp tall (`phonetall`, `smallta
 the whole page can be seen. The longest page, the license with 30 parts, fits it at font scale 2.
 
 While changing a screen, draw only what is needed, with environment variables for the Gradle
-call (a full run is some 3,000 pictures):
+call (a full run is some 4,500 pictures):
 
     UMWEG_GALLERY_ONLY='plan-(detour-2|note-too-long)|walk-.*'   # a regular expression for <screen>-<state>
     UMWEG_GALLERY_QUICK=1                                         # only English, light, 1.0, on the typical phone

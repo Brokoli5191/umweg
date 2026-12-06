@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import app.brokoli5191.umweg.core.design.map.MapAttributionColors
+import app.brokoli5191.umweg.core.design.map.MapStyles
 import app.brokoli5191.umweg.core.design.repoRoot
 import kotlin.math.max
 import kotlin.math.min
@@ -19,23 +20,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * WCAG 2 contrast of the palette (docs/SPEC.md, section 2). AA asks for 4.5:1 for body
+ * WCAG 2 contrast of the palettes (docs/SPEC.md, section 2). AA asks for 4.5:1 for body
  * text. If a check fails, adjust the token's hex value, not the threshold.
  */
 class ContrastTest {
     @Test
-    fun `pen on paper passes AA in both themes`() {
-        forBothThemes { assertContrast("pen on paper", pen, paper) }
+    fun `pen on paper passes AA in every palette`() {
+        forEveryPalette { assertContrast("pen on paper", pen, paper) }
     }
 
     @Test
-    fun `pen on raised paper passes AA in both themes`() {
-        forBothThemes { assertContrast("pen on paperRaised", pen, paperRaised) }
+    fun `pen on raised paper passes AA in every palette`() {
+        forEveryPalette { assertContrast("pen on paperRaised", pen, paperRaised) }
     }
 
     @Test
     fun `ink and muted ink pass AA on paper and raised paper`() {
-        forBothThemes {
+        forEveryPalette {
             assertContrast("ink on paper", ink, paper)
             assertContrast("ink on paperRaised", ink, paperRaised)
             assertContrast("inkMuted on paper", inkMuted, paper)
@@ -45,7 +46,7 @@ class ContrastTest {
 
     @Test
     fun `error ink passes AA on paper and raised paper`() {
-        forBothThemes {
+        forEveryPalette {
             assertContrast("error on paper", error, paper)
             // Error text also shows on sheets and cards.
             assertContrast("error on paperRaised", error, paperRaised)
@@ -55,14 +56,49 @@ class ContrastTest {
     @Test
     fun `the dim pen of the direct route reaches 3 to 1 on paper`() {
         // WCAG 2.1 SC 1.4.11: graphics needed to understand the content.
-        forBothThemes { assertContrast("penDim on paper", penDim, paper, AA_GRAPHICS) }
+        forEveryPalette { assertContrast("penDim on paper", penDim, paper, AA_GRAPHICS) }
+        // Grey's sheets are as black as its ground, and the direct route must hold there too.
+        with(GreyUmwegColors) { assertContrast("penDim on paperRaised", penDim, paperRaised, AA_GRAPHICS) }
+    }
+
+    @Test
+    fun `grey errors are red, not the dark palette's salmon`() {
+        val error = GreyUmwegColors.error
+        // Full red, little green and blue, and no more green than blue.
+        assertTrue("red: $error", error.red == 1f && error.green < 0.3f && error.green <= error.blue + 0.01f)
+    }
+
+    @Test
+    fun `grey sheets on black are set apart by their hairline`() {
+        with(GreyUmwegColors) {
+            assertTrue("paperRaised is the black of paper", paper == paperRaised && paper == Color.Black)
+            // Neither text nor needed to understand the content (no WCAG minimum applies), but
+            // the only edge a black sheet has on a black ground: plainly visible, at 2:1.
+            assertContrast("hairline on paper", hairline.compositeOver(paper), paper, minimum = 2.0)
+        }
+    }
+
+    @Test
+    fun `the white route, the glyphs and the direct route stand out on every grey of the grey map`() {
+        val tiles = styleColors(Palette.Grey)
+        assertTrue("no colors found in grey.json", tiles.size > 5)
+        with(GreyUmwegColors) {
+            for (tile in tiles) {
+                val hex = "#%06X".format(tile.toArgb() and 0xFFFFFF)
+                // The route, the stop glyphs and the markers are pen (their rim is paper). They
+                // are what the map is for: held to the text threshold, not the graphics one.
+                assertContrast("route and glyphs over $hex", pen, tile, AA_BODY_TEXT)
+                assertContrast("direct route over $hex", penDim, tile, AA_GRAPHICS)
+            }
+        }
     }
 
     @Test
     fun `the map attribution passes AA over every color of its map style`() {
-        for ((colors, file) in listOf(LightUmwegColors to "paper", DarkUmwegColors to "night")) {
-            val tiles = styleColors(file)
-            assertTrue("no colors found in $file.json", tiles.size > 5)
+        for (palette in Palette.entries) {
+            val colors = palette.colors
+            val tiles = styleColors(palette)
+            assertTrue("no colors found in ${MapStyles.path(palette)}", tiles.size > 5)
             for (tile in tiles) {
                 // The tiles are opaque, the backdrop lets a little of them through.
                 val behind = MapAttributionColors.backdrop(colors).compositeOver(tile)
@@ -79,9 +115,9 @@ class ContrastTest {
         assertTrue(contrast(Color(0xFF767676), Color.White) in 4.53..4.55)
     }
 
-    /** Every plain `#rrggbb` color a map style paints with: the colors the attribution can sit on. */
-    private fun styleColors(name: String): Set<Color> {
-        val style = Json.parseToJsonElement(repoRoot.resolve("app/src/main/assets/styles/$name.json").readText()).jsonObject
+    /** Every plain `#rrggbb` color the map style of [palette] paints with: the colors the attribution can sit on. */
+    private fun styleColors(palette: Palette): Set<Color> {
+        val style = Json.parseToJsonElement(repoRoot.resolve("app/src/main/assets/${MapStyles.path(palette)}").readText()).jsonObject
         val colors = mutableSetOf<Color>()
         fun collect(element: JsonElement) {
             when (element) {
@@ -97,15 +133,13 @@ class ContrastTest {
         return colors
     }
 
-    private fun forBothThemes(block: UmwegColors.() -> Unit) {
-        LightUmwegColors.block()
-        DarkUmwegColors.block()
+    private fun forEveryPalette(block: UmwegColors.() -> Unit) {
+        for (palette in Palette.entries) palette.colors.block()
     }
 
     private fun UmwegColors.assertContrast(what: String, foreground: Color, background: Color, minimum: Double = AA_BODY_TEXT) {
         val ratio = contrast(foreground, background)
-        val theme = if (isDark) "dark" else "light"
-        assertTrue("$what ($theme): %.2f:1 is below %.1f:1".format(ratio, minimum), ratio >= minimum)
+        assertTrue("$what ($palette): %.2f:1 is below %.1f:1".format(ratio, minimum), ratio >= minimum)
     }
 
     companion object {

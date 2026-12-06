@@ -39,6 +39,7 @@ import app.brokoli5191.umweg.core.design.map.LocalMapStandIn
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.theme.DarkUmwegColors
 import app.brokoli5191.umweg.core.design.theme.LightUmwegColors
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.feature.plan.LocationAccess
@@ -219,7 +220,7 @@ class HeroScreenshot {
         activity.enableEdgeToEdge()
         activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true, LocalMapStandIn provides map) {
-                UmwegTheme(darkTheme = dark) { PlanScreen(state, NoActions, onStart = {}, onSettings = {}) }
+                UmwegTheme(if (dark) Palette.Dark else Palette.Light) { PlanScreen(state, NoActions, onStart = {}, onSettings = {}) }
             }
         }
         shadowOf(Looper.getMainLooper()).idle()

@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.design.map
 
 import android.content.res.AssetManager
+import app.brokoli5191.umweg.core.design.theme.Palette
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -13,18 +14,22 @@ import org.maplibre.android.style.layers.SymbolLayer
 internal class MapStyle(val json: String, val attribution: String)
 
 /**
- * Loads the app's own basemap styles (`assets/styles/paper.json` and `night.json`, derived
- * by tools/map-styles/derive_map_styles.py).
+ * Loads the app's own basemap styles, one per palette (`assets/styles/paper.json`, `night.json`
+ * and `grey.json`, derived by tools/map-styles/derive_map_styles.py).
  */
 internal object MapStyles {
-    private const val PAPER = "styles/paper.json"
-    private const val NIGHT = "styles/night.json"
-
     /** The vector source every basemap layer reads from. Our own layers use other sources. */
     const val BASEMAP_SOURCE = "openmaptiles"
 
-    fun load(assets: AssetManager, dark: Boolean, tilesBaseUrl: String): MapStyle {
-        val raw = assets.open(if (dark) NIGHT else PAPER).use { it.readBytes().decodeToString() }
+    /** The style asset of [palette]. */
+    fun path(palette: Palette): String = when (palette) {
+        Palette.Light -> "styles/paper.json"
+        Palette.Dark -> "styles/night.json"
+        Palette.Grey -> "styles/grey.json"
+    }
+
+    fun load(assets: AssetManager, palette: Palette, tilesBaseUrl: String): MapStyle {
+        val raw = assets.open(path(palette)).use { it.readBytes().decodeToString() }
         return parse(raw, tilesBaseUrl)
     }
 

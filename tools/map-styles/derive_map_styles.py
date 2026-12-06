@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Derive Umweg's map styles from the OpenFreeMap "positron" style.
 
-Writes app/src/main/assets/styles/paper.json and night.json (docs/SPEC.md, section 3):
-recolored to the ink-on-paper palette, POI icons and shields removed, fewer labels,
+Writes app/src/main/assets/styles/paper.json, night.json and grey.json (docs/SPEC.md,
+section 3): recolored to the app's palettes, POI icons and shields removed, fewer labels,
 every label set to ["coalesce", ["get", "name:en"], ["get", "name"]]. The app swaps
 "name:en" for the app language at runtime, and replaces the tile origin recorded in
 metadata["umweg:tilesBaseUrl"] with its configured one (BuildConfig.TILES_BASE_URL).
@@ -59,6 +59,29 @@ PALETTES = {
         "boundary": "#33353E",
         "label": "#8D8A80",
         "label_halo": "#15161B",
+    },
+    # Black ground for AMOLED screens, everything on it in neutral dark greys a step apart:
+    # land use darkest, then water, a clear step below the buildings and streets so that it
+    # is not taken for either, then the buildings, and the streets lightest. None is lighter
+    # than #333333, so the white route, glyphs and position marker stand out on all of them
+    # and the grey direct route (#808080) keeps 3:1 (ContrastTest).
+    "grey": {
+        "background": "#000000",
+        "blocks": "#111111",
+        "building": "#262626",
+        "building_outline": "#2E2E2E",
+        "park": "#161616",
+        "wood": "#131313",
+        "ice": "#111111",
+        "water": "#1A1A1A",
+        "waterway": "#1A1A1A",
+        "street": "#333333",
+        "casing": "#161616",
+        "path": "#2C2C2C",
+        "rail": "#2C2C2C",
+        "boundary": "#333333",
+        "label": "#A0A0A0",
+        "label_halo": "#000000",
     },
 }
 

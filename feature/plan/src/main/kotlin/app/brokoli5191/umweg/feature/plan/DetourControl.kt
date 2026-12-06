@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.component.InkSlider
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import java.text.NumberFormat
 
@@ -62,35 +63,41 @@ private fun DetourStops() {
 @Preview(name = "paper", widthDp = 360)
 @Composable
 private fun DetourControlPaperPreview() {
-    UmwegTheme(darkTheme = false) { DetourStops() }
+    UmwegTheme(Palette.Light) { DetourStops() }
 }
 
 @Preview(name = "night", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun DetourControlNightPreview() {
-    UmwegTheme(darkTheme = true) { DetourStops() }
+    UmwegTheme(Palette.Dark) { DetourStops() }
+}
+
+@Preview(name = "grey", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DetourControlGreyPreview() {
+    UmwegTheme(Palette.Grey) { DetourStops() }
 }
 
 @Preview(name = "rtl", widthDp = 360, locale = "ar")
 @Composable
 private fun DetourControlRtlPreview() {
-    UmwegTheme(darkTheme = false) { DetourStops() }
+    UmwegTheme(Palette.Light) { DetourStops() }
 }
 
 @Preview(name = "de", widthDp = 360, locale = "de")
 @Composable
 private fun DetourControlGermanPreview() {
-    UmwegTheme(darkTheme = false) { DetourStops() }
+    UmwegTheme(Palette.Light) { DetourStops() }
 }
 
 @Preview(name = "pseudo en-XA", widthDp = 360, locale = "en-rXA")
 @Composable
 private fun DetourControlPseudoPreview() {
-    UmwegTheme(darkTheme = false) { DetourStops() }
+    UmwegTheme(Palette.Light) { DetourStops() }
 }
 
 @Preview(name = "pseudo ar-XB, night", widthDp = 360, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun DetourControlPseudoRtlPreview() {
-    UmwegTheme(darkTheme = true) { DetourStops() }
+    UmwegTheme(Palette.Dark) { DetourStops() }
 }

@@ -139,7 +139,7 @@ fun UmwegMap(
         if (standIn == null) {
             MapPlaceholder(colors, overlay, contentPadding, modifier.semantics { contentDescription = description })
         } else {
-            val style = remember(colors.isDark) { MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL) }
+            val style = remember(colors.palette) { MapStyles.load(context.assets, colors.palette, BuildConfig.TILES_BASE_URL) }
             Box(modifier.semantics { contentDescription = description }) {
                 standIn(contentPadding)
                 // Always shown here, without folding away, so its look stays reviewable in the
@@ -155,8 +155,8 @@ fun UmwegMap(
     val language = uiLanguageCode()
     val currentLanguage by rememberUpdatedState(language)
     val currentColors by rememberUpdatedState(colors)
-    val style = remember(colors.isDark) {
-        MapStyles.load(context.assets, colors.isDark, BuildConfig.TILES_BASE_URL)
+    val style = remember(colors.palette) {
+        MapStyles.load(context.assets, colors.palette, BuildConfig.TILES_BASE_URL)
     }
     val mapView = remember {
         val options = MapLibreMapOptions.createFromAttributes(context)

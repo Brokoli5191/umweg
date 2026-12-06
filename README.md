@@ -29,9 +29,10 @@ in the titles are drawn by hand.
   with the app in the background, a notification does. Stray more than 30 m from the route
   for 10 seconds and Umweg plans again from where you are, keeping the stops that still fit.
   An eye button shows or hides the other places nearby.
-- **Settings.** Light, dark or system appearance; English or German; a hand-drawn or a
-  Material launcher icon; categories on and off; the installed city packs; a page that
-  credits every source of data, and one with the licenses of everything the app is built on.
+- **Settings.** Light, dark or grey appearance (grey is white on black, with the map in
+  greys); English or German; a hand-drawn or a Material launcher icon; categories on and
+  off; the installed city packs; a page that credits every source of data, and one with the
+  licenses of everything the app is built on.
 
 Your position comes from Google Play services; on a phone without them you can still plan a
 walk from an address, but not follow it.

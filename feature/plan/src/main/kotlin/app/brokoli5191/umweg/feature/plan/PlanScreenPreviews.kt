@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Attribution
@@ -15,132 +16,194 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import kotlin.math.PI
 import kotlin.math.sin
 
-// Previews of every plan state in both themes, right-to-left, in German and in the pseudo
-// locales. The places are made up; the map is a placeholder with the route sketched on it.
+// Previews of every plan state in the three appearances, right-to-left, in German and in the
+// pseudo locales. The places are made up; the map is a placeholder with the route sketched on it.
 
 @Preview(name = "empty, paper", showBackground = true)
 @Composable
-private fun EmptyPaperPreview() = PlanPreview(dark = false, PlanUiState())
+private fun EmptyPaperPreview() = PlanPreview(Palette.Light, PlanUiState())
 
 @Preview(name = "empty, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun EmptyNightPreview() = PlanPreview(dark = true, PlanUiState())
+private fun EmptyNightPreview() = PlanPreview(Palette.Dark, PlanUiState())
 
 @Preview(name = "suggestions, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun SuggestionsPaperPreview() = PlanPreview(dark = false, PreviewStates.suggestions)
+private fun SuggestionsPaperPreview() = PlanPreview(Palette.Light, PreviewStates.suggestions)
 
 @Preview(name = "suggestions, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun SuggestionsNightPreview() = PlanPreview(dark = true, PreviewStates.suggestions)
+private fun SuggestionsNightPreview() = PlanPreview(Palette.Dark, PreviewStates.suggestions)
 
 @Preview(name = "route, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun RoutePaperPreview() = PlanPreview(dark = false, PreviewStates.route)
+private fun RoutePaperPreview() = PlanPreview(Palette.Light, PreviewStates.route)
 
 @Preview(name = "route, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun RouteNightPreview() = PlanPreview(dark = true, PreviewStates.route)
+private fun RouteNightPreview() = PlanPreview(Palette.Dark, PreviewStates.route)
 
 @Preview(name = "route, rtl", showBackground = true, locale = "ar")
 @Composable
-private fun RouteRtlPreview() = PlanPreview(dark = false, PreviewStates.route)
+private fun RouteRtlPreview() = PlanPreview(Palette.Light, PreviewStates.route)
 
 @Preview(name = "planning, paper", showBackground = true)
 @Composable
-private fun PlanningPaperPreview() = PlanPreview(dark = false, PreviewStates.planning)
+private fun PlanningPaperPreview() = PlanPreview(Palette.Light, PreviewStates.planning)
 
 @Preview(name = "planning, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun PlanningNightPreview() = PlanPreview(dark = true, PreviewStates.planning)
+private fun PlanningNightPreview() = PlanPreview(Palette.Dark, PreviewStates.planning)
 
 @Preview(name = "detour, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun DetourPaperPreview() = PlanPreview(dark = false, PreviewStates.detour)
+private fun DetourPaperPreview() = PlanPreview(Palette.Light, PreviewStates.detour)
 
 @Preview(name = "detour, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun DetourNightRtlPreview() = PlanPreview(dark = true, PreviewStates.detour)
+private fun DetourNightRtlPreview() = PlanPreview(Palette.Dark, PreviewStates.detour)
 
 @Preview(name = "replanning, paper", showBackground = true)
 @Composable
-private fun ReplanningPaperPreview() = PlanPreview(dark = false, PreviewStates.replanning)
+private fun ReplanningPaperPreview() = PlanPreview(Palette.Light, PreviewStates.replanning)
 
 @Preview(name = "replanning, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun ReplanningNightPreview() = PlanPreview(dark = true, PreviewStates.replanning)
+private fun ReplanningNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
 
 @Preview(name = "no start, paper", showBackground = true)
 @Composable
-private fun NoStartPaperPreview() = PlanPreview(dark = false, PreviewStates.noStart)
+private fun NoStartPaperPreview() = PlanPreview(Palette.Light, PreviewStates.noStart)
 
 @Preview(name = "offline, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun OfflineNightPreview() = PlanPreview(dark = true, PreviewStates.offline)
+private fun OfflineNightPreview() = PlanPreview(Palette.Dark, PreviewStates.offline)
 
 @Preview(name = "no places loaded, paper", showBackground = true)
 @Composable
-private fun PlacesFailedPaperPreview() = PlanPreview(dark = false, PreviewStates.placesFailed)
+private fun PlacesFailedPaperPreview() = PlanPreview(Palette.Light, PreviewStates.placesFailed)
 
 @Preview(name = "no places loaded, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun PlacesFailedNightPreview() = PlanPreview(dark = true, PreviewStates.placesFailed)
+private fun PlacesFailedNightPreview() = PlanPreview(Palette.Dark, PreviewStates.placesFailed)
 
 @Preview(name = "too long, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun TooLongPaperPreview() = PlanPreview(dark = false, PreviewStates.tooLong)
+private fun TooLongPaperPreview() = PlanPreview(Palette.Light, PreviewStates.tooLong)
 
 @Preview(name = "too long, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun TooLongNightPreview() = PlanPreview(dark = true, PreviewStates.tooLong)
+private fun TooLongNightPreview() = PlanPreview(Palette.Dark, PreviewStates.tooLong)
 
 @Preview(name = "no places worth it, paper", showBackground = true)
 @Composable
-private fun NoPlacesPaperPreview() = PlanPreview(dark = false, PreviewStates.noPlaces)
+private fun NoPlacesPaperPreview() = PlanPreview(Palette.Light, PreviewStates.noPlaces)
 
 @Preview(name = "no places worth it, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun NoPlacesNightPreview() = PlanPreview(dark = true, PreviewStates.noPlaces)
+private fun NoPlacesNightPreview() = PlanPreview(Palette.Dark, PreviewStates.noPlaces)
 
 @Preview(name = "no places loaded, 360x640, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
 @Composable
-private fun PlacesFailedLargeFontPreview() = PlanPreview(dark = false, PreviewStates.placesFailed)
+private fun PlacesFailedLargeFontPreview() = PlanPreview(Palette.Light, PreviewStates.placesFailed)
 
 @Preview(name = "no places loaded, night, 360x640, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun PlacesFailedLargeFontNightPreview() = PlanPreview(dark = true, PreviewStates.placesFailed)
+private fun PlacesFailedLargeFontNightPreview() = PlanPreview(Palette.Dark, PreviewStates.placesFailed)
 
 @Preview(name = "already there, paper", showBackground = true)
 @Composable
-private fun AlreadyTherePaperPreview() = PlanPreview(dark = false, PreviewStates.alreadyThere)
+private fun AlreadyTherePaperPreview() = PlanPreview(Palette.Light, PreviewStates.alreadyThere)
 
 @Preview(name = "already there, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun AlreadyThereNightPreview() = PlanPreview(dark = true, PreviewStates.alreadyThere)
+private fun AlreadyThereNightPreview() = PlanPreview(Palette.Dark, PreviewStates.alreadyThere)
 
 @Preview(name = "no position, retry, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun NoPositionNightPreview() = PlanPreview(dark = true, PreviewStates.noPosition)
+private fun NoPositionNightPreview() = PlanPreview(Palette.Dark, PreviewStates.noPosition)
 
 @Preview(name = "rough start, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun RoughStartPaperPreview() = PlanPreview(dark = false, PreviewStates.roughStart)
+private fun RoughStartPaperPreview() = PlanPreview(Palette.Light, PreviewStates.roughStart)
 
 @Preview(name = "rough start, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun RoughStartNightPreview() = PlanPreview(dark = true, PreviewStates.roughStart)
+private fun RoughStartNightPreview() = PlanPreview(Palette.Dark, PreviewStates.roughStart)
+
+// The grey appearance: every state once.
+
+@Preview(name = "empty, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun EmptyGreyPreview() = PlanPreview(Palette.Grey, PlanUiState())
+
+@Preview(name = "suggestions, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SuggestionsGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.suggestions)
+
+@Preview(name = "route, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RouteGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.route)
+
+@Preview(name = "planning, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlanningGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.planning)
+
+@Preview(name = "detour, de, grey", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DetourGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.detour)
+
+@Preview(name = "replanning, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanningGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanning)
+
+@Preview(name = "no start, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoStartGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.noStart)
+
+@Preview(name = "offline, de, grey", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun OfflineGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.offline)
+
+@Preview(name = "no places loaded, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.placesFailed)
+
+@Preview(name = "too long, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TooLongGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.tooLong)
+
+@Preview(name = "no places worth it, de, grey", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoPlacesGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.noPlaces)
+
+@Preview(name = "already there, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AlreadyThereGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.alreadyThere)
+
+@Preview(name = "no position, retry, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoPositionGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.noPosition)
+
+@Preview(name = "rough start, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RoughStartGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.roughStart)
+
+@Preview(name = "no places loaded, grey, 360x640, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedLargeFontGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.placesFailed)
 
 @Preview(name = "suggestions, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
-private fun SuggestionsPseudoPreview() = PlanPreview(dark = false, PreviewStates.suggestions)
+private fun SuggestionsPseudoPreview() = PlanPreview(Palette.Light, PreviewStates.suggestions)
 
 @Preview(name = "replanning, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun ReplanningPseudoRtlPreview() = PlanPreview(dark = true, PreviewStates.replanning)
+private fun ReplanningPseudoRtlPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
 
 @Composable
-private fun PlanPreview(dark: Boolean, state: PlanUiState) {
-    UmwegTheme(darkTheme = dark) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+private fun PlanPreview(palette: Palette, state: PlanUiState) {
+    UmwegTheme(palette) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
 }
 
 private object PreviewStates {
