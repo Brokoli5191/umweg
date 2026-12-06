@@ -217,6 +217,19 @@ class WalkLayoutTest {
     }
 
     @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun atTheDestinationAtLargeTextTheButtonKeepsItsSize() {
+        show(walking(0, ExtraTime.Done).copy(arrived = true, reachedCount = 7), 360, 640, 2f)
+        val done = RuntimeEnvironment.getApplication().getString(R.string.nav_done)
+        val button = compose.onNodeWithText(done).fetchSemanticsNode().boundsInRoot
+        assertTrue("the button is inside the window: ${button.bottom}", button.bottom <= 640f)
+        assertTrue("the button keeps its height: ${button.height}", button.height >= 48f)
+        val layout = layouts().single { it.first == done }.second
+        assertFalse("'$done' is cut", layout.didOverflowHeight)
+        assertTrue("'$done' lies inside the button", compose.onNodeWithText(done, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.bottom <= button.bottom)
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h640dp")
     fun theRailSaysHowManyPlacesWerePassedNotAPercentage() {
         val rail = listOf(

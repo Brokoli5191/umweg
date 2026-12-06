@@ -36,9 +36,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -616,19 +618,25 @@ private fun TimeAndExtra(modifier: Modifier, content: @Composable () -> Unit) {
     }
 }
 
-/** At the destination: a word, the stops passed, and the way back to planning. */
+/**
+ * At the destination: a word, the stops passed, and the way back to planning. Where the panel's
+ * room runs out (large text on a small phone), the words scroll: the button is measured first
+ * and keeps its size, so its outline cuts no letter.
+ */
 @Composable
 private fun ArrivedPanel(reachedCount: Int, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     Panel(modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        HandTitle(stringResource(R.string.nav_arrived), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.headlineSmall)
-        if (reachedCount > 0) {
-            Text(
-                text = pluralStringResource(R.plurals.nav_arrived_stops, reachedCount, reachedCount),
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.inkMuted,
-            )
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            HandTitle(stringResource(R.string.nav_arrived), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.headlineSmall)
+            if (reachedCount > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.nav_arrived_stops, reachedCount, reachedCount),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.inkMuted,
+                )
+            }
         }
         InkButton(
             text = stringResource(R.string.nav_done),
