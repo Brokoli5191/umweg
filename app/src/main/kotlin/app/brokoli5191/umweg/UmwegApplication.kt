@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
-import androidx.appcompat.app.AppCompatDelegate
 import app.brokoli5191.umweg.core.data.settings.Appearance
 import app.brokoli5191.umweg.core.design.map.MapSetup
 import app.brokoli5191.umweg.feature.navigate.NavigationHost
@@ -26,7 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
-class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Factory {
+class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Factory, AppearanceHost {
     lateinit var container: AppContainer
         private set
 
@@ -35,11 +34,8 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
 
     private val shownAppearance = MutableStateFlow(Appearance.Light)
 
-    /**
-     * The appearance the screens are made in ([UmwegActivity]): the stored one, settled before
-     * the first screen, then as the settings change it.
-     */
-    val appearance: StateFlow<Appearance> = shownAppearance.asStateFlow()
+    /** The stored appearance, settled before the first screen, then as the settings change it. */
+    override val appearance: StateFlow<Appearance> = shownAppearance.asStateFlow()
 
     override fun onCreate() {
         super.onCreate()
@@ -68,17 +64,10 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
         val store = container.settings
         // The system's own configuration: AppCompat's night mode never reaches it.
         val systemNight = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        show(runBlocking { store.settleAppearance(systemDark = systemNight == Configuration.UI_MODE_NIGHT_YES) })
+        shownAppearance.show(runBlocking { store.settleAppearance(systemDark = systemNight == Configuration.UI_MODE_NIGHT_YES) })
         scope.launch(Dispatchers.Main.immediate) {
-            store.settings.map { it.appearance }.distinctUntilChanged().collect(::show)
+            store.settings.map { it.appearance }.distinctUntilChanged().collect(shownAppearance::show)
         }
-    }
-
-    private fun show(appearance: Appearance) {
-        // First the appearance the screens read as they are made again, then the night mode,
-        // which makes them again where it changes; where it does not, they do it themselves.
-        shownAppearance.value = appearance
-        AppCompatDelegate.setDefaultNightMode(appearance.nightMode)
     }
 
     override val navigation: NavigationSession get() = container.navigation

@@ -11,6 +11,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.brokoli5191.umweg.core.data.settings.Appearance
 import app.brokoli5191.umweg.core.design.theme.Palette
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -60,8 +62,8 @@ abstract class UmwegActivity : AppCompatActivity() {
     private var splashThemePersisted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val app = application as UmwegApplication
-        appearance = app.appearance.value
+        val host = application as AppearanceHost
+        appearance = host.appearance.value
         // Before enableEdgeToEdge and super.onCreate, which make the window: it takes its
         // background from the theme of that moment.
         setTheme(appearance.theme)
@@ -70,7 +72,7 @@ abstract class UmwegActivity : AppCompatActivity() {
         lifecycleScope.launch {
             // While started; an activity in the background catches up as it comes back.
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.appearance.collect { if (needsRecreating(made = appearance, now = it)) recreate() }
+                host.appearance.collect { if (needsRecreating(made = appearance, now = it)) recreate() }
             }
         }
     }
@@ -84,6 +86,22 @@ abstract class UmwegActivity : AppCompatActivity() {
             splashThemePersisted = true
         }
     }
+}
+
+/** What an [UmwegActivity] needs from the application: [UmwegApplication]. */
+interface AppearanceHost {
+    /** The appearance screens are made in; set with [show]. */
+    val appearance: StateFlow<Appearance>
+}
+
+/**
+ * Shows [appearance] from now on: first as the value activities read as they are made again,
+ * then as AppCompat's night mode, which makes them again where it changes; where it does not,
+ * between dark and grey, they make themselves again ([UmwegActivity]).
+ */
+internal fun MutableStateFlow<Appearance>.show(appearance: Appearance) {
+    value = appearance
+    AppCompatDelegate.setDefaultNightMode(appearance.nightMode)
 }
 
 /**
