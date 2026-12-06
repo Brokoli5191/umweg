@@ -5,12 +5,12 @@
     <!-- Content description of the back button on the settings pages. -->
     <string name="settings_back">Back</string>
 
-    <!-- Section title: light or dark. -->
+    <!-- Section title: light, dark or grey. -->
     <string name="settings_appearance">appearance</string>
-    <!-- Appearance options, written in the hand font. -->
-    <string name="settings_appearance_system">system</string>
+    <!-- Appearance options, written in the hand font. Grey: white on black, the map in greys. -->
     <string name="settings_appearance_light">light</string>
     <string name="settings_appearance_dark">dark</string>
+    <string name="settings_appearance_grey">grey</string>
 
     <!-- Section title: the app's language. -->
     <string name="settings_language">language</string>

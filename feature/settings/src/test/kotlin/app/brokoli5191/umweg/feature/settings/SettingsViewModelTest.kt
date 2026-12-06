@@ -81,11 +81,12 @@ class SettingsViewModelTest {
         val arriving = MutableSharedFlow<UserSettings>()
         store = object : SettingsStore {
             override val settings = arriving
+            override suspend fun settleAppearance(systemDark: Boolean) = Appearance.Light
             override suspend fun setAppearance(appearance: Appearance) = Unit
             override suspend fun setCategoryShown(category: Category, shown: Boolean) = Unit
         }
         val vm = settings()
-        // Neither "system" circled nor every category on: that would be a guess, soon corrected.
+        // Neither "light" circled nor every category on: that would be a guess, soon corrected.
         assertEquals(false, vm.state.value.loaded)
 
         arriving.emit(UserSettings(Appearance.Dark, setOf(Category.Park)))
@@ -188,6 +189,8 @@ class SettingsViewModelTest {
 private class FakeSettingsStore : SettingsStore {
     val state = MutableStateFlow(UserSettings())
     override val settings = state
+
+    override suspend fun settleAppearance(systemDark: Boolean) = state.value.appearance
 
     override suspend fun setAppearance(appearance: Appearance) = state.update { it.copy(appearance = appearance) }
 

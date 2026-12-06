@@ -20,7 +20,7 @@ import app.brokoli5191.umweg.core.wander.poi.Category
  */
 data class SettingsUiState(
     val loaded: Boolean = false,
-    val appearance: Appearance = Appearance.System,
+    val appearance: Appearance = Appearance.Light,
     val languages: List<String> = emptyList(),
     val language: String? = null,
     val icons: List<LauncherIcon> = emptyList(),

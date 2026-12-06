@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Compose draws the UI (UmwegTheme). This theme only covers the window and platform
-         dialogs, such as MapLibre's attribution list, with the paper palette. -->
+    <!-- Compose draws the UI (UmwegTheme). These themes only cover the window, platform dialogs
+         such as MapLibre's attribution list, and the splash screen. UmwegActivity sets the
+         appearance's theme before the window is made.
+
+         The light and the dark appearance share Theme.Umweg: AppCompat's night mode picks its
+         colors (values-night). -->
     <style name="Theme.Umweg" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/umweg_paper</item>
         <item name="colorPrimary">@color/umweg_pen</item>
@@ -9,10 +13,42 @@
         <item name="android:alertDialogTheme">@style/Theme.Umweg.PlatformDialog</item>
     </style>
 
+    <!-- The grey appearance runs in night mode as well (light system bar icons, night
+         resources), with its own colors on top. -->
+    <style name="Theme.Umweg.Grey">
+        <item name="android:windowBackground">@color/umweg_grey_paper</item>
+        <item name="colorPrimary">@color/umweg_grey_pen</item>
+        <item name="colorAccent">@color/umweg_grey_pen</item>
+        <item name="android:alertDialogTheme">@style/Theme.Umweg.PlatformDialog.Grey</item>
+    </style>
+
     <style name="Theme.Umweg.PlatformDialog" parent="android:Theme.Material.Light.Dialog.Alert">
         <item name="android:colorBackground">@color/umweg_paper_raised</item>
         <item name="android:textColorPrimary">@color/umweg_ink</item>
         <item name="android:textColorSecondary">@color/umweg_ink_muted</item>
         <item name="android:colorAccent">@color/umweg_pen</item>
+    </style>
+
+    <!-- Black like the grey appearance's sheets, and like them set apart by a hairline. -->
+    <style name="Theme.Umweg.PlatformDialog.Grey" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/umweg_grey_dialog</item>
+        <item name="android:colorBackground">@color/umweg_grey_paper_raised</item>
+        <item name="android:textColorPrimary">@color/umweg_grey_ink</item>
+        <item name="android:textColorSecondary">@color/umweg_grey_ink_muted</item>
+        <item name="android:colorAccent">@color/umweg_grey_pen</item>
+    </style>
+
+    <!-- Splash screens from Android 12 on, one per appearance (SplashScreen.setSplashScreenTheme
+         in UmwegActivity). Their colors have no night variant: the system resolves the splash
+         theme in its own night mode, not the app's. The system keeps the name of the one set,
+         also across updates: do not rename them. -->
+    <style name="Theme.Umweg.Starting.Light" parent="Theme.Umweg">
+        <item name="android:windowBackground">@color/umweg_light_paper</item>
+    </style>
+    <style name="Theme.Umweg.Starting.Dark" parent="Theme.Umweg">
+        <item name="android:windowBackground">@color/umweg_dark_paper</item>
+    </style>
+    <style name="Theme.Umweg.Starting.Grey" parent="Theme.Umweg">
+        <item name="android:windowBackground">@color/umweg_grey_paper</item>
     </style>
 </resources>

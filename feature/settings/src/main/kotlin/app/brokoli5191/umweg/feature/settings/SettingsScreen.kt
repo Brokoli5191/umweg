@@ -567,9 +567,9 @@ private fun Map<String, String>.inLanguage(languages: List<String>): String =
 @get:StringRes
 private val Appearance.label: Int
     get() = when (this) {
-        Appearance.System -> R.string.settings_appearance_system
         Appearance.Light -> R.string.settings_appearance_light
         Appearance.Dark -> R.string.settings_appearance_dark
+        Appearance.Grey -> R.string.settings_appearance_grey
     }
 
 @get:StringRes

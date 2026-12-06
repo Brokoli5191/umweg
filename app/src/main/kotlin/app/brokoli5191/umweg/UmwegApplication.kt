@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.appcompat.app.AppCompatDelegate
 import app.brokoli5191.umweg.core.data.settings.Appearance
 import app.brokoli5191.umweg.core.design.map.MapSetup
@@ -17,8 +18,10 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -29,6 +32,14 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
 
     /** Work that outlives every screen, such as trimming the cache. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val shownAppearance = MutableStateFlow(Appearance.Light)
+
+    /**
+     * The appearance the screens are made in ([UmwegActivity]): the stored one, settled before
+     * the first screen, then as the settings change it.
+     */
+    val appearance: StateFlow<Appearance> = shownAppearance.asStateFlow()
 
     override fun onCreate() {
         super.onCreate()
@@ -46,17 +57,28 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
     }
 
     /**
-     * Light or dark as set: through AppCompat's night mode, so the screens, the window, the
-     * system bars and platform dialogs (the map's attribution) agree. The setting is read
-     * before the first screen is made, which then needs no second start; the file is tiny.
-     * Later changes recreate the screens.
+     * Light, dark or grey as set: through AppCompat's night mode and the activities' themes
+     * ([UmwegActivity]), so the screens, the window, the system bars and platform dialogs (the
+     * map's attribution) agree. The setting is read before the first screen is made, which then
+     * needs no second start (the file is tiny); a new install, or one that followed the system
+     * before, settles on what the system shows now (SettingsStore.settleAppearance). Later
+     * changes make the screens again.
      */
     private fun followAppearance() {
-        val settings = container.settings.settings
-        AppCompatDelegate.setDefaultNightMode(runBlocking { settings.first() }.appearance.nightMode)
+        val store = container.settings
+        // The system's own configuration: AppCompat's night mode never reaches it.
+        val systemNight = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        show(runBlocking { store.settleAppearance(systemDark = systemNight == Configuration.UI_MODE_NIGHT_YES) })
         scope.launch(Dispatchers.Main.immediate) {
-            settings.map { it.appearance }.distinctUntilChanged().collect { AppCompatDelegate.setDefaultNightMode(it.nightMode) }
+            store.settings.map { it.appearance }.distinctUntilChanged().collect(::show)
         }
+    }
+
+    private fun show(appearance: Appearance) {
+        // First the appearance the screens read as they are made again, then the night mode,
+        // which makes them again where it changes; where it does not, they do it themselves.
+        shownAppearance.value = appearance
+        AppCompatDelegate.setDefaultNightMode(appearance.nightMode)
     }
 
     override val navigation: NavigationSession get() = container.navigation
@@ -78,10 +100,3 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.httpClient })) }
             .build()
 }
-
-private val Appearance.nightMode: Int
-    get() = when (this) {
-        Appearance.System -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-        Appearance.Light -> AppCompatDelegate.MODE_NIGHT_NO
-        Appearance.Dark -> AppCompatDelegate.MODE_NIGHT_YES
-    }

@@ -9,28 +9,36 @@ import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Category
 
-// Previews of the settings pages in both themes, in German, right-to-left and in the pseudo
-// locales. The city, and the libraries and licenses, are made up.
+// Previews of the settings pages in the three appearances, in German, right-to-left and in the
+// pseudo locales. The city, and the libraries and licenses, are made up.
 
 @Preview(name = "settings, paper", showBackground = true, heightDp = 1400)
 @Composable
-private fun SettingsPaperPreview() = SettingsPreview(dark = false)
+private fun SettingsPaperPreview() = SettingsPreview(Palette.Light)
 
 @Preview(name = "settings, night, de", showBackground = true, heightDp = 1400, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun SettingsNightPreview() = SettingsPreview(dark = true)
+private fun SettingsNightPreview() = SettingsPreview(Palette.Dark)
+
+@Preview(name = "settings, grey", showBackground = true, heightDp = 1400, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsGreyPreview() = SettingsPreview(Palette.Grey)
+
+@Preview(name = "settings, grey, rtl", showBackground = true, heightDp = 1400, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsGreyRtlPreview() = SettingsPreview(Palette.Grey)
 
 @Preview(name = "settings, rtl", showBackground = true, heightDp = 1400, locale = "ar")
 @Composable
-private fun SettingsRtlPreview() = SettingsPreview(dark = false)
+private fun SettingsRtlPreview() = SettingsPreview(Palette.Light)
 
 @Preview(name = "settings, pseudo en-XA", showBackground = true, heightDp = 1400, locale = "en-rXA")
 @Composable
-private fun SettingsPseudoPreview() = SettingsPreview(dark = false)
+private fun SettingsPseudoPreview() = SettingsPreview(Palette.Light)
 
 @Preview(name = "settings, pseudo ar-XB, night", showBackground = true, heightDp = 1400, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun SettingsPseudoRtlPreview() = SettingsPreview(dark = true)
+private fun SettingsPseudoRtlPreview() = SettingsPreview(Palette.Dark)
 
 @Preview(name = "cities, paper, de", showBackground = true, locale = "de")
 @Composable
@@ -39,6 +47,10 @@ private fun CitiesPaperPreview() = UmwegTheme(Palette.Light) { CitiesScreen(Prev
 @Preview(name = "cities, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun CitiesNightPreview() = UmwegTheme(Palette.Dark) { CitiesScreen(PreviewSettings.state, onBack = {}) }
+
+@Preview(name = "cities, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CitiesGreyPreview() = UmwegTheme(Palette.Grey) { CitiesScreen(PreviewSettings.state, onBack = {}) }
 
 @Preview(name = "cities, rtl", showBackground = true, locale = "ar")
 @Composable
@@ -56,6 +68,10 @@ private fun AttributionPaperPreview() = UmwegTheme(Palette.Light) { AttributionS
 @Composable
 private fun AttributionNightPreview() = UmwegTheme(Palette.Dark) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
 
+@Preview(name = "attribution, grey", showBackground = true, heightDp = 1400, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AttributionGreyPreview() = UmwegTheme(Palette.Grey) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
+
 @Preview(name = "attribution, rtl, night", showBackground = true, heightDp = 1400, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun AttributionRtlPreview() = UmwegTheme(Palette.Dark) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
@@ -71,6 +87,10 @@ private fun LicensesPaperPreview() = UmwegTheme(Palette.Light) { LicensesScreen(
 @Preview(name = "licenses, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun LicensesNightPreview() = UmwegTheme(Palette.Dark) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
+
+@Preview(name = "licenses, grey, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LicensesGreyPreview() = UmwegTheme(Palette.Grey) { LicensesScreen(PreviewSettings.licenses, onOpen = {}, onBack = {}) }
 
 @Preview(name = "licenses, pseudo ar-XB", showBackground = true, locale = "ar-rXB")
 @Composable
@@ -117,6 +137,10 @@ private fun LicensePaperPreview() = UmwegTheme(Palette.Light) { LicenseScreen(Pr
 @Composable
 private fun LicenseNightPreview() = UmwegTheme(Palette.Dark) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
 
+@Preview(name = "license, grey", showBackground = true, heightDp = 1000, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LicenseGreyPreview() = UmwegTheme(Palette.Grey) { LicenseScreen(PreviewSettings.licenses[0], onBack = {}) }
+
 @Preview(name = "license, link only, paper", showBackground = true)
 @Composable
 private fun LicenseLinkPaperPreview() = UmwegTheme(Palette.Light) { LicenseScreen(PreviewSettings.licenses[1], onBack = {}) }
@@ -134,8 +158,14 @@ private fun PlayServicesPartsPaperPreview() = UmwegTheme(Palette.Light) { Licens
 private fun PlayServicesPartsRtlPreview() = UmwegTheme(Palette.Dark) { LicenseScreen(PreviewSettings.licenses[2], onBack = {}) }
 
 @Composable
-private fun SettingsPreview(dark: Boolean) = UmwegTheme(if (dark) Palette.Dark else Palette.Light) {
-    SettingsScreen(PreviewSettings.state, PreviewSettings.actions, onOpen = {}, onBack = {})
+private fun SettingsPreview(palette: Palette) = UmwegTheme(palette) {
+    // The appearance circled is the one shown.
+    val appearance = when (palette) {
+        Palette.Light -> Appearance.Light
+        Palette.Dark -> Appearance.Dark
+        Palette.Grey -> Appearance.Grey
+    }
+    SettingsScreen(PreviewSettings.state.copy(appearance = appearance), PreviewSettings.actions, onOpen = {}, onBack = {})
 }
 
 private object PreviewSettings {
@@ -167,7 +197,7 @@ private object PreviewSettings {
 
     val state = SettingsUiState(
         loaded = true,
-        appearance = Appearance.System,
+        appearance = Appearance.Light,
         languages = listOf("en", "de"),
         language = "de",
         icons = LauncherIcon.entries,

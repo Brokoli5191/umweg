@@ -428,7 +428,7 @@ internal object GallerySettings {
 
     val state = SettingsUiState(
         loaded = true,
-        appearance = Appearance.System,
+        appearance = Appearance.Light,
         languages = listOf("en", "de"),
         language = "de",
         icons = LauncherIcon.entries,
@@ -444,8 +444,8 @@ internal object GallerySettings {
         "loading" to SettingsUiState(languages = listOf("en", "de")),
         "language-system" to state.copy(language = null),
         "language-english" to state.copy(language = "en"),
-        "theme-light" to state.copy(appearance = Appearance.Light),
         "theme-dark" to state.copy(appearance = Appearance.Dark),
+        "theme-grey" to state.copy(appearance = Appearance.Grey),
         "icon-material" to state.copy(icon = LauncherIcon.Material),
         "icon-single" to state.copy(icons = listOf(LauncherIcon.HandDrawn)),
         "categories-all-shown" to state.copy(hidden = emptySet()),
