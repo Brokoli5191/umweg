@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -95,7 +96,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.design.component.InkButton
@@ -121,6 +125,7 @@ import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.design.R as DesignR
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import kotlin.math.max
@@ -192,12 +197,17 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
         snapshotFlow { mapState.gestureMoves }.drop(1).collect { currentActions.onFollowChange(false) }
     }
 
+    val walkWidth = remember { WalkWidth() }
     WalkLayout(
         arrived = state.arrived,
+        walkWidth = walkWidth,
         modifier = modifier.fillMaxSize().background(colors.paper),
-        map = { contentPadding, attributionEndInset ->
+        map = { contentPadding, attributionEndInset, fit ->
             UmwegMap(
-                Modifier.fillMaxSize().semantics { this[AttributionEndInsetKey] = attributionEndInset },
+                Modifier.fillMaxSize().semantics {
+                    this[AttributionEndInsetKey] = attributionEndInset
+                    if (fit != null) this[WalkFitKey] = fit
+                },
                 state = mapState,
                 overlay = overlay,
                 contentPadding = contentPadding,
@@ -241,7 +251,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             if (state.arrived) {
                 ArrivedPanel(state.reachedCount, onDone = actions::onEnd, modifier = Modifier.testTag(BarTag))
             } else {
-                BottomBar(state, onEnd = actions::onEnd, modifier = Modifier.testTag(BarTag))
+                BottomBar(state, onEnd = actions::onEnd, walkWidth = walkWidth, modifier = Modifier.testTag(BarTag))
             }
         },
     )
@@ -254,30 +264,54 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  * passing [card] above it, and the map's room between the banner and the card holds the progress
  * rail ([room]) and the map [buttons] (recenter, when shown, then the eye).
  *
- * The card and the bar take at most [BottomShare] of the window together, so the map keeps room;
- * the bar is never cut for the card. The map buttons keep their whole 48 dp target in every case
- * and cover nothing, and the card gives way to them first:
- * - The buttons sit at the bottom end of the room, [MapButtonMargin] above the card (or the bar),
- *   one above the other where the room holds both, else side by side (the eye at the end). The
- *   card gets what is left after a row of buttons, and gives up its label, its category and the
- *   second line of its title, in that order (see [PassingTexts]).
- * - Where even the least of the card (its picture and one line of the title) leaves no row of
- *   buttons above it, as on a phone on its side at large text with its system bars, the card
- *   keeps that least and is narrower, and the buttons sit side by side beside it, at the end.
- * - Where the banner and the bar leave no row of buttons between them at all, card or not (a long
- *   instruction on such a phone), the bar is narrower and the buttons sit side by side beside it.
+ * What gives way to what, the first the last to give way: the map buttons (whole 48 dp targets
+ * inside the safe area, covering nothing and not each other), the banner, the bar's time left,
+ * extra time and end button (whole, no value split), the bar's distance and arrival line, the
+ * card, the map's room. The bar may take everything below the banner and is never cut while it
+ * fits there. The card and the bar take at most [BottomShare] of the window together, so the bar
+ * is never cut for the card. Asked for its height at a width, the bar says how tall it is whole
+ * (its maximum intrinsic height) and without its line (its minimum, its least; see
+ * [TimeAndExtraPolicy]). The first of these that holds is taken ([WalkFit]):
+ * - [WalkFit.Whole]: the whole bar, as wide as the window, leaves a bare row of buttons between
+ *   it and the banner. The buttons sit at the bottom end of the room, [MapButtonMargin] above the
+ *   card or the bar, one above the other where the room holds both, else side by side (the eye
+ *   at the end); the margin above gives way first, then the one below. With a card they sit above
+ *   it where their row fits above the card's least (its picture and one line of the title), and
+ *   the card gives up its label, its category and the second line of its title, in that order,
+ *   for them (see [PassingTexts]); else they sit beside it, at the end, and the card is narrower.
+ * - [WalkFit.WholeBeside]: the bar is narrower and the buttons sit side by side beside it, where
+ *   it holds every value whole there and is no taller than at the window's width, so nothing in
+ *   it wraps more.
+ * - [WalkFit.Least], [WalkFit.LeastBeside]: the same with the bar's least: it leaves out its
+ *   distance and arrival line, which screen readers still say.
+ * - [WalkFit.TooShort]: the window is too short for the banner, the bar's least and a row of
+ *   buttons. The bar keeps its least, as wide as the window, and is cut only where even that does
+ *   not fit below the banner. The buttons stay whole at the bottom end of the room and are drawn
+ *   above the rest: the one case in which they cover something. What their row lacks of the
+ *   room's height it takes first from under the room, down to the bar's first text (the card has
+ *   no room for its least here, a row being lower than its picture), and the rest from the
+ *   banner's bottom end: the padding under its text, then the end of its last line, which is set
+ *   from the start edge and often ends before the buttons. So they never cover the bar's values or
+ *   its end button, and the banner's text only where less than a row is left between the two. Of
+ *   the windows the tests sweep, only those 320 dp tall come to this: a split screen from the
+ *   normal text size, and a phone on its side at the largest text, under a two-line instruction
+ *   and with a gesture bar.
  *
  * Which of these it is, and the inset of the map attribution's "i" that goes with it, are decided
  * here, while measuring, on the room the card leaves once it has arrived: no frame shows another
  * arrangement, the buttons do not change places while the card slides in or out, and as they are
- * only placed elsewhere, never composed again, keyboard focus on them stays where it was. The map
- * is composed last, with the padding the banner and the card and bar leave it.
+ * only placed elsewhere, never composed again, keyboard focus on them stays where it was. Nor is
+ * the bar composed again for it: beside the buttons it leaves out the end inset by the width it
+ * is given ([WalkWidth]). Everything is placed in reading order, which is the order of keyboard
+ * focus: the buttons before the card in the room, after the card beside it, after the bar beside
+ * that. The map is composed last, with the padding the banner and the card and bar leave it.
  */
 @Composable
 private fun WalkLayout(
     arrived: Boolean,
+    walkWidth: WalkWidth,
     modifier: Modifier,
-    map: @Composable (contentPadding: PaddingValues, attributionEndInset: Dp) -> Unit,
+    map: @Composable (contentPadding: PaddingValues, attributionEndInset: Dp, fit: WalkFit?) -> Unit,
     banner: @Composable () -> Unit,
     room: @Composable () -> Unit,
     buttons: @Composable () -> Unit,
@@ -288,7 +322,9 @@ private fun WalkLayout(
     SubcomposeLayout(modifier) { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        // Composed in reading order: TalkBack and keyboard focus follow it, and the placing below.
+        // Before the bar is asked anything: given less than this, it ends before the buttons and leaves out the end inset.
+        walkWidth.px = width
+        // Composed in a fixed order, whatever the arrangement, so that nothing is composed again when it changes.
         val bannerMeasurable = if (arrived) null else subcompose(WalkSlot.Banner, banner).firstOrNull()
         val roomMeasurable = if (arrived) null else subcompose(WalkSlot.Room, room).firstOrNull()
         val buttonMeasurables = if (arrived) emptyList() else subcompose(WalkSlot.Buttons, buttons)
@@ -297,7 +333,10 @@ private fun WalkLayout(
 
         val bannerPlaceable = bannerMeasurable?.measure(Constraints(maxWidth = width, maxHeight = height))
         val top = bannerPlaceable?.height ?: 0
-        val most = min((height * BottomShare).roundToInt(), height - top).coerceAtLeast(0)
+        // Everything below the banner: the most the bar may take.
+        val avail = (height - top).coerceAtLeast(0)
+        // The most the card and the bar take together, for the card's sake.
+        val most = min((height * BottomShare).roundToInt(), avail)
 
         val buttonPlaceables = buttonMeasurables.map { it.measure(Constraints()) }
         val gap = MapButtonGap.roundToPx()
@@ -307,46 +346,76 @@ private fun WalkLayout(
         val rowHeight = buttonPlaceables.maxOfOrNull { it.height } ?: 0
         val columnWidth = buttonPlaceables.maxOfOrNull { it.width } ?: 0
         val columnHeight = buttonPlaceables.sumOf { it.height } + between
-        // A row of buttons in the room needs its height and the margin below it; it gives up the margin above.
+        // A row of buttons in the room above the card needs its height and the margin below it, which gives way last.
         val rowRoom = rowHeight + margin
         // Laid out from the end edge, inside the system bars there; placeRelative mirrors it.
         val endInset = if (layoutDirection == LayoutDirection.Ltr) safeDrawing.getRight(this, layoutDirection) else safeDrawing.getLeft(this, layoutDirection)
         val groupEnd = width - endInset - margin
+        // Beside the buttons the bar ends a margin before them.
+        val narrow = (groupEnd - rowWidth - margin).coerceAtLeast(0)
 
-        // No row of buttons fits between the banner and the bar at its whole width: they go beside the bar.
-        val besideBar = buttonPlaceables.isNotEmpty() && height - top - min(barMeasurable.maxIntrinsicHeight(width), most) < rowRoom
-        // The bar's paper reaches under the system bars: beside the buttons it ends a margin before them.
-        val barWidth = if (besideBar) (groupEnd - rowWidth - margin).coerceAtLeast(0) else width
-        val barPlaceable = barMeasurable.measure(Constraints(maxWidth = barWidth, maxHeight = most))
+        val fit = if (buttonPlaceables.isEmpty()) null else {
+            val whole = barMeasurable.maxIntrinsicHeight(width)
+            val least = barMeasurable.minIntrinsicHeight(width)
+            // Beside the buttons it must hold its values whole: its least width, less the end inset it leaves out there.
+            val holdsValues = narrow >= barMeasurable.minIntrinsicWidth(Constraints.Infinity) - endInset
+            when {
+                whole <= avail - rowHeight -> WalkFit.Whole
+                holdsValues && barMeasurable.maxIntrinsicHeight(narrow).let { it <= whole && it <= avail } -> WalkFit.WholeBeside
+                least <= avail - rowHeight -> WalkFit.Least
+                holdsValues && barMeasurable.minIntrinsicHeight(narrow).let { it <= least && it <= avail } -> WalkFit.LeastBeside
+                else -> WalkFit.TooShort
+            }
+        }
+        val besideBar = fit == WalkFit.WholeBeside || fit == WalkFit.LeastBeside
+        val barPlaceable = barMeasurable.measure(
+            when (fit) {
+                // At the destination, as ever.
+                null -> Constraints(maxWidth = width, maxHeight = most)
+                WalkFit.Whole -> Constraints(minWidth = width, maxWidth = width, maxHeight = avail)
+                WalkFit.Least -> Constraints(minWidth = width, maxWidth = width, maxHeight = barMeasurable.minIntrinsicHeight(width))
+                WalkFit.TooShort -> Constraints(minWidth = width, maxWidth = width, maxHeight = min(barMeasurable.minIntrinsicHeight(width), avail))
+                // No minimum width: so the constraints differ from those of a window that is as wide, and the bar is measured anew.
+                WalkFit.WholeBeside -> Constraints(maxWidth = narrow, maxHeight = avail)
+                WalkFit.LeastBeside -> Constraints(maxWidth = narrow, maxHeight = barMeasurable.minIntrinsicHeight(narrow))
+            },
+        )
         val barTop = height - barPlaceable.height
         // What the card and the map's room share.
         val free = (barTop - top).coerceAtLeast(0)
 
         val cardLeast = cardMeasurable.minIntrinsicHeight(width)
-        // No row of buttons fits above the card at its least: they go beside the card.
-        val besideCard = !besideBar && buttonPlaceables.isNotEmpty() && cardLeast > 0 && free - cardLeast < rowRoom
-        val inRoom = buttonPlaceables.isNotEmpty() && !besideBar && !besideCard
+        // No bare row of buttons fits above the card at its least: they go beside the card.
+        val besideCard = (fit == WalkFit.Whole || fit == WalkFit.Least) && cardLeast > 0 && free - cardLeast < rowHeight
+        val inRoom = fit != null && !besideBar && !besideCard
         // The card keeps the system bars outside its paper, so this leaves a margin before the buttons whatever they are.
         val cardWidth = if (besideCard) (width - rowWidth - margin).coerceAtLeast(0) else width
         // Up to the cap, at least its least: that it keeps even beyond the cap, over the map's room.
         val cardMost = max(most - barPlaceable.height, cardLeast)
         val cardRoom = when {
-            besideCard -> min(cardLeast, free)
-            inRoom -> min(cardMost, free - rowRoom)
+            // At least its least, for which the margin below the buttons gives way.
+            inRoom && fit != WalkFit.TooShort -> min(cardMost, max(free - rowRoom, cardLeast))
             else -> min(cardMost, free)
         }.coerceAtLeast(0)
         val cardSettled = if (cardLeast == 0) 0 else min(cardMeasurable.maxIntrinsicHeight(cardWidth), cardRoom)
         val cardPlaceable = cardMeasurable.measure(Constraints(maxWidth = cardWidth, maxHeight = cardRoom))
         val stackTop = barTop - cardPlaceable.height
         val roomHeight = (stackTop - top).coerceAtLeast(0)
-        val stacked = inRoom && buttonPlaceables.size > 1 && free - cardSettled >= columnHeight + margin
+        val stacked = inRoom && fit != WalkFit.TooShort && buttonPlaceables.size > 1 && free - cardSettled >= columnHeight + margin
 
         val positions = when {
             // In the middle of the bar's height above the system bar.
             besideBar -> row(buttonPlaceables, groupEnd, top = barTop + (height - safeDrawing.getBottom(this) - barTop - rowHeight).coerceAtLeast(0) / 2, gap)
-            // In the middle of the place the card has once it has arrived; never on the bar.
-            besideCard -> row(buttonPlaceables, groupEnd, top = barTop - (max(cardRoom, rowHeight) + rowHeight) / 2, gap)
+            // In the middle of the card's height once it has arrived; never on the bar.
+            besideCard -> row(buttonPlaceables, groupEnd, top = barTop - (max(cardSettled, rowHeight) + rowHeight) / 2, gap)
             stacked -> column(buttonPlaceables, groupEnd - columnWidth, bottom = stackTop - margin, gap)
+            fit == WalkFit.TooShort -> {
+                // What the row lacks of the room's height it takes from under the room down to the bar's first text (the card,
+                // short of its least here, included), and the rest from the banner's bottom end.
+                val below = cardPlaceable.height + PanelTopPadding.roundToPx()
+                val rowTop = stackTop + min(rowHeight - roomHeight, below) - rowHeight
+                row(buttonPlaceables, groupEnd, top = rowTop.coerceIn(safeDrawing.getTop(this), (height - safeDrawing.getBottom(this) - rowHeight).coerceAtLeast(0)), gap)
+            }
             // The margin below gives way only should the room be a little short of a row after all.
             else -> row(buttonPlaceables, groupEnd, top = stackTop - rowHeight - min(margin, (roomHeight - rowHeight).coerceAtLeast(0)), gap)
         }
@@ -363,19 +432,54 @@ private fun WalkLayout(
             top = top.toDp(),
             bottom = (height - stackTop).toDp(),
         )
-        val mapPlaceable = subcompose(WalkSlot.Map) { map(contentPadding, attributionEndInset.toDp()) }.first()
+        val mapPlaceable = subcompose(WalkSlot.Map) { map(contentPadding, attributionEndInset.toDp(), fit) }.first()
             .measure(Constraints.fixed(width, height))
         layout(width, height) {
-            // Placed in reading order (the map below the rest), which is also the order of keyboard focus.
+            // Placed in reading order, the map below the rest: keyboard focus follows the order things are placed in.
             mapPlaceable.place(0, 0)
             bannerPlaceable?.placeRelative(0, 0)
             roomPlaceable?.placeRelative(0, top)
-            // Above the rest: should a window ever be too short for them, the buttons stay whole and in reach.
-            buttonPlaceables.forEachIndexed { i, placeable -> placeable.placeRelative(positions[i], zIndex = 1f) }
+            // Above the rest: where the window is too short for them, the buttons stay whole and in reach.
+            fun placeButtons() = buttonPlaceables.forEachIndexed { i, placeable -> placeable.placeRelative(positions[i], zIndex = 1f) }
+            if (inRoom) placeButtons()
             cardPlaceable.placeRelative(0, stackTop)
+            if (besideCard) placeButtons()
             barPlaceable.placeRelative(0, barTop)
+            if (besideBar) placeButtons()
         }
     }
+}
+
+/**
+ * How [WalkLayout] fits the bar and the map buttons below the banner: the first of these that
+ * holds. Also for tests, as [WalkFitKey] on the map.
+ */
+internal enum class WalkFit {
+    /** The whole bar as wide as the window; the buttons in the room, or beside the card. */
+    Whole,
+
+    /** The whole bar, narrower; the buttons beside it. */
+    WholeBeside,
+
+    /** The bar without its distance and arrival line, as wide as the window; the buttons in the room, or beside the card. */
+    Least,
+
+    /** The bar without its line, narrower; the buttons beside it. */
+    LeastBeside,
+
+    /** No room for the banner, the bar's least and a row of buttons: the buttons over the room's edges, the one case they cover something. */
+    TooShort,
+}
+
+/**
+ * The walk screen's width, as [WalkLayout] last measured it. The bottom bar given less ends a
+ * margin before the map buttons, which sit inside the safe area, so it leaves out the end inset of
+ * the system bars ([panelInsets]). Not state: it is written and read only while measuring and
+ * changes nothing that is composed, so the bar is not composed again when the buttons move.
+ */
+private class WalkWidth {
+    /** 0 until the walk screen is measured: then no bar is narrower, and each keeps its end inset. */
+    var px = 0
 }
 
 private enum class WalkSlot { Map, Banner, Room, Buttons, Card, Bar }
@@ -664,28 +768,33 @@ private fun Thumbnail(stop: Poi) {
 /**
  * Time and distance left, the arrival time, the extra time of the detours ahead, and the end button.
  * Every value is joined by no-break spaces and has no hyphens, so a value is never split: when the
- * extra time does not fit whole beside the time left, it moves under it, at the end.
+ * extra time does not fit whole beside the time left, it moves under it, at the end, and where the
+ * bar's room is short it leaves out the distance and arrival line ([TimeAndExtraPolicy]).
  */
 @Composable
-private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modifier = Modifier) {
+private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkWidth: WalkWidth, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val system = rememberSystemLocale()
     val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current, system))
     val type = MaterialTheme.typography
     fun numbers(style: TextStyle) = style.copy(fontFeatureSettings = TABULAR, hyphens = Hyphens.None)
-    Panel(modifier) {
+    val timeLeft = Formats.duration(state.remainingSeconds, locale)
+    val line = listOf(Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival))
+    // Said as one text, as the line's parts are, whether the line is shown or left out: a text that is not placed is not said.
+    val said = (listOf(timeLeft) + line).filter { it.isNotBlank() }.joinToString(stringResource(DesignR.string.parts_separator))
+    Panel(modifier, walkWidth) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TimeAndExtra(Modifier.weight(1f)) {
-                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                TimeBlock(Modifier.clearAndSetSemantics { text = AnnotatedString(said) }) {
                     Text(
-                        text = Formats.duration(state.remainingSeconds, locale),
+                        text = timeLeft,
                         style = numbers(type.titleLarge).copy(fontWeight = FontWeight.Medium),
                         color = colors.ink,
                         maxLines = 1,
                     )
                     PartsText(
-                        parts = listOf(Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival)),
+                        parts = line,
                         style = numbers(type.bodyMedium),
                         color = colors.inkMuted,
                         maxLines = 2,
@@ -718,33 +827,127 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
 }
 
 /**
- * Two blocks, the time left and the extra time: side by side (the extra one at the end) when both
- * fit whole in the width, else the second under the first, at the end. So no value is ever
- * squeezed, split or cut to make them share a line. (A FlowRow does not do this, and a text's
- * minimum intrinsic width breaks at no-break spaces, so it cannot tell what fits.)
+ * The time left with the distance and arrival line under it, or the time left alone where the
+ * height it is given is short of both: the line is still measured, only not placed. Its least
+ * height and width are those of the time left alone, which is never split ([TimeBlockPolicy]).
+ */
+@Composable
+private fun TimeBlock(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier, TimeBlockPolicy)
+}
+
+private object TimeBlockPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val loose = Constraints(maxWidth = constraints.maxWidth)
+        val time = measurables[0].measure(loose)
+        val line = measurables[1].measure(loose)
+        val withLine = !constraints.hasBoundedHeight || time.height + line.height <= constraints.maxHeight
+        val width = max(time.width, if (withLine) line.width else 0)
+        val height = time.height + if (withLine) line.height else 0
+        return layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
+            time.placeRelative(0, 0)
+            if (withLine) line.placeRelative(0, time.height)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables[0].minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables[0].maxIntrinsicHeight(width) + measurables[1].maxIntrinsicHeight(width)
+
+    /** The time left on its one line: narrower, it would be cut. The line can wrap, or be left out. */
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables[0].maxIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        max(measurables[0].maxIntrinsicWidth(height), measurables[1].maxIntrinsicWidth(height))
+}
+
+/**
+ * Two blocks, the time left ([TimeBlock]) and the extra time, in the first of these that fits the
+ * height the bar is given: whole, side by side (the extra one at the end) where both fit whole in
+ * the width; whole, the extra one under the time left, at the end; then the same two without the
+ * distance and arrival line. Where none fits, the least of them, and the bar is cut. So no value
+ * is ever squeezed, split or cut to make them share a line. (A FlowRow does not do this, and a
+ * text's minimum intrinsic width breaks at no-break spaces, so it cannot tell what fits.)
  */
 @Composable
 private fun TimeAndExtra(modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier) { measurables, constraints ->
+    Layout(content, modifier, TimeAndExtraPolicy)
+}
+
+/**
+ * The bar's heights come from here: its maximum intrinsic height at a width is the first whole
+ * arrangement, its minimum the first without the line, its least. Its minimum intrinsic width
+ * holds the time left and the extra time whole, one under the other; its maximum, everything side
+ * by side.
+ */
+private object TimeAndExtraPolicy : MeasurePolicy {
+    /** How the two blocks lie: [whole] with the line, [beside] each other, the time block [timeWidth] wide; [height] in all. */
+    private class Arrangement(val whole: Boolean, val beside: Boolean, val timeWidth: Int, val height: Int)
+
+    /** In the order they are tried. */
+    private fun arrangements(time: IntrinsicMeasurable, extraWidth: Int, extraHeight: Int, width: Int): List<Arrangement> {
+        // Asked at an unbounded width (how tall it is given all the width it wants), it has that width beside the extra time.
+        val besideWidth = if (width == Constraints.Infinity) width else width - extraWidth
+        val wholeBeside = time.maxIntrinsicWidth(Constraints.Infinity) <= besideWidth
+        val leastBeside = time.minIntrinsicWidth(Constraints.Infinity) <= besideWidth
+        return listOfNotNull(
+            if (wholeBeside) Arrangement(true, true, besideWidth, max(time.maxIntrinsicHeight(besideWidth), extraHeight)) else null,
+            Arrangement(true, false, width, time.maxIntrinsicHeight(width) + extraHeight),
+            if (leastBeside) Arrangement(false, true, besideWidth, max(time.minIntrinsicHeight(besideWidth), extraHeight)) else null,
+            Arrangement(false, false, width, time.minIntrinsicHeight(width) + extraHeight),
+        )
+    }
+
+    private fun IntrinsicMeasurable.wholeWidth(width: Int) = min(maxIntrinsicWidth(Constraints.Infinity), width)
+
+    private fun arrangements(measurables: List<IntrinsicMeasurable>, width: Int): List<Arrangement> {
+        val (time, extra) = measurables
+        val extraWidth = extra.wholeWidth(width)
+        return arrangements(time, extraWidth, extra.maxIntrinsicHeight(extraWidth), width)
+    }
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val (time, extra) = measurables
         val width = constraints.maxWidth
-        val extraWidth = extra.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
-        val beside = time.maxIntrinsicWidth(Constraints.Infinity) + extraWidth <= width
+        val all = arrangements(measurables, width)
+        val chosen = all.firstOrNull { it.height <= constraints.maxHeight } ?: all.first { !it.whole }
+        val extraWidth = extra.wholeWidth(width)
         val extraPlaceable = extra.measure(Constraints(maxWidth = extraWidth))
-        val timePlaceable = time.measure(Constraints(maxWidth = if (beside) width - extraWidth else width))
-        if (beside) {
-            val height = maxOf(timePlaceable.height, extraPlaceable.height)
-            layout(width, height) {
-                timePlaceable.place(0, (height - timePlaceable.height) / 2)
-                extraPlaceable.place(width - extraWidth, (height - extraPlaceable.height) / 2)
-            }
-        } else {
-            layout(width, timePlaceable.height + extraPlaceable.height) {
-                timePlaceable.place(0, 0)
-                extraPlaceable.place(width - extraWidth, timePlaceable.height)
+        // Whole, the time block keeps its line where it fits; else it is given its least, and leaves the line out.
+        val timeRoom = when {
+            !chosen.whole -> time.minIntrinsicHeight(chosen.timeWidth)
+            !constraints.hasBoundedHeight -> Constraints.Infinity
+            chosen.beside -> constraints.maxHeight
+            else -> (constraints.maxHeight - extraPlaceable.height).coerceAtLeast(0)
+        }
+        val timePlaceable = time.measure(Constraints(maxWidth = chosen.timeWidth, maxHeight = timeRoom))
+        val height = if (chosen.beside) max(timePlaceable.height, extraPlaceable.height) else timePlaceable.height + extraPlaceable.height
+        // Taller than its room only where nothing fits: then what does not fit is cut at the bottom, the time left stays.
+        return layout(width, constraints.constrainHeight(height)) {
+            if (chosen.beside) {
+                timePlaceable.placeRelative(0, (height - timePlaceable.height) / 2)
+                extraPlaceable.placeRelative(width - extraPlaceable.width, (height - extraPlaceable.height) / 2)
+            } else {
+                timePlaceable.placeRelative(0, 0)
+                extraPlaceable.placeRelative(width - extraPlaceable.width, timePlaceable.height)
             }
         }
     }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        arrangements(measurables, width).first { it.whole }.height
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        arrangements(measurables, width).first { !it.whole }.height
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        max(measurables[0].minIntrinsicWidth(height), measurables[1].maxIntrinsicWidth(height))
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables[0].maxIntrinsicWidth(height) + measurables[1].maxIntrinsicWidth(height)
 }
 
 /**
@@ -776,21 +979,58 @@ private fun ArrivedPanel(reachedCount: Int, onDone: () -> Unit, modifier: Modifi
     }
 }
 
-/** The bottom panel: raised paper with a 28 dp top radius and an ink hairline instead of a shadow. */
+/**
+ * The bottom panel: raised paper with a 28 dp top radius and an ink hairline instead of a shadow,
+ * reaching under the system bars at the bottom and the sides. With [walkWidth] (the walk's bar), a
+ * panel given less than the walk screen's width leaves out the end inset ([panelInsets]).
+ */
 @Composable
-private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun Panel(modifier: Modifier = Modifier, walkWidth: WalkWidth? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = PanelRadius, topEnd = PanelRadius)
+    val insets = WindowInsets.safeDrawing
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+            .then(
+                if (walkWidth == null) {
+                    Modifier.windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                } else {
+                    Modifier.panelInsets(insets, walkWidth)
+                },
+            )
+            .padding(start = 20.dp, end = 12.dp, top = PanelTopPadding, bottom = 10.dp),
         content = content,
     )
+}
+
+/**
+ * The [insets] at the bottom, the start and the end as padding, but not the end where the panel
+ * is given less than the walk screen's width ([WalkWidth]): there it ends a margin before the map
+ * buttons, which sit inside the safe area, and the inset would only take room from its text. The
+ * width it is given is that of the panel, as nothing before this changes it. It is decided while
+ * measuring, by the constraints alone, so the panel is not composed again when the buttons move,
+ * and keyboard focus on its end button stays; asked for its height at a width, it follows the same
+ * rule, and asked for its width, it counts the end inset.
+ */
+private fun Modifier.panelInsets(insets: WindowInsets, walkWidth: WalkWidth) = layout { measurable, constraints ->
+    val ltr = layoutDirection == LayoutDirection.Ltr
+    val left = insets.getLeft(this, layoutDirection)
+    val right = insets.getRight(this, layoutDirection)
+    val start = if (ltr) left else right
+    val end = when {
+        constraints.maxWidth < walkWidth.px -> 0
+        ltr -> right
+        else -> left
+    }
+    val bottom = insets.getBottom(this)
+    val placeable = measurable.measure(constraints.offset(horizontal = -(start + end), vertical = -bottom))
+    layout(constraints.constrainWidth(placeable.width + start + end), constraints.constrainHeight(placeable.height + bottom)) {
+        placeable.placeRelative(start, 0)
+    }
 }
 
 /** The arrow of a maneuver; left stays left in right-to-left layouts (the glyphs are not mirrored). */
@@ -830,6 +1070,9 @@ internal const val BarTag = "walk-bar"
 /** For tests: the room the map keeps free for its attribution's "i" at the end edge, beside the map buttons. */
 internal val AttributionEndInsetKey = SemanticsPropertyKey<Dp>("AttributionEndInset")
 
+/** For tests: how the walk fits the bar and the map buttons below the banner; not set at the destination. */
+internal val WalkFitKey = SemanticsPropertyKey<WalkFit>("WalkFit")
+
 private val RailWidth = 24.dp
 private val RailMargin = 8.dp
 private val BannerMinHeight = 72.dp
@@ -839,6 +1082,9 @@ private val MapButtonMargin = 12.dp
 private val MapButtonGap = 12.dp
 private val ThumbnailSize = 56.dp
 private val PanelRadius = 28.dp
+
+/** Above the bar's first text. */
+private val PanelTopPadding = 14.dp
 
 /**
  * The most of the window the card and the bar may take together, so the map keeps room; only the
