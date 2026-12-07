@@ -33,10 +33,6 @@ the owner decides.
   such as `®`, `£`, `¢`, `¥` and `²`; and ĸ ŉ Ŋ ŋ ſ of Latin Extended-A. No shipped string uses
   them (`FontCoverageTest` would name one), but data such as a place's name or text can, and
   Android then draws the sign from a system font. They are the owner's to draw.
-- **Kerning in the hand font.** Umweg Hand 1.100 has no kerning (no `GPOS` table), so letters
-  that need it stand apart: a capital F before a lowercase letter ("F ountain", "F ünfziger")
-  and r before j ("Fünfziger jahren"), as the stop sheets in the gallery show. The pairs are
-  the owner's to add.
 - **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
   docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
   with the sound or vibration of its channel, and in front TalkBack reads the banner's
