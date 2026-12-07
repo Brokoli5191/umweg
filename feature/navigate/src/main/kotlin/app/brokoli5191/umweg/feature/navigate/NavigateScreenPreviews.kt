@@ -152,6 +152,33 @@ private fun PassingMovedLandscapeLargeFontNightPreview() = NavigatePreview(Palet
 @Composable
 private fun PassingMovedLandscapeLargeFontGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
+// On the smallest phones on their side at large text, under a two-line instruction, the map buttons go beside the bar:
+// the bar whole at 690 x 320, and without its distance and arrival line at 568 x 320.
+
+@Preview(name = "long name, moved by hand, 690x320, font 2.0", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f)
+@Composable
+private fun LongNameMovedBesideBarPreview() = NavigatePreview(Palette.Light, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, night, 690x320, font 2.0, de", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, grey, 690x320, font 2.0, rtl", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, 568x320, font 2.0", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f)
+@Composable
+private fun LongNameMovedBesideBarNoLinePreview() = NavigatePreview(Palette.Light, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, night, 568x320, font 2.0, de", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarNoLineNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, grey, 568x320, font 2.0, rtl", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarNoLineGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
+
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
@@ -224,6 +251,12 @@ private object PreviewStates {
 
     /** The card up and the map moved by hand: both map buttons show. */
     val passingMoved = passing.copy(following = false)
+
+    /** The next street with a long name, two lines on a phone on its side at large text, and the map moved by hand: both map buttons show. */
+    val longNameMoved = walking.copy(
+        next = UpcomingManeuver(index = 3, maneuver = turn.copy(instruction = "Quillgate Tower and Brightwater Fountain Footpath"), distanceMeters = 120.0),
+        following = false,
+    )
 
     /** The places off the route on the map, the map moved by hand: the recenter button shows. */
     val others = walking.copy(
