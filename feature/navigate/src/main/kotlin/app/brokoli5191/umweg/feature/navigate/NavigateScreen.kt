@@ -692,12 +692,12 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
 }
 
 /**
- * The label, the title and the category of the passing card, one under the other, in the height
- * the card has. When they do not all fit, the label is left out first, then the category; the
- * title keeps what is left, at least one line (ellipsized). A text left out is still measured,
- * only not placed, and so not said by a screen reader: the card says all three itself
- * ([PassingCard]). The least height, one line of the title, is the [WalkLayout]'s measure of how
- * small the card may get.
+ * The label, the title and the category of the passing card, one under the other at its start
+ * edge, in the height the card has. When they do not all fit, the label is left out first, then
+ * the category; the title keeps what is left, at least one line (ellipsized). A text left out is
+ * still measured, only not placed, and so not said by a screen reader: the card says all three
+ * itself ([PassingCard]). The least height, one line of the title, is the [WalkLayout]'s measure
+ * of how small the card may get.
  */
 @Composable
 private fun PassingTexts(modifier: Modifier, content: @Composable () -> Unit) {
@@ -727,7 +727,7 @@ private object PassingTextsPolicy : MeasurePolicy {
         return layout(width, placeables.sumOf { it.height }.coerceIn(constraints.minHeight, room)) {
             var y = 0
             for (placeable in placeables) {
-                placeable.place(0, y)
+                placeable.placeRelative(0, y)
                 y += placeable.height
             }
         }
