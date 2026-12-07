@@ -108,6 +108,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.design.component.InkButton
+import app.brokoli5191.umweg.core.design.component.InkFocusRingOutset
 import app.brokoli5191.umweg.core.design.component.InkTextField
 import app.brokoli5191.umweg.core.design.component.SkeletonBlock
 import app.brokoli5191.umweg.core.design.component.SkeletonLine
@@ -258,12 +259,12 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             ) {
                 // The header scrolls with the rest, so that the summary at the bottom keeps its room at a large font.
                 val scroll = rememberScrollState()
-                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline).verticalScroll(scroll)) {
+                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, PanelEndRoom).verticalScroll(scroll)) {
                     PlanHeader(state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height }, compact = true)
                     if (state.editing != null) {
                         Suggestions(state, onPick, maxHeight = suggestionsRoom, modifier = Modifier.padding(horizontal = 12.dp))
                     } else if (panelShown) {
-                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding), compact = true)
+                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom), compact = true)
                     }
                 }
                 if (summaryShown) {
@@ -575,7 +576,7 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
         PanelBody(
             state,
             actions,
-            Modifier.weight(1f, fill = false).scrollEdgeFade(scroll, colors.paperRaised, colors.hairline).verticalScroll(scroll).padding(start = PanelPadding, end = PanelPadding, top = 20.dp),
+            Modifier.weight(1f, fill = false).scrollEdgeFade(scroll, colors.paperRaised, colors.hairline, PanelEndRoom).verticalScroll(scroll).padding(start = PanelPadding, end = PanelPadding, top = 20.dp, bottom = PanelEndRoom),
         )
         PanelSummary(state, actions, onStart, Modifier.padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 12.dp))
     }
@@ -584,13 +585,15 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
 /**
  * A short fade into [color] and a hairline at the edge of a scrolling area that has more behind
  * it, so that a cut-off area reads as one, also where the cut falls in a gap between lines. Goes
- * before the scrolling modifier, so that it stays at the edge.
+ * before the scrolling modifier, so that it stays at the edge. [endRoom] is the empty room that
+ * ends the content: it does not count as more behind.
  */
-private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Color): Modifier = drawWithContent {
+private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Color, endRoom: Dp): Modifier = drawWithContent {
     drawContent()
     val fade = 24.dp.toPx().coerceAtMost(size.height / 2)
     val stroke = 1.dp.toPx()
-    if (state.canScrollForward) {
+    // The room at the end of the content is no content: with only that left, nothing is cut off, and a control's focus ring is not under the fade.
+    if (state.maxValue - state.value > endRoom.toPx()) {
         drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = size.height - fade, endY = size.height), Offset(0f, size.height - fade), Size(size.width, fade))
         drawLine(line, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
     }
@@ -777,6 +780,9 @@ private const val RETRY_SEED = 11
 private const val START_SEED = 5
 private val FieldGlyphSize = 24.dp
 private val PanelPadding = 20.dp
+
+/** Room after what scrolls in the panel, for the focus ring of a button that ends it ("try again"), which a scrolling part clips. */
+private val PanelEndRoom = InkFocusRingOutset + 4.dp
 private const val SummaryMinEms = 8f
 private const val SummarySkeletonWidth = 0.6f
 
