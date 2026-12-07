@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MapLibre writes the entries of its attribution list (the "i") in its own blue, #1E8CAB, which
+     fails 4.5:1 on the raised paper in light (3.82:1) and in dark (4.31:1). The app's resource
+     wins over the library's.
+
+     MapLibre inflates the list with the activity's context, so a theme attribute is resolved per
+     appearance: grey runs in night mode like dark, and a values-night color would give it the
+     dark pen. Each Umweg theme sets umwegPen (values/themes.xml; the attribute is declared in
+     :core:design). AttributionListColorTest inflates the list in every theme.
+
+     The file is in the app and not in :core:design: a library's color file does not win over the
+     color another library ships in a values file (MapLibre's), the app's own does.
+
+     MapLibre also uses the color as the fallback for the attribution icon's tint and for
+     colorPrimary, which the app sets itself; both are read through the same themed context. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/umwegPen" />
+</selector>
