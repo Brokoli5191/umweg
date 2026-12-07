@@ -22,7 +22,12 @@ internal fun UmwegColors.toColorScheme(): ColorScheme {
         onPrimary = paper,
         primaryContainer = penWash,
         onPrimaryContainer = ink,
-        inversePrimary = if (isDark) LightUmwegColors.pen else DarkUmwegColors.pen,
+        inversePrimary = when (palette) {
+            Palette.Light -> DarkUmwegColors.pen
+            Palette.Dark -> LightUmwegColors.pen
+            // On the white of the inverse surface the grey palette draws in black.
+            Palette.Grey -> paper
+        },
         secondary = ink,
         onSecondary = paper,
         secondaryContainer = inkWash,

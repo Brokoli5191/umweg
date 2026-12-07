@@ -38,8 +38,8 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
  * A one-line text field drawn as a single ink rule, no box (docs/SPEC.md, section 2). The
- * placeholder is written like a title, in the title font and lowercase; what the user types
- * is body text. The rule turns pen-blue while the field has focus.
+ * placeholder is written like a title, in a title style and lowercase; what the user types
+ * is body text, as typed. The rule turns pen-blue while the field has focus.
  *
  * Screen readers get the placeholder as the field's hint, so they still name the field once
  * something is typed into it.

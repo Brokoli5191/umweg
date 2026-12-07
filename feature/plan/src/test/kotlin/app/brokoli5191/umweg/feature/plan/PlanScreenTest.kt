@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.feature.plan
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,12 +10,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
@@ -30,12 +45,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.geocode.Place
+import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.route.Route
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -120,27 +140,41 @@ class PlanScreenTest {
         assertTrue(canRetry(rough.copy(locationAccess = LocationAccess.Granted)))
     }
 
+    /**
+     * The node shows in full: assertIsDisplayed passes for a node that is only partly in view. The
+     * semantics' bounds are clipped by the node's ancestors, its position and size are not.
+     */
+    private fun assertWhole(label: String) {
+        val node = compose.onNodeWithText(label)
+        node.assertIsDisplayed()
+        val semantics = node.fetchSemanticsNode()
+        val whole = Rect(semantics.positionInRoot, androidx.compose.ui.geometry.Size(semantics.size.width.toFloat(), semantics.size.height.toFloat()))
+        assertEquals("\"$label\" is clipped: ${semantics.boundsInRoot} of $whole", whole, semantics.boundsInRoot)
+    }
+
     /** The panel at the largest font scale on a small screen: every part shows, the button too. */
     private fun assertPanelFits(note: RouteNote) {
         compose.setContent {
             UmwegTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                        PlanPanel(state(note), Recorder(), onStart = {})
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        // The cap the screen puts on the panel, not an unbounded one.
+                        PlanPanel(state(note), Recorder(), onStart = {}, maxHeight = planPanelMaxHeight(maxHeight, state(note)))
                     }
                 }
             }
         }
         val start = compose.onNodeWithText(text(R.string.plan_start).lowercase())
         start.assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.plan_detour_heading), ignoreCase = true).assertIsDisplayed()
         val message = when (note) {
             RouteNote.PlacesFailed -> R.string.plan_note_places_failed
             RouteNote.TooLong -> R.string.plan_note_too_long
             RouteNote.NoPlaces -> R.string.plan_note_no_places
         }
+        // The note, and the retry button after a failure, show without scrolling: the panel scrolled
+        // to them when they came, and the summary below them is whole.
         compose.onNodeWithText(text(message)).assertIsDisplayed()
-        if (note == RouteNote.PlacesFailed) compose.onNodeWithText(text(R.string.plan_retry).lowercase()).assertIsDisplayed()
+        if (note == RouteNote.PlacesFailed) assertWhole(text(R.string.plan_retry).lowercase())
         assertTrue(start.getBoundsInRoot().bottom <= 640.dp)
     }
 
@@ -239,9 +273,8 @@ class PlanScreenTest {
 
     private fun assertStartWhole(width: Dp, height: Dp, state: PlanUiState, fontScale: Float, button: Int = R.string.plan_start) {
         showScreen(state, fontScale)
-        val node = compose.onNodeWithText(text(button).lowercase())
-        node.assertIsDisplayed()
-        val bounds = node.getBoundsInRoot()
+        assertWhole(text(button).lowercase())
+        val bounds = compose.onNodeWithText(text(button).lowercase()).getBoundsInRoot()
         assertTrue("the button is ${bounds.top}..${bounds.bottom}", bounds.top >= 0.dp && bounds.bottom <= height)
         assertTrue("the button is ${bounds.left}..${bounds.right}", bounds.left >= 0.dp && bounds.right <= width)
     }
@@ -260,6 +293,15 @@ class PlanScreenTest {
 
     @Test
     fun theRetryButtonIsWholeOnASmallPhoneAtFontScale2() = assertStartWhole(360.dp, 640.dp, offline, 2f, R.string.plan_retry)
+
+    @Test
+    fun theRetryButtonAfterAFailedNoteIsWholeOnASmallPhoneAtFontScale2() =
+        assertStartWhole(360.dp, 640.dp, state(RouteNote.PlacesFailed), 2f, R.string.plan_retry)
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun theGermanRetryButtonAfterAFailedNoteIsWholeOnASmallPhoneAtFontScale2() =
+        assertStartWhole(360.dp, 640.dp, state(RouteNote.PlacesFailed), 2f, R.string.plan_retry)
 
     @Test
     @Config(qualifiers = "de-w891dp-h411dp-land")
@@ -331,6 +373,56 @@ class PlanScreenTest {
         // Two lines of attribution and the gap under them, which the 640 dp window of this test has below.
         assertTrue("the suggestions end at ${list.bottom}", list.bottom <= 640.dp - 64.dp)
     }
+
+    /**
+     * In the column at the side the header scrolls with the suggestions, which end at their last
+     * row, with no room after it. Under a status bar the column scrolls by the bar's height: it
+     * keeps clear of the bar, and the suggestions' room is counted from the window's top. While
+     * any of the last row is out of sight, the column's end fades, with its line; at the very end
+     * it does not.
+     */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun inTheSidewaysColumnTheEndFadesWhileAnyOfTheLastSuggestionIsOutOfSight() {
+        val state = PlanUiState(editing = PlanField.Destination, destinationQuery = "Pl", suggestions = suggestions(12) { "Place number $it" })
+        val density = context.resources.displayMetrics.density
+        val statusBar = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (24 * density).roundToInt(), 0, 0))
+            .build()
+        lateinit var colors: UmwegColors
+        compose.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(statusBar)) {
+                    UmwegTheme {
+                        colors = UmwegTheme.colors
+                        PlanScreen(state, Recorder(), onStart = {}, onSettings = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val column = compose.onNode(
+            hasAnyAncestor(hasTestTag(PlanColumnTag)) and hasAnyDescendant(hasTestTag(SuggestionsTag)) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
+        fun left() = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].let { it.maxValue() - it.value() }
+        // On the column's last row of pixels, in the margin beside the suggestions: paper, or the fade's line over it.
+        fun end() = column.captureToImage().toPixelMap().let { it[(6 * density).roundToInt(), it.height - 1] }
+        val line = colors.hairline.compositeOver(colors.paper)
+        fun near(a: Color, b: Color) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) <= 2f / 255
+        val hidden = 4 * density
+        assertTrue("the column scrolls by more than ${hidden / density} dp: ${left() / density} dp", left() > hidden)
+        column.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, left() - hidden) }
+        compose.waitForIdle()
+        assertEquals("what is left to scroll, in px", hidden, left(), 0.5f)
+        assertTrue("with 4 dp of the last row out of sight, the end is ${hex(end())}, not the line ${hex(line)}", near(end(), line))
+        column.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, hidden) }
+        compose.waitForIdle()
+        assertEquals("what is left to scroll, in px", 0f, left(), 0.5f)
+        assertTrue("at the end, the end is ${hex(end())}, not the paper ${hex(colors.paper)}", near(end(), colors.paper))
+    }
+
+    private fun hex(color: Color) = "#%08X".format(color.toArgb())
 
     // Process death.
 

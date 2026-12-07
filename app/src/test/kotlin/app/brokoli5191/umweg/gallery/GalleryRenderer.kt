@@ -27,6 +27,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.brokoli5191.umweg.core.design.map.LocalMapStandIn
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import java.io.File
 import java.time.Duration
@@ -45,8 +46,9 @@ internal enum class GallerySize(val token: String, val widthDp: Int, val heightD
 }
 
 /** One cell of the matrix. */
-internal data class Look(val language: GalleryLanguage, val dark: Boolean, val fontScale: Float, val size: GallerySize) {
-    val theme: String get() = if (dark) "dark" else "light"
+internal data class Look(val language: GalleryLanguage, val palette: Palette, val fontScale: Float, val size: GallerySize) {
+    /** light, dark or grey. */
+    val theme: String get() = palette.name.lowercase()
     val scale: String get() = "%.1f".format(java.util.Locale.ROOT, fontScale)
 }
 
@@ -84,10 +86,10 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         content: @Composable () -> Unit,
     ) {
         if (only != null && !only.matches("$screen-$state")) return
-        for (language in GalleryLanguage.entries) for (dark in listOf(false, true)) for (scale in listOf(1f, 2f)) for (size in GallerySize.entries) {
+        for (language in GalleryLanguage.entries) for (palette in Palette.entries) for (scale in listOf(1f, 2f)) for (size in GallerySize.entries) {
             if (size == GallerySize.PhoneLand && !landscape) continue
-            if (quick && (language != GalleryLanguage.English || dark || scale != 1f || size != GallerySize.Phone)) continue
-            val look = Look(language, dark, scale, size)
+            if (quick && (language != GalleryLanguage.English || palette != Palette.Light || scale != 1f || size != GallerySize.Phone)) continue
+            val look = Look(language, palette, scale, size)
             draw(screen, state, look, size.token, size.heightDp, inspection, prepare, content)
             if (tall && size != GallerySize.PhoneLand) draw(screen, state, look, size.token + "tall", TALL_DP, inspection, prepare, content)
         }
@@ -103,7 +105,8 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         prepare: () -> Unit,
         content: @Composable () -> Unit,
     ) {
-        val night = if (look.dark) "night" else "notnight"
+        // Dark and grey are both night mode, as in the app (UmwegActivity).
+        val night = if (look.palette.colors.isDark) "night" else "notnight"
         val orientation = if (look.size.widthDp > heightDp) "land" else "port"
         RuntimeEnvironment.setQualifiers("${look.language.tag}-w${look.size.widthDp}dp-h${heightDp}dp-$orientation-$night-xhdpi")
         RuntimeEnvironment.setFontScale(look.fontScale)
@@ -120,9 +123,9 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
             .build()
         ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
         activity.setContent {
-            val standIn: @Composable (PaddingValues) -> Unit = { MapStandIn(look.dark) }
+            val standIn: @Composable (PaddingValues) -> Unit = { MapStandIn(look.palette) }
             CompositionLocalProvider(LocalInspectionMode provides inspection, LocalMapStandIn provides standIn) {
-                UmwegTheme(darkTheme = look.dark) { content() }
+                UmwegTheme(look.palette) { content() }
             }
         }
         // And again with the content in place: it takes them from the window when it is attached.
@@ -214,11 +217,15 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
     }
 }
 
-/** A plain stand-in for the map: paper-like ground with a faint street grid. */
+/** A plain stand-in for the map: ground like its map style's, with a faint street grid. */
 @Composable
-private fun MapStandIn(dark: Boolean) {
-    val ground = if (dark) Color(0xFF1C1E21) else Color(0xFFE9E6DF)
-    val line = if (dark) Color(0xFF2A2D31) else Color(0xFFD8D4CB)
+private fun MapStandIn(palette: Palette) {
+    val (ground, line) = when (palette) {
+        Palette.Light -> Color(0xFFE9E6DF) to Color(0xFFD8D4CB)
+        Palette.Dark -> Color(0xFF1C1E21) to Color(0xFF2A2D31)
+        // The grey map's land use and streets (styles/grey.json).
+        Palette.Grey -> Color(0xFF0A0A0A) to Color(0xFF333333)
+    }
     ComposeCanvas(Modifier.fillMaxSize().background(ground)) {
         val step = 48.dp.toPx()
         var x = 0f

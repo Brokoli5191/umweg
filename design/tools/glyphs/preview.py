@@ -48,8 +48,10 @@ def icon_preview(design, out):
     base.save(out)
 
 if __name__ == "__main__":
-    d, o = sys.argv[1], sys.argv[2]
+    # usage: python3 preview.py <design_dir> <out_dir> [--app-icon]
+    d, o = [a for a in sys.argv[1:] if a != "--app-icon"][:2]
     os.makedirs(o, exist_ok=True)
     sheet(d, os.path.join(o, "glyphs_light.png"), "light")
     sheet(d, os.path.join(o, "glyphs_dark.png"), "dark")
-    icon_preview(d, os.path.join(o, "app_icon.png"))
+    if "--app-icon" in sys.argv[1:]:
+        icon_preview(d, os.path.join(o, "app_icon.png"))

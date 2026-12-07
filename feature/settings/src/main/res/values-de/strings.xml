@@ -4,9 +4,9 @@
     <string name="settings_back">Zurück</string>
 
     <string name="settings_appearance">aussehen</string>
-    <string name="settings_appearance_system">wie das system</string>
     <string name="settings_appearance_light">hell</string>
     <string name="settings_appearance_dark">dunkel</string>
+    <string name="settings_appearance_grey">grau</string>
 
     <string name="settings_language">sprache</string>
     <string name="settings_language_system">Sprache des Systems</string>
@@ -55,5 +55,5 @@
     <string name="credits_code_detail">Freie Software unter der %1$s</string>
     <string name="credits_artwork">Glyphen und App-Symbol</string>
     <string name="credits_artwork_detail">Von Hand gezeichnet für %1$s. %2$s</string>
-    <string name="credits_font_detail">Die Handschrift in Titeln und Knöpfen, gemacht für %1$s. %2$s</string>
+    <string name="credits_font_detail">Die Handschrift der Texte dieser App, gemacht für %1$s. %2$s</string>
 </resources>

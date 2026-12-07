@@ -14,10 +14,11 @@
     <!-- RTL-safe layouts: start/end only. -->
     <issue id="RtlHardcoded" severity="error" />
     <issue id="RtlSymmetry" severity="error" />
-    <!-- The hand font has no U+2026 (…); strings use three dots, see FontCoverageTest. -->
-    <issue id="TypographyEllipsis" severity="ignore" />
     <!-- Version updates are checked against primary sources by hand, see gradle/libs.versions.toml. -->
     <issue id="GradleDependency" severity="ignore" />
     <issue id="NewerVersionAvailable" severity="ignore" />
     <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <!-- Timber's lint checks arrive with MapLibre, which logs through Timber. The app itself logs
+         with android.util.Log and has no Timber dependency of its own. -->
+    <issue id="LogNotTimber" severity="ignore" />
 </lint>

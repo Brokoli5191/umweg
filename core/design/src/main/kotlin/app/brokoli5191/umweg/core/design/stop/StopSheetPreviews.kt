@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.datasource.LoremIpsum
 import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Attribution
@@ -18,53 +19,73 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 
-// Previews of the stop sheet's content in both themes, in German, right-to-left and in the
-// pseudo locales. The places are made up and the text is filler; previews leave the picture's
+// Previews of the stop sheet's content in the three appearances, in German, right-to-left and
+// in the pseudo locales. The places are made up and the text is filler; previews leave the picture's
 // frame empty.
 
 @Preview(name = "stop, paper", showBackground = true)
 @Composable
-private fun WikipediaPaperPreview() = StopPreview(dark = false, PreviewStops.wikipedia)
+private fun WikipediaPaperPreview() = StopPreview(Palette.Light, PreviewStops.wikipedia)
 
 @Preview(name = "stop, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun WikipediaNightPreview() = StopPreview(dark = true, PreviewStops.wikipedia)
+private fun WikipediaNightPreview() = StopPreview(Palette.Dark, PreviewStops.wikipedia)
 
 @Preview(name = "text from elsewhere, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun CreditedPaperPreview() = StopPreview(dark = false, PreviewStops.credited)
+private fun CreditedPaperPreview() = StopPreview(Palette.Light, PreviewStops.credited)
 
 @Preview(name = "text from elsewhere, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun CreditedNightRtlPreview() = StopPreview(dark = true, PreviewStops.credited)
+private fun CreditedNightRtlPreview() = StopPreview(Palette.Dark, PreviewStops.credited)
 
 @Preview(name = "city data, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun CityDataPaperPreview() = StopPreview(dark = false, PreviewStops.cityData)
+private fun CityDataPaperPreview() = StopPreview(Palette.Light, PreviewStops.cityData)
 
 @Preview(name = "hand-picked, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun CuratedNightPreview() = StopPreview(dark = true, PreviewStops.curated)
+private fun CuratedNightPreview() = StopPreview(Palette.Dark, PreviewStops.curated)
 
 @Preview(name = "bundle, paper", showBackground = true)
 @Composable
-private fun BundlePaperPreview() = StopPreview(dark = false, PreviewStops.bundle)
+private fun BundlePaperPreview() = StopPreview(Palette.Light, PreviewStops.bundle)
 
 @Preview(name = "bundle, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun BundleNightPreview() = StopPreview(dark = true, PreviewStops.bundle)
+private fun BundleNightPreview() = StopPreview(Palette.Dark, PreviewStops.bundle)
+
+@Preview(name = "stop, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WikipediaGreyPreview() = StopPreview(Palette.Grey, PreviewStops.wikipedia)
+
+@Preview(name = "text from elsewhere, grey, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CreditedGreyPreview() = StopPreview(Palette.Grey, PreviewStops.credited)
+
+@Preview(name = "city data, grey, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CityDataGreyRtlPreview() = StopPreview(Palette.Grey, PreviewStops.cityData)
+
+@Preview(name = "hand-picked, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CuratedGreyPreview() = StopPreview(Palette.Grey, PreviewStops.curated)
+
+@Preview(name = "bundle, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun BundleGreyPreview() = StopPreview(Palette.Grey, PreviewStops.bundle)
 
 @Preview(name = "text from elsewhere, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
-private fun CreditedPseudoPreview() = StopPreview(dark = false, PreviewStops.credited)
+private fun CreditedPseudoPreview() = StopPreview(Palette.Light, PreviewStops.credited)
 
 @Preview(name = "city data, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun CityDataPseudoRtlPreview() = StopPreview(dark = true, PreviewStops.cityData)
+private fun CityDataPseudoRtlPreview() = StopPreview(Palette.Dark, PreviewStops.cityData)
 
 @Composable
-private fun StopPreview(dark: Boolean, stop: Poi) {
-    UmwegTheme(darkTheme = dark) {
+private fun StopPreview(palette: Palette, stop: Poi) {
+    UmwegTheme(palette) {
         Surface(color = UmwegTheme.colors.paperRaised, contentColor = UmwegTheme.colors.ink) {
             StopDetails(stop, Modifier.padding(top = 24.dp))
         }

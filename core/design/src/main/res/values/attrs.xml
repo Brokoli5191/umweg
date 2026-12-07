@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The pen of the appearance, for what a library draws from a resource and not from the
+         Compose theme (color/maplibre_blue.xml). Every Umweg theme of the app sets it. -->
+    <attr name="umwegPen" format="color" />
+</resources>

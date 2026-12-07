@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.feature.settings
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.city.CityPack
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * The settings: appearance and categories from [store]; language and launcher icon from
@@ -73,7 +75,7 @@ class SettingsViewModel(
     }
 
     override fun onAppearanceChange(appearance: Appearance) {
-        viewModelScope.launch { store.setAppearance(appearance) }
+        save("the appearance") { store.setAppearance(appearance) }
     }
 
     override fun onLanguageChange(tag: String?) {
@@ -89,10 +91,26 @@ class SettingsViewModel(
     }
 
     override fun onCategoryShownChange(category: Category, shown: Boolean) {
-        viewModelScope.launch { store.setCategoryShown(category, shown) }
+        save("a category") { store.setCategoryShown(category, shown) }
+    }
+
+    /**
+     * Writes a setting. A write that fails (the disk is full) is logged and dropped, not thrown
+     * from the scope: the screen goes on showing what is stored, as it always does, since it reads
+     * the store back.
+     */
+    private fun save(what: String, write: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                write()
+            } catch (e: IOException) {
+                runCatching { Log.w(TAG, "Could not save $what", e) }
+            }
+        }
     }
 
     private companion object {
+        const val TAG = "Settings"
         const val STOP_TIMEOUT_MS = 5_000L
     }
 }

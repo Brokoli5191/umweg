@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- Debug builds only: every glyph in both themes, with its own launcher entry. -->
+        <!-- Debug builds only: every glyph in all three looks, with its own launcher entry. -->
         <activity
             android:name=".debug.GlyphSheetActivity"
             android:exported="true"

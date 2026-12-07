@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,9 +41,9 @@ class DetourControlTest {
 
     private fun text(id: Int) = resources.getString(id)
 
-    private fun setContent(fontScale: Float, dark: Boolean = false, onColors: (Color) -> Unit = {}) {
+    private fun setContent(fontScale: Float, palette: Palette = Palette.Light, onColors: (Color) -> Unit = {}) {
         compose.setContent {
-            UmwegTheme(darkTheme = dark) {
+            UmwegTheme(palette) {
                 onColors(UmwegTheme.colors.paperRaised)
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale)) {
                     Box(Modifier.width(320.dp)) { DetourControl(selected = 0, onSelectedChange = {}) }
@@ -70,7 +71,7 @@ class DetourControlTest {
     @Config(qualifiers = "w360dp-h640dp-night")
     fun theRingAroundTheThumbIsInTheColourOfThePanelItSitsOn() {
         var surface = Color.Unspecified
-        setContent(fontScale = 1f, dark = true) { surface = it }
+        setContent(fontScale = 1f, palette = Palette.Dark) { surface = it }
         val bounds = compose.onNodeWithContentDescription(text(R.string.detour_control)).getBoundsInRoot()
         val image = compose.onNodeWithContentDescription(text(R.string.detour_control)).captureToImage().asAndroidBitmap()
         val density = resources.displayMetrics.density

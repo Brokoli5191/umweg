@@ -28,6 +28,11 @@ the owner decides.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
+- **More signs in the hand font.** Umweg Hand 1.100 lacks `{ }`, which could be drawn from its
+  parentheses; `÷` and `±`, from its drawn bar and dots and its plus; the other Latin-1 signs,
+  such as `®`, `£`, `¢`, `¥` and `²`; and ĸ ŉ Ŋ ŋ ſ of Latin Extended-A. No shipped string uses
+  them (`FontCoverageTest` would name one), but data such as a place's name or text can, and
+  Android then draws the sign from a system font. They are the owner's to draw.
 - **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
   docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
   with the sound or vibration of its channel, and in front TalkBack reads the banner's
@@ -114,3 +119,19 @@ the owner decides.
 - **The language of a city's notice.** A city pack gives the notice its license asks for (Vienna's
   is German) without saying its language, so TalkBack reads it in the voice of the UI language. A
   `language` field next to the notice in the pack would let the app mark it.
+- **More map while passing at large text.** At 200 % text on a 360 × 640 dp phone the walk's
+  bottom bar takes about 240 dp, and the "you're passing" card keeps its least above it (its
+  picture and one line of the title, without its label or category), past the half of the
+  window the two may otherwise take: about 140 dp of map are left between the banner and the
+  card, 80 dp on a phone on its side (gallery, `walk-passing-*-2.0-small` and `-phoneland`).
+  The extra time could join the line above it when it moves under the time left ("+6 min
+  detour" on one line), which would give the map back some 40 dp.
+- **The chosen look from the first moment on Android 9 to 11.** Before Android 12 the system
+  draws the window an app starts in from the manifest theme, in the system's night mode, before
+  any of the app's code runs. A dark or grey Umweg on a light phone starts on light paper for a
+  moment, and grey on a dark phone starts on night paper. Android 12 and later take the splash
+  theme the app set last (UmwegActivity), on every start but the first after installing.
+  `android:windowDisablePreview` would hide the wrong ground on the older versions, at the
+  price of a start that shows nothing until the app has drawn.
+- **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
+  `walk.json`); a grey one would need that key to name the look.

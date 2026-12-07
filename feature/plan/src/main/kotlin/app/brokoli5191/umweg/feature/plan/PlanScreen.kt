@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +83,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -105,6 +108,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.design.component.InkButton
+import app.brokoli5191.umweg.core.design.component.InkFocusRingOutset
 import app.brokoli5191.umweg.core.design.component.InkTextField
 import app.brokoli5191.umweg.core.design.component.SkeletonBlock
 import app.brokoli5191.umweg.core.design.component.SkeletonLine
@@ -124,6 +128,7 @@ import app.brokoli5191.umweg.core.design.stop.StopSheet
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.Wordmark
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlinx.coroutines.flow.drop
@@ -254,12 +259,14 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             ) {
                 // The header scrolls with the rest, so that the summary at the bottom keeps its room at a large font.
                 val scroll = rememberScrollState()
-                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline).verticalScroll(scroll)) {
+                // Only the panel's body ends with the room; the suggestions end at the last row.
+                val endRoom = if (state.editing == null && panelShown) PanelEndRoom else 0.dp
+                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, endRoom).verticalScroll(scroll)) {
                     PlanHeader(state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height }, compact = true)
                     if (state.editing != null) {
                         Suggestions(state, onPick, maxHeight = suggestionsRoom, modifier = Modifier.padding(horizontal = 12.dp))
                     } else if (panelShown) {
-                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding))
+                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom), compact = true)
                     }
                 }
                 if (summaryShown) {
@@ -285,8 +292,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                // At most half the window: with large text the rest scrolls, and the map stays in view.
-                PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = maxHeight / 2)
+                PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = planPanelMaxHeight(maxHeight, state))
             }
         }
     }
@@ -492,7 +498,8 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: 
                         text = text,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = colors.inkMuted,
+                        // A search that did not answer is a failure, in red ink; "nothing found" is not.
+                        color = if (status == R.string.plan_search_failed) colors.error else colors.inkMuted,
                     )
                 }
             }
@@ -571,7 +578,7 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
         PanelBody(
             state,
             actions,
-            Modifier.weight(1f, fill = false).scrollEdgeFade(scroll, colors.paperRaised, colors.hairline).verticalScroll(scroll).padding(start = PanelPadding, end = PanelPadding, top = 20.dp),
+            Modifier.weight(1f, fill = false).scrollEdgeFade(scroll, colors.paperRaised, colors.hairline, PanelEndRoom).verticalScroll(scroll).padding(start = PanelPadding, end = PanelPadding, top = 20.dp, bottom = PanelEndRoom),
         )
         PanelSummary(state, actions, onStart, Modifier.padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 12.dp))
     }
@@ -580,13 +587,15 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
 /**
  * A short fade into [color] and a hairline at the edge of a scrolling area that has more behind
  * it, so that a cut-off area reads as one, also where the cut falls in a gap between lines. Goes
- * before the scrolling modifier, so that it stays at the edge.
+ * before the scrolling modifier, so that it stays at the edge. [endRoom] is the empty room that
+ * ends the content: it does not count as more behind.
  */
-private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Color): Modifier = drawWithContent {
+private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Color, endRoom: Dp): Modifier = drawWithContent {
     drawContent()
     val fade = 24.dp.toPx().coerceAtMost(size.height / 2)
     val stroke = 1.dp.toPx()
-    if (state.canScrollForward) {
+    // The room at the end of the content is no content: with only that left, nothing is cut off, and a control's focus ring is not under the fade.
+    if (state.maxValue - state.value > endRoom.toPx()) {
         drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = size.height - fade, endY = size.height), Offset(0f, size.height - fade), Size(size.width, fade))
         drawLine(line, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
     }
@@ -596,16 +605,33 @@ private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Colo
     }
 }
 
-/** What scrolls in the panel: the heading, the detour control and the note about the walk. */
+/**
+ * What scrolls in the panel: the heading, the detour control and the note about the walk. When a
+ * note appears, or changes, it is scrolled into view whole, its retry button included: a failure
+ * is not left below the fold at a large text size (in the column at the side, where the header
+ * scrolls with it, only a failure is).
+ */
 @Composable
-private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier) {
+private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, compact: Boolean = false) {
     Column(modifier) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
         val note = (state.route as? RouteState.Ready)?.note
         if (note != null) {
-            Column(Modifier.fillMaxWidth().padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(stringResource(note.message), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = UmwegTheme.colors.inkMuted)
+            val inView = remember { BringIntoViewRequester() }
+            // After the first layout, when the scrolling part knows how far it can go.
+            var placed by remember(note) { mutableStateOf(false) }
+            LaunchedEffect(note, placed) {
+                // In the column at the side the header scrolls with the note: it gives way to a failure only.
+                if (placed && (!compact || note.isError)) inView.bringIntoView()
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp).onGloballyPositioned { placed = true }.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text(
+                    text = stringResource(note.message),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (note.isError) UmwegTheme.colors.error else UmwegTheme.colors.inkMuted,
+                )
                 if (note == RouteNote.PlacesFailed) {
                     InkButton(stringResource(R.string.plan_retry), onClick = actions::onRetry, seed = RETRY_SEED, modifier = Modifier.padding(top = 8.dp), enabled = !state.replanning)
                 }
@@ -681,9 +707,8 @@ private fun RouteSummary(
                     } else {
                         stringResource(R.string.plan_extra, Formats.duration(route.extraSeconds, locale))
                     }
-                    Text(
-                        text = stringResource(
-                            R.string.plan_summary,
+                    PartsText(
+                        parts = listOf(
                             Formats.distance(route.route.lengthMeters, locale, units),
                             Formats.duration(route.route.durationSeconds, locale),
                             extra,
@@ -694,7 +719,12 @@ private fun RouteSummary(
                         color = if (replanning) colors.inkMuted else colors.ink,
                     )
                 }
-                is RouteState.Failed -> Text(stringResource(route.reason.message), live.padding(vertical = 4.dp), style = style, color = colors.ink)
+                is RouteState.Failed -> Text(
+                    text = stringResource(route.reason.message),
+                    modifier = live.padding(vertical = 4.dp),
+                    style = style,
+                    color = if (route.reason.isError) colors.error else colors.ink,
+                )
             }
         }
         if (route is RouteState.Ready) {
@@ -729,17 +759,47 @@ private val RouteNote.message: Int
         RouteNote.NoPlaces -> R.string.plan_note_no_places
     }
 
+/**
+ * Whether the walk is missing because something failed: the position, a service, the way. That
+ * line is in red ink (docs/SPEC.md, section 2). Being there already is no failure.
+ */
+private val RouteFailure.isError: Boolean
+    get() = when (this) {
+        RouteFailure.NoStart, RouteFailure.RoughStart, RouteFailure.NoRoute, RouteFailure.TooFar, RouteFailure.Unavailable -> true
+        RouteFailure.AlreadyThere -> false
+    }
+
+/** Whether the note says that something failed, in red ink, rather than how the walk is. */
+private val RouteNote.isError: Boolean
+    get() = when (this) {
+        RouteNote.PlacesFailed -> true
+        RouteNote.TooLong, RouteNote.NoPlaces -> false
+    }
+
 /** Less extra time than this reads as "direct". */
 private const val DIRECT_BELOW_SECONDS = 30.0
 private const val RETRY_SEED = 11
 private const val START_SEED = 5
 private val FieldGlyphSize = 24.dp
 private val PanelPadding = 20.dp
+
+/** Room after what scrolls in the panel, for the focus ring of a button that ends it ("try again"), which a scrolling part clips. */
+private val PanelEndRoom = InkFocusRingOutset + 4.dp
 private const val SummaryMinEms = 8f
 private const val SummarySkeletonWidth = 0.6f
 
 /** A window on its side, wider than tall, shorter than this, puts the header and the panel in a column at its start. */
 private val CompactHeight = 480.dp
+
+/**
+ * The panel takes at most half the window: with large text the rest scrolls, and the map stays in
+ * view. A failure note takes a little more, so that it and its retry button show whole at the
+ * largest text size.
+ */
+internal fun planPanelMaxHeight(windowHeight: Dp, state: PlanUiState): Dp {
+    val failed = (state.route as? RouteState.Ready)?.note?.isError == true
+    return windowHeight * if (failed) 0.6f else 0.5f
+}
 
 /** The width of the column at the side: half the window, at most 440 dp, and the start insets on top. */
 internal fun sideColumnWidth(window: Dp, startInset: Dp): Dp = min(window / 2, 440.dp) + startInset

@@ -40,7 +40,7 @@ fun rememberUiLocale(): Locale {
 }
 
 /**
- * A title in the title font, written in lowercase. Lowercasing uses the UI locale
+ * A title, written in lowercase in a title style. Lowercasing uses the UI locale
  * ([rememberUiLocale]), and is a no-op for scripts without case.
  *
  * Titles have no hyphens: Android hyphenates eagerly, also where a break at a space would do.

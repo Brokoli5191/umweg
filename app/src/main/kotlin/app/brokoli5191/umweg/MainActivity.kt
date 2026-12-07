@@ -3,8 +3,6 @@ package app.brokoli5191.umweg
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,15 +31,14 @@ import kotlinx.coroutines.flow.map
 
 /**
  * The one screen of the app: planning with the settings behind it, or the walk while one is in
- * progress. Back during a walk leaves the app; the walk goes on in its notification. Light or
- * dark comes from AppCompat's night mode ([UmwegApplication]), which the theme follows.
+ * progress. Back during a walk leaves the app; the walk goes on in its notification. Light, dark
+ * or grey comes from the settings ([UmwegActivity]).
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : UmwegActivity() {
     /** The stop whose sheet a tapped notification opens. */
     private val openStop = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val app = application as UmwegApplication
         val container = app.container
@@ -55,7 +52,7 @@ class MainActivity : AppCompatActivity() {
             showMapAttributionAgain()
         }
         setContent {
-            UmwegTheme {
+            UmwegTheme(appearance.palette) {
                 val plan = viewModel {
                     PlanViewModel(
                         geocoder = container.geocoder,

@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -38,13 +39,13 @@ class AccessibleLinksTest {
 
     @Test
     fun aRowAtASiteOpensInTheBrowser() {
-        compose.setContent { UmwegTheme { CreditLine(Credit("Photon", "Search", "https://photon.example")) } }
+        compose.setContent { UmwegTheme { CreditLine(Credit("Photon", listOf("Search"), "https://photon.example")) } }
         assertEquals("open in browser", clickLabel("Photon"))
     }
 
     @Test
     fun aRowAtALicenseOpensTheLicense() {
-        compose.setContent { UmwegTheme { CreditLine(Credit("Glyphs", "Drawn by hand", "https://license.example", LinkKind.License)) } }
+        compose.setContent { UmwegTheme { CreditLine(Credit("Glyphs", listOf("Drawn by hand"), "https://license.example", LinkKind.License)) } }
         assertEquals("open the license", clickLabel("Glyphs"))
     }
 
@@ -71,7 +72,8 @@ class AccessibleLinksTest {
                 }
             }
         }
-        val node = compose.onNode(hasText("Font License", substring = true), useUnmergedTree = true).fetchSemanticsNode()
+        // The part of the line that holds the license: the one with a layout.
+        val node = compose.onNode(hasText("Font License", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
         val layout = layouts.single()
@@ -104,9 +106,9 @@ class AccessibleLinksTest {
 
     @Test
     fun theSemanticsTextOfTheLicenseRowIsTheNodeText() {
-        // Guards the test above: the node it reads is the credit's detail, one text.
+        // Guards the test above: the row's text holds the credit's detail whole.
         compose.setContent { UmwegTheme { AttributionScreen(SettingsUiState(), onLicenses = {}, onBack = {}) } }
-        val node = compose.onNode(hasText("Font License", substring = true), useUnmergedTree = true).fetchSemanticsNode()
-        assertTrue(node.config[SemanticsProperties.Text].single().text.contains("SIL Open Font License 1.1"))
+        val node = compose.onNode(hasText("Font License", substring = true)).fetchSemanticsNode()
+        assertTrue(node.config[SemanticsProperties.Text].any { it.text.replace("\u00A0", " ").contains("SIL Open Font License 1.1") })
     }
 }

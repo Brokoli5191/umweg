@@ -58,7 +58,7 @@ This is an **original app inspired by a concept**. Do not copy names, copy text,
 - Re-route when the user is more than 30 m off route for 10 s. Recompute from the current position and keep the remaining selected stops if they still fit the budget, otherwise drop the worst.
 
 **D. Settings**
-- Appearance: System / Light / Dark.
+- Appearance: Light / Dark / Grey (section 2). There is no "System" option: a new install starts in the look the system has at its first start (Dark on a dark system, otherwise Light) and keeps it until it is changed. An install an older version left on "System" settles the same way, once.
 - Language: System default plus every shipped language (per-app language, section 8).
 - App icon: Hand-drawn / Material (section 2, "App icon"). Only show this row when both variants exist.
 - Categories on/off: art, trees, historic, curiosities, fountains, parks.
@@ -72,35 +72,40 @@ The identity is **ink on paper**: warm off-white paper, near-black ink for text,
 
 ### Color tokens
 
-| Token | Light ("paper") | Dark ("night paper") |
-|---|---|---|
-| paper (background) | `#FBF8EC` | `#14151A` |
-| paperRaised (sheets, cards) | `#FFFDF4` | `#1C1D24` |
-| ink (primary text, banner bg) | `#17171A` | `#ECE8DA` |
-| inkMuted (secondary text) | `#86837A` | `#9C998F` |
-| pen (accent, route, glyphs) | `#2236C4` | `#8FA3FF` |
-| penDim (dashed direct route) | `#9A988F` | `#5A5C66` |
-| rule (hairlines) | `#17171A` @ 85 % | `#ECE8DA` @ 70 % |
+| Token | Light ("paper") | Dark ("night paper") | Grey |
+|---|---|---|---|
+| paper (background) | `#FBF8EC` | `#14151A` | `#000000` |
+| paperRaised (sheets, cards) | `#FFFDF4` | `#1C1D24` | `#000000` |
+| ink (primary text, banner bg) | `#17171A` | `#ECE8DA` | `#FFFFFF` |
+| inkMuted (secondary text) | `#86837A` | `#9C998F` | `#999999` |
+| pen (accent, route, glyphs) | `#2236C4` | `#8FA3FF` | `#FFFFFF` |
+| penDim (dashed direct route) | `#9A988F` | `#5A5C66` | `#808080` |
+| rule (hairlines) | `#17171A` @ 85 % | `#ECE8DA` @ 70 % | `#FFFFFF` @ 70 % |
 
 - The code departs from two values of this table for contrast, and `ContrastTest` checks both: inkMuted is `#726F68` in light mode, for 4.5:1 as body text on paper, and penDim is `#939087` light and `#60626D` dark, for the 3:1 that WCAG 2.1 (SC 1.4.11) asks of a line that carries meaning (the dashed direct route, the rest of the walk on the progress rail). penDim moved along its own hue by the smallest step that passes.
 - In dark mode the pen blue is lifted, because the light-mode blue fails contrast on dark paper. Verify WCAG AA (4.5:1) for pen-on-paper text in both themes with a unit test that computes contrast ratios, and adjust the hex values if the test fails.
 - In dark mode the navigation banner flips to `paperRaised` with an ink-colored outline, not pure white.
+- Grey is white on black for AMOLED screens, with the map in greys (section 3). Like dark mode, it has light system bar icons and puts the banner on `paperRaised` with an ink outline. Sheets and cards are as black as the ground, so their hairline is ink at 30 % instead of 15 %. Pictures keep their colors, and errors stay red: `#FF3B3B` (5.9:1 on black), not the dark palette's salmon. `ContrastTest` checks grey like the other two: inkMuted 7.4:1 and penDim 5.3:1 on black, and penDim at least 3:1 on every area and line of the grey map.
+- A note that reports a failure (a search or a service that does not answer, no position or only a rough one, no way found, a destination too far for a walk, places that did not load, a walk that cannot start) is written in `error`, red ink in all three palettes (`#A8352B` light, `#F2A497` dark, `#FF3B3B` grey), with no glyph of its own. These are not failures and keep their ink: an empty search result ("Nothing found."), the note that no places are worth a detour, the note that a walk is too long for a detour, being there already, a hint and a confirmation.
 - **Disable dynamic color / Material You** for the app UI. The palette is the identity. Use Material 3 (Compose `material3`) only as the component base and override every color, shape and typography token. (The *Material app icon* variant below is a separate thing.)
 
 ### Typography
-- **Display / titles / wordmark / buttons:** the owner's handwriting font **"Umweg Hand"**, delivered as `design/font/hand_regular.ttf`. Copy it into `:core:design` as `res/font/hand_regular.ttf` (a Gradle copy task, so `design/` stays the single source). It covers A–Z, a–z, 0–9, Latin-1 letters incl. ÄÖÜäöüß ẞ, common punctuation and & % + € @ # *. Do not use any other handwriting font.
+- **All of the app's text** (titles, the wordmark, buttons, body text, numbers, labels and data such as place names and descriptions): the owner's handwriting font **"Umweg Hand"**, delivered as `design/font/hand_regular.ttf`. Copy it into `:core:design` as `res/font/hand_regular.ttf` (a Gradle copy task, so `design/` stays the single source). It covers A–Z, a–z, 0–9, Latin-1 letters incl. ÄÖÜäöüß ẞ, common punctuation and & % + € @ # *. Do not use any other handwriting font.
 - **Wordmark:** the app name set in the hand font (lowercase, with a trailing period: "umweg."), not an image.
-- Resolve the hand font through **one** `HandFont` provider that supports **per-script overrides**. If the app language uses a script the hand font doesn't cover (Cyrillic, Greek, CJK, Arabic, …), use the configured override for that script, or fall back to the system sans. Write a unit test that checks the hand font's cmap covers every character used in each shipped `strings.xml`, and fails with a list of missing characters.
-- **Body, numbers, data:** the system sans. Use tabular figures for numbers in the nav bar.
+- Resolve the hand font through **one** `HandFont` provider that supports **per-script overrides**. If the app language uses a script the hand font doesn't cover (Cyrillic, Greek, CJK, Arabic, …), all text uses the configured override for that script, or falls back to the system sans. Write a unit test that checks the hand font's cmap covers every character used in each shipped `strings.xml`, and fails with a list of missing characters.
+- **Two exceptions, in the system sans:** the map, whose labels come from the map style (section 3), together with the basemap credits written over it; and the license texts on the open-source licenses page, long legal text to be read through (their headings are in the hand font).
+- Data can hold letters the hand font lacks (a place's name in another script, say). Android draws those from its fallback fonts.
+- **Sizes:** Material 3's type scale with every role overridden. The hand font's lowercase letters are small, so it is set larger than Material's sizes, with no tracking and with line spacing of its own. It has a single weight: emphasis comes from size and color, and bold or italic is never synthesized. An override font or the system sans keeps Material's sizes.
+- **Numbers:** the hand font's digits are proportional, as running text wants them. The numbers that count in the nav bar, the distance to the next turn and the time left, ask for its tabular forms (the OpenType feature `tnum`, one width for every digit), so they do not jitter. A font standing in for it is asked for tabular figures too. Nothing else relies on digits sharing one width.
 - Titles are written in lowercase in the hand font (only for scripts that have case). Body text uses normal capitalization.
 
 ### Shapes and lines
 - Buttons are hand-drawn outline pills: an irregular stroked path, not a perfect stadium shape. Implement a `HandDrawnOutline` `Shape`/`Modifier` that generates a slightly wobbly closed path from a seed, so it stays stable across recompositions.
 - Input fields use a single bottom rule with no box.
-- Bottom sheets have a 28 dp top radius, a paperRaised background and a 1 dp ink hairline at 15 % instead of a shadow.
+- Bottom sheets have a 28 dp top radius, a paperRaised background and a 1 dp ink hairline at 15 % (30 % in grey) instead of a shadow.
 
 ### Glyphs (icons): delivered, owner-drawn
-All 34 glyphs are **final and already in `design/glyphs/`** (fill-only, single-color SVGs). **Do not redraw, restyle or replace them.**
+All 34 glyphs are **final and already in `design/glyphs/`** (fill-only, single-color SVGs). **Do not redraw, restyle or replace them.** Their hand-drawn line (an oval nib whose width follows the direction of the stroke, soft, tapering or inky ends, bowed runs, rounded corners, circles closed by hand) is part of the delivered look; `design/tools/glyphs/` adds it to the owner's clean stroke sources when they are outlined (`docs/ASSETS.md`).
 
 - Write `docs/ASSETS.md` with the asset list and specs from the "Asset list" appendix at the end of this file, and mark every listed asset as delivered.
 - Add a Gradle task `importGlyphs` that converts every SVG in `design/glyphs/` into a VectorDrawable in `:core:design` (`res/drawable/glyph_<name>.xml`). It must fail the build if a required name is missing, an SVG uses strokes instead of fills, or uses more than one color. Changing a glyph must be a pure file drop into `design/glyphs/` plus a rebuild.
@@ -121,15 +126,16 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
 - Glyphs pop in with a slight scale and rotation wobble, staggered.
 - The "you're passing" card slides up with a spring.
 - Use expressive but sparing motion: no motion on scroll, and respect the system's reduced-motion setting.
-- Content that loads (the first search suggestions, the route summary while a plan is drawn, a stop's picture and text, a picture from the web) gets skeletons shaped like it: faint ink on paper, breathing slowly, still with the system's animations off. A skeleton appears only after 150 ms, so a fast load shows none, and screen readers hear the screen's status ("Looking...") instead of the shapes. Finding the position keeps its text, since it can take many seconds.
+- Content that loads (the first search suggestions, the route summary while a plan is drawn, a stop's picture and text, a picture from the web) gets skeletons shaped like it: faint ink on paper, breathing slowly, still with the system's animations off. A skeleton appears only after 150 ms, so a fast load shows none, and screen readers hear the screen's status ("Looking…") instead of the shapes. Finding the position keeps its text, since it can take many seconds.
 
 ## 3. Map
 
 - Use **MapLibre Native Android** (current stable `org.maplibre.gl:android-sdk`, OpenGL variant).
 - Vector tiles: OpenFreeMap (`https://tiles.openfreemap.org/…`, no key).
-- **Own styles** live in `app/src/main/assets/styles/paper.json` and `night.json`. Derive them from the OpenFreeMap *positron* style and recolor:
+- **Own styles** live in `app/src/main/assets/styles/paper.json`, `night.json` and `grey.json`. Derive them from the OpenFreeMap *positron* style and recolor:
   - paper: background `#F3EFE2`, blocks slightly warmer, parks muted green `#CFE3B8`, water `#CFE0EA`, streets white with thin grey casing, labels in an ink grey sans.
   - night: background `#15161B`, blocks `#1B1D23`, streets `#2A2D36`, parks `#1E3025`, water `#17263A`, labels `#8D8A80`.
+  - grey: greys only, no area or line lighter than `#333333`, so the white route and glyphs stand out: background `#000000`, blocks `#111111`, parks `#161616`, water `#1A1A1A`, buildings `#262626`, streets `#333333`, labels `#A0A0A0` with a black halo.
   - Keep the label density low and drop POI icons from the basemap; our glyphs are the POIs.
   - Map labels use the app language with fallback to the local name (`name:<lang>` → `name`), set at runtime when the language changes.
 - Switch styles live when the theme changes, keeping the camera.
@@ -281,7 +287,7 @@ Start with milestone 1. Do not ask for confirmation between milestones unless a 
 - SVG, viewBox `0 0 24 24` for UI glyphs and `0 0 32 32` for category and marker glyphs, with about 2 units of padding.
 - **One color, filled paths only** (convert pen strokes to outlines). No strokes, no gradients, no embedded bitmaps, no text.
 - Black (`#000`) fill; the app recolors it.
-- Line weight should look like a fine/medium fountain-pen nib at 24 dp: roughly 1.6–2.2 units, slightly irregular.
+- Line weight should look like a medium fountain-pen nib at 24 dp: roughly 1.5–2.6 units along a stroke, thinner along the nib and thicker across it, tapering to under 1 unit at soft starts and lifted ends, or ending inky.
 - File names exactly as listed below (`design/glyphs/<name>.svg`).
 
 ### Categories (32×32)
@@ -305,6 +311,7 @@ Start with milestone 1. Do not ask for confirmation between milestones unless a 
 - `monochrome.svg`: 108×108, single color, same safe zone, a simplified version of the foreground for themed icons.
 
 ### Font
-- `design/font/hand_regular.ttf` ("Umweg Hand", owner's handwriting).
-- Covers: A–Z, a–z, 0–9, äöüÄÖÜß ẞ, `. , : ; ! ? ¡ ¿ ' " „ “ ” ‚ ‘ ’ ( ) - – — / · & % + € @ # *`, and the Latin-1 letters (À–ÿ incl. Æ Ø Ç Þ Ð Ñ). Not covered: œ Œ and everything outside Latin-1. For each further language, either extend the font or name an override font in `docs/ASSETS.md`. The font-coverage test enforces this.
+- `design/font/hand_regular.ttf` ("Umweg Hand", owner's handwriting), version 1.100.
+- Covers: printable ASCII except `{ }`; the Latin-1 letters (À–ÿ incl. Æ Ø Ç Þ Ð Ñ) and `¡ § ¨ © « ° ´ · » ¿ ×`; Latin Extended-A except ĸ ŉ Ŋ ŋ ſ (so Œ œ Ĳ ĳ Ŀ ŀ are in); Ș ș Ț ț; ȷ ˚ ẞ; `‐ ‑ – — − ‘ ’ ‚ “ ” „ … €`. Digits are proportional; the tabular forms (one advance width) come with the OpenType feature `tnum`. Not covered: `{ }`, the other Latin-1 signs (`¢ £ ¥ ® ± ÷ ²` …), ĸ ŉ Ŋ ŋ ſ, and everything beyond these blocks (Greek, Cyrillic, Vietnamese, …). For each further language, either extend the font or name an override font in `docs/ASSETS.md`. The font-coverage test enforces this.
+- Kerning: OpenType `kern` (GPOS, scripts DFLT and latn), computed from the outlines by `design/tools/font/refine.py`, for letter pairs and for punctuation next to letters (`. , : ; ' " ‘ ’ ‚ “ ” „ - – — ( ) ? !`). Class kerning: an accented letter follows its base letter. Values from −150 to +60 units; the ink of a kerned pair stays at least 50 units apart (the build checks every pair), and pairs whose marks or bars already come closer are opened by up to +60. Digits are not kerned, so proportional and tabular figures keep their widths.
 - A single weight.

@@ -21,7 +21,8 @@ import coil3.request.crossfade
  * off (docs/SPEC.md, section 2, "Motion"). Coil fades on a clock of its own, which the
  * system's animation scale does not reach, so the fade is decided here, per picture. While it
  * loads, a skeleton fills its box, at once with [skeletonAtOnce] (the picture takes the place of
- * a skeleton already shown); a picture that fails to load leaves the box empty.
+ * a skeleton already shown); a picture that fails to load says so through [onFailed], and the caller takes the box away: the
+ * place then looks like one that has no picture.
  */
 @Composable
 fun WebPicture(
@@ -30,6 +31,7 @@ fun WebPicture(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     skeletonAtOnce: Boolean = false,
+    onFailed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val fade = ValueAnimator.areAnimatorsEnabled()
@@ -40,7 +42,10 @@ fun WebPicture(
             model = request,
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize(),
-            onState = { loading = it is AsyncImagePainter.State.Loading || it is AsyncImagePainter.State.Empty },
+            onState = {
+                loading = it is AsyncImagePainter.State.Loading || it is AsyncImagePainter.State.Empty
+                if (it is AsyncImagePainter.State.Error) onFailed()
+            },
             contentScale = contentScale,
         )
         if (rememberSkeletonShown(loading, immediate = skeletonAtOnce)) SkeletonBlock(Modifier.matchParentSize())

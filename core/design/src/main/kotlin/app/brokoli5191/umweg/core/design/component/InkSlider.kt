@@ -69,8 +69,8 @@ import kotlinx.coroutines.launch
  * @param stops snap points as positions along the track, rising from 0 to 1.
  * @param selectedStop index into [stops].
  * @param contentDescription names the control for accessibility services.
- * @param startLabel at the start of the line under the track, in lowercase like the title font's
- *   other text; [endLabel] at the other end. They keep [InkSliderDefaults.LabelGap] apart and a
+ * @param startLabel at the start of the line under the track, in lowercase like a button's
+ *   label; [endLabel] at the other end. They keep [InkSliderDefaults.LabelGap] apart and a
  *   long [endLabel] wraps on its own side.
  * @param stopLabel the spoken value of a stop, e.g. "+30 %".
  * @param surface the colour of what the slider sits on: the ring that lifts the thumb off the

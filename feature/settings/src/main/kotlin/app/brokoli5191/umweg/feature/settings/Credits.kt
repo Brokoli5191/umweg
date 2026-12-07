@@ -12,7 +12,8 @@ import app.brokoli5191.umweg.core.design.text.unbreakable
 /** A line on the data and attribution page: a source, what it gives and its license, linked. */
 internal data class Credit(
     val name: String,
-    val detail: String?,
+    /** What the source gives and its license, as the parts of one line. */
+    val detail: List<String>,
     val link: String?,
     /** What the link opens: a page at the source, or the text of a license. */
     val kind: LinkKind = LinkKind.Page,
@@ -31,7 +32,7 @@ internal class CreditText(
     @Composable
     fun resolve(): Credit {
         val detail = if (license == null) stringResource(detail) else stringResource(detail, stringResource(license).unbreakable())
-        return Credit(stringResource(name), detail, link?.let { stringResource(it) }, kind)
+        return Credit(stringResource(name), listOf(detail), link?.let { stringResource(it) }, kind)
     }
 }
 

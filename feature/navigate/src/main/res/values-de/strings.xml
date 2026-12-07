@@ -9,8 +9,8 @@
     <string name="nav_arrived_notification">Angekommen. Schön war\'s.</string>
     <string name="nav_notification_left">noch %1$s · %2$s</string>
     <string name="nav_in">in %1$s</string>
-    <string name="nav_rerouting">Ich suche einen neuen Weg von hier...</string>
-    <string name="nav_waiting">Ich warte auf deinen Standort...</string>
+    <string name="nav_rerouting">Ich suche einen neuen Weg von hier…</string>
+    <string name="nav_waiting">Ich warte auf deinen Standort…</string>
     <string name="nav_passing">gleich neben dir</string>
     <string name="nav_open_stop">Details zeigen</string>
     <string name="nav_arrived">angekommen. schön war\'s.</string>
@@ -19,7 +19,6 @@
         <item quantity="other">Du bist an %1$d Orten vorbeigekommen.</item>
     </plurals>
     <string name="nav_done">fertig</string>
-    <string name="nav_remaining">%1$s · %2$s</string>
     <string name="nav_arrival">Ankunft&#160;%1$s</string>
     <string name="nav_detour">Umweg</string>
     <string name="nav_extra">+%1$s</string>

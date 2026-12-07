@@ -13,11 +13,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,16 +35,18 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -58,33 +59,54 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.design.component.InkButton
+import app.brokoli5191.umweg.core.design.component.InkFocusShape
+import app.brokoli5191.umweg.core.design.component.InkPressIndication
+import app.brokoli5191.umweg.core.design.component.inkFocusRing
 import app.brokoli5191.umweg.core.design.component.WebPicture
 import app.brokoli5191.umweg.core.design.format.Formats
 import app.brokoli5191.umweg.core.design.format.UnitSystem
@@ -102,9 +124,14 @@ import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.design.R as DesignR
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 
 /**
@@ -141,8 +168,6 @@ fun NavigateRoute(viewModel: NavigateViewModel, modifier: Modifier = Modifier) {
 fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val mapState = rememberUmwegMapState()
-    var bannerHeight by remember { mutableIntStateOf(0) }
-    var bottomHeight by remember { mutableIntStateOf(0) }
     // Built again only when the places or the language change, not on every position fix.
     val resources = LocalContext.current.resources
     val configuration = LocalConfiguration.current
@@ -173,72 +198,308 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
         snapshotFlow { mapState.gestureMoves }.drop(1).collect { currentActions.onFollowChange(false) }
     }
 
-    val density = LocalDensity.current
-    val contentPadding = with(density) {
-        PaddingValues(
-            start = if (state.arrived) 0.dp else RailWidth + RailMargin,
-            top = if (state.arrived) 0.dp else bannerHeight.toDp(),
-            bottom = bottomHeight.toDp(),
-        )
-    }
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.paper)) {
-        val windowHeight = maxHeight
-        UmwegMap(
-            Modifier.fillMaxSize(),
-            state = mapState,
-            overlay = overlay,
-            contentPadding = contentPadding,
-            onStopClick = actions::onStopClick,
-            // The map buttons sit where the attribution's "i" would be: it goes beside them.
-            attributionEndInset = if (state.arrived) 0.dp else MapButtonSize + MapButtonMargin,
-        )
-        Column(Modifier.fillMaxSize()) {
-            if (!state.arrived) Banner(state, Modifier.onSizeChanged { bannerHeight = it.height })
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (!state.arrived) {
-                    ProgressRail(
-                        stops = state.stops,
-                        walked = state.walked,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
-                            .padding(start = RailMargin, top = 12.dp, bottom = 12.dp)
-                            .fillMaxHeight(),
-                    )
-                    MapButtons(
-                        state = state,
-                        actions = actions,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-                            .padding(MapButtonMargin),
-                    )
-                }
+    val walkWidth = remember { WalkWidth() }
+    WalkLayout(
+        arrived = state.arrived,
+        walkWidth = walkWidth,
+        // A traversal group, so that screen readers read it in its own direction (see WalkLayout).
+        modifier = modifier.fillMaxSize().background(colors.paper).semantics { isTraversalGroup = true },
+        map = { contentPadding, attributionEndInset, fit ->
+            UmwegMap(
+                Modifier.fillMaxSize().semantics {
+                    this[AttributionEndInsetKey] = attributionEndInset
+                    if (fit != null) this[WalkFitKey] = fit
+                },
+                state = mapState,
+                overlay = overlay,
+                contentPadding = contentPadding,
+                onStopClick = actions::onStopClick,
+                attributionEndInset = attributionEndInset,
+            )
+        },
+        banner = { Banner(state, Modifier.testTag(BannerTag)) },
+        room = {
+            Box(Modifier.testTag(MapRoomTag)) {
+                ProgressRail(
+                    stops = state.stops,
+                    walked = state.walked,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                        .padding(start = RailMargin, top = 12.dp, bottom = 12.dp)
+                        .fillMaxHeight(),
+                )
             }
-            // At most half the window, so the map keeps room; the bar is measured first and is
-            // never cut, the card above it gives way (in landscape at large text, mainly).
-            Column(Modifier.heightIn(max = windowHeight * BottomShare).onSizeChanged { bottomHeight = it.height }) {
-                AnimatedContent(
-                    targetState = state.passing.takeUnless { state.arrived },
-                    transitionSpec = {
-                        val rise = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
-                        (slideInVertically(rise) { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut()) using SizeTransform(clip = false)
-                    },
-                    contentKey = { it?.id },
-                    modifier = Modifier.weight(1f, fill = false),
-                    label = "passing",
-                ) { stop ->
-                    if (stop != null) PassingCard(stop, onClick = { actions.onStopClick(stop.id) })
-                }
-                if (state.arrived) {
-                    ArrivedPanel(state.reachedCount, onDone = actions::onEnd)
-                } else {
-                    BottomBar(state, onEnd = actions::onEnd)
-                }
+        },
+        buttons = {
+            if (!state.following) RecenterButton(onClick = { actions.onFollowChange(true) })
+            OthersToggle(shown = state.showOthers, onChange = actions::onShowOthersChange)
+        },
+        card = {
+            AnimatedContent(
+                targetState = state.passing.takeUnless { state.arrived },
+                modifier = Modifier.testTag(PassingTag),
+                transitionSpec = {
+                    val rise = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
+                    (slideInVertically(rise) { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut()) using SizeTransform(clip = false)
+                },
+                contentKey = { it?.id },
+                label = "passing",
+            ) { stop ->
+                if (stop != null) PassingCard(stop, onClick = { actions.onStopClick(stop.id) })
+            }
+        },
+        bar = {
+            if (state.arrived) {
+                ArrivedPanel(state.reachedCount, onDone = actions::onEnd, modifier = Modifier.testTag(BarTag))
+            } else {
+                BottomBar(state, onEnd = actions::onEnd, walkWidth = walkWidth, modifier = Modifier.testTag(BarTag))
+            }
+        },
+    )
+    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss, loading = state.selectedLoading) }
+}
+
+/**
+ * The walk screen, measured in one pass so that nothing is measured in one frame and read in the
+ * next: the map fills the window, the [banner] sits at the top, the [bar] at the bottom with the
+ * passing [card] above it, and the map's room between the banner and the card holds the progress
+ * rail ([room]) and the map [buttons] (recenter, when shown, then the eye).
+ *
+ * What gives way to what, the first the last to give way: the map buttons (whole 48 dp targets
+ * inside the safe area, covering nothing and not each other), the banner, the bar's time left,
+ * extra time and end button (whole, no value split), the bar's distance and arrival line, the
+ * card, the map's room. The bar may take everything below the banner and is never cut while it
+ * fits there. The card and the bar take at most [BottomShare] of the window together, so the bar
+ * is never cut for the card. Asked for its height at a width, the bar says how tall it is whole
+ * (its maximum intrinsic height) and without its line (its minimum, its least; see
+ * [TimeAndExtraPolicy]). The first of these that holds is taken ([WalkFit]):
+ * - [WalkFit.Whole]: the whole bar, as wide as the window, leaves a bare row of buttons between
+ *   it and the banner. The buttons sit at the bottom end of the room, [MapButtonMargin] above the
+ *   card or the bar, one above the other where the room holds both, else side by side (the eye
+ *   at the end); the margin above gives way first, then the one below. With a card they sit above
+ *   it where their row fits above the card's least (its picture and one line of the title), and
+ *   the card gives up its label, its category and the second line of its title, in that order,
+ *   for them (see [PassingTexts]); else they sit beside it, at the end, and the card is narrower.
+ * - [WalkFit.WholeBeside]: the bar is narrower and the buttons sit side by side beside it, where
+ *   it holds every value whole there and is no taller than at the window's width, so nothing in
+ *   it wraps more.
+ * - [WalkFit.Least], [WalkFit.LeastBeside]: the same with the bar's least: it leaves out its
+ *   distance and arrival line, which screen readers still say.
+ * - [WalkFit.TooShort]: the window is too short for the banner, the bar's least and a row of
+ *   buttons. The bar keeps its least, as wide as the window, and is cut only where even that does
+ *   not fit below the banner. The buttons stay whole at the bottom end of the room and are drawn
+ *   above the rest: the one case in which they cover something. What their row lacks of the
+ *   room's height it takes first from under the room, down to the bar's first text (the card has
+ *   no room for its least here, a row being lower than its picture), and the rest from the
+ *   banner's bottom end: the padding under its text, then the end of its last line, which is set
+ *   from the start edge and often ends before the buttons. So they never cover the bar's values or
+ *   its end button, and the banner's text only where less than a row is left between the two. Of
+ *   the windows the tests sweep, only those 320 dp tall come to this: a split screen from the
+ *   normal text size, and a phone on its side at the largest text, under a two-line instruction
+ *   and with a gesture bar.
+ *
+ * Which of these it is, and the inset of the map attribution's "i" that goes with it, are decided
+ * here, while measuring, on the room the card leaves once it has arrived: no frame shows another
+ * arrangement, the buttons do not change places while the card slides in or out, and as they are
+ * only placed elsewhere, never composed again, keyboard focus on them stays where it was. Nor is
+ * the bar composed again for it: beside the buttons it leaves out the end inset by the width it
+ * is given ([WalkWidth]). Everything is placed in reading order, which is the order of keyboard
+ * focus: the buttons before the card in the room, after the card beside it, after the bar beside
+ * that. Screen readers follow the order Compose gives them, by where things are: row by row from
+ * the top, each row from the start edge. At the window's root Compose takes the left edge for the
+ * start, whatever the language, so the screen is one traversal group, which it sorts in the
+ * screen's own direction. The map is composed last, with the padding the banner and the card and
+ * bar leave it.
+ */
+@Composable
+private fun WalkLayout(
+    arrived: Boolean,
+    walkWidth: WalkWidth,
+    modifier: Modifier,
+    map: @Composable (contentPadding: PaddingValues, attributionEndInset: Dp, fit: WalkFit?) -> Unit,
+    banner: @Composable () -> Unit,
+    room: @Composable () -> Unit,
+    buttons: @Composable () -> Unit,
+    card: @Composable () -> Unit,
+    bar: @Composable () -> Unit,
+) {
+    val safeDrawing = WindowInsets.safeDrawing
+    SubcomposeLayout(modifier) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        // Before the bar is asked anything: given less than this, it ends before the buttons and leaves out the end inset.
+        walkWidth.px = width
+        // Composed in a fixed order, whatever the arrangement, so that nothing is composed again when it changes.
+        val bannerMeasurable = if (arrived) null else subcompose(WalkSlot.Banner, banner).firstOrNull()
+        val roomMeasurable = if (arrived) null else subcompose(WalkSlot.Room, room).firstOrNull()
+        val buttonMeasurables = if (arrived) emptyList() else subcompose(WalkSlot.Buttons, buttons)
+        val cardMeasurable = subcompose(WalkSlot.Card, card).first()
+        val barMeasurable = subcompose(WalkSlot.Bar, bar).first()
+
+        val bannerPlaceable = bannerMeasurable?.measure(Constraints(maxWidth = width, maxHeight = height))
+        val top = bannerPlaceable?.height ?: 0
+        // Everything below the banner: the most the bar may take.
+        val avail = (height - top).coerceAtLeast(0)
+        // The most the card and the bar take together, for the card's sake.
+        val most = min((height * BottomShare).roundToInt(), avail)
+
+        val buttonPlaceables = buttonMeasurables.map { it.measure(Constraints()) }
+        val gap = MapButtonGap.roundToPx()
+        val margin = MapButtonMargin.roundToPx()
+        val between = gap * (buttonPlaceables.size - 1).coerceAtLeast(0)
+        val rowWidth = buttonPlaceables.sumOf { it.width } + between
+        val rowHeight = buttonPlaceables.maxOfOrNull { it.height } ?: 0
+        val columnWidth = buttonPlaceables.maxOfOrNull { it.width } ?: 0
+        val columnHeight = buttonPlaceables.sumOf { it.height } + between
+        // A row of buttons in the room above the card needs its height and the margin below it, which gives way last.
+        val rowRoom = rowHeight + margin
+        // Laid out from the end edge, inside the system bars there; placeRelative mirrors it.
+        val endInset = if (layoutDirection == LayoutDirection.Ltr) safeDrawing.getRight(this, layoutDirection) else safeDrawing.getLeft(this, layoutDirection)
+        val groupEnd = width - endInset - margin
+        // Beside the buttons the bar ends a margin before them.
+        val narrow = (groupEnd - rowWidth - margin).coerceAtLeast(0)
+
+        val fit = if (buttonPlaceables.isEmpty()) null else {
+            val whole = barMeasurable.maxIntrinsicHeight(width)
+            val least = barMeasurable.minIntrinsicHeight(width)
+            // Beside the buttons it must hold its values whole: its least width, less the end inset it leaves out there.
+            val holdsValues = narrow >= barMeasurable.minIntrinsicWidth(Constraints.Infinity) - endInset
+            when {
+                whole <= avail - rowHeight -> WalkFit.Whole
+                holdsValues && barMeasurable.maxIntrinsicHeight(narrow).let { it <= whole && it <= avail } -> WalkFit.WholeBeside
+                least <= avail - rowHeight -> WalkFit.Least
+                holdsValues && barMeasurable.minIntrinsicHeight(narrow).let { it <= least && it <= avail } -> WalkFit.LeastBeside
+                else -> WalkFit.TooShort
             }
         }
+        val besideBar = fit == WalkFit.WholeBeside || fit == WalkFit.LeastBeside
+        val barPlaceable = barMeasurable.measure(
+            when (fit) {
+                // At the destination, as ever.
+                null -> Constraints(maxWidth = width, maxHeight = most)
+                WalkFit.Whole -> Constraints(minWidth = width, maxWidth = width, maxHeight = avail)
+                WalkFit.Least -> Constraints(minWidth = width, maxWidth = width, maxHeight = barMeasurable.minIntrinsicHeight(width))
+                WalkFit.TooShort -> Constraints(minWidth = width, maxWidth = width, maxHeight = min(barMeasurable.minIntrinsicHeight(width), avail))
+                // No minimum width: so the constraints differ from those of a window that is as wide, and the bar is measured anew.
+                WalkFit.WholeBeside -> Constraints(maxWidth = narrow, maxHeight = avail)
+                WalkFit.LeastBeside -> Constraints(maxWidth = narrow, maxHeight = barMeasurable.minIntrinsicHeight(narrow))
+            },
+        )
+        val barTop = height - barPlaceable.height
+        // What the card and the map's room share.
+        val free = (barTop - top).coerceAtLeast(0)
+
+        val cardLeast = cardMeasurable.minIntrinsicHeight(width)
+        // No bare row of buttons fits above the card at its least: they go beside the card.
+        val besideCard = (fit == WalkFit.Whole || fit == WalkFit.Least) && cardLeast > 0 && free - cardLeast < rowHeight
+        val inRoom = fit != null && !besideBar && !besideCard
+        // The card keeps the system bars outside its paper, so this leaves a margin before the buttons whatever they are.
+        val cardWidth = if (besideCard) (width - rowWidth - margin).coerceAtLeast(0) else width
+        // Up to the cap, at least its least: that it keeps even beyond the cap, over the map's room.
+        val cardMost = max(most - barPlaceable.height, cardLeast)
+        val cardRoom = when {
+            // At least its least, for which the margin below the buttons gives way.
+            inRoom && fit != WalkFit.TooShort -> min(cardMost, max(free - rowRoom, cardLeast))
+            else -> min(cardMost, free)
+        }.coerceAtLeast(0)
+        val cardSettled = if (cardLeast == 0) 0 else min(cardMeasurable.maxIntrinsicHeight(cardWidth), cardRoom)
+        val cardPlaceable = cardMeasurable.measure(Constraints(maxWidth = cardWidth, maxHeight = cardRoom))
+        val stackTop = barTop - cardPlaceable.height
+        val roomHeight = (stackTop - top).coerceAtLeast(0)
+        val stacked = inRoom && fit != WalkFit.TooShort && buttonPlaceables.size > 1 && free - cardSettled >= columnHeight + margin
+
+        val positions = when {
+            // In the middle of the bar's height above the system bar.
+            besideBar -> row(buttonPlaceables, groupEnd, top = barTop + (height - safeDrawing.getBottom(this) - barTop - rowHeight).coerceAtLeast(0) / 2, gap)
+            // In the middle of the card's height once it has arrived; never on the bar.
+            besideCard -> row(buttonPlaceables, groupEnd, top = barTop - (max(cardSettled, rowHeight) + rowHeight) / 2, gap)
+            stacked -> column(buttonPlaceables, groupEnd - columnWidth, bottom = stackTop - margin, gap)
+            fit == WalkFit.TooShort -> {
+                // What the row lacks of the room's height it takes from under the room down to the bar's first text (the card,
+                // short of its least here, included), and the rest from the banner's bottom end.
+                val below = cardPlaceable.height + PanelTopPadding.roundToPx()
+                val rowTop = stackTop + min(rowHeight - roomHeight, below) - rowHeight
+                row(buttonPlaceables, groupEnd, top = rowTop.coerceIn(safeDrawing.getTop(this), (height - safeDrawing.getBottom(this) - rowHeight).coerceAtLeast(0)), gap)
+            }
+            // The margin below gives way only should the room be a little short of a row after all.
+            else -> row(buttonPlaceables, groupEnd, top = stackTop - rowHeight - min(margin, (roomHeight - rowHeight).coerceAtLeast(0)), gap)
+        }
+        // The map attribution's "i" sits at the bottom end of the room: beside the buttons when they are there.
+        val attributionEndInset = when {
+            !inRoom -> 0
+            stacked -> columnWidth + margin
+            else -> rowWidth + margin
+        }
+
+        val roomPlaceable = roomMeasurable?.measure(Constraints.fixed(width, roomHeight))
+        val contentPadding = PaddingValues(
+            start = if (arrived) 0.dp else RailWidth + RailMargin,
+            top = top.toDp(),
+            bottom = (height - stackTop).toDp(),
+        )
+        val mapPlaceable = subcompose(WalkSlot.Map) { map(contentPadding, attributionEndInset.toDp(), fit) }.first()
+            .measure(Constraints.fixed(width, height))
+        layout(width, height) {
+            // Placed in reading order, the map below the rest: keyboard focus follows the order things are placed in.
+            mapPlaceable.place(0, 0)
+            bannerPlaceable?.placeRelative(0, 0)
+            roomPlaceable?.placeRelative(0, top)
+            // Above the rest: where the window is too short for them, the buttons stay whole and in reach.
+            fun placeButtons() = buttonPlaceables.forEachIndexed { i, placeable -> placeable.placeRelative(positions[i], zIndex = 1f) }
+            if (inRoom) placeButtons()
+            cardPlaceable.placeRelative(0, stackTop)
+            if (besideCard) placeButtons()
+            barPlaceable.placeRelative(0, barTop)
+            if (besideBar) placeButtons()
+        }
     }
-    state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss, loading = state.selectedLoading) }
+}
+
+/**
+ * How [WalkLayout] fits the bar and the map buttons below the banner: the first of these that
+ * holds. Also for tests, as [WalkFitKey] on the map.
+ */
+internal enum class WalkFit {
+    /** The whole bar as wide as the window; the buttons in the room, or beside the card. */
+    Whole,
+
+    /** The whole bar, narrower; the buttons beside it. */
+    WholeBeside,
+
+    /** The bar without its distance and arrival line, as wide as the window; the buttons in the room, or beside the card. */
+    Least,
+
+    /** The bar without its line, narrower; the buttons beside it. */
+    LeastBeside,
+
+    /** No room for the banner, the bar's least and a row of buttons: the buttons over the room's edges, the one case they cover something. */
+    TooShort,
+}
+
+/**
+ * The walk screen's width, as [WalkLayout] last measured it. The bottom bar given less ends a
+ * margin before the map buttons, which sit inside the safe area, so it leaves out the end inset of
+ * the system bars ([panelInsets]). Not state: it is written and read only while measuring and
+ * changes nothing that is composed, so the bar is not composed again when the buttons move.
+ */
+private class WalkWidth {
+    /** 0 until the walk screen is measured: then no bar is narrower, and each keeps its end inset. */
+    var px = 0
+}
+
+private enum class WalkSlot { Map, Banner, Room, Buttons, Card, Bar }
+
+/** Side by side, [gap] apart, the last one ending at [end]. */
+private fun row(placeables: List<Placeable>, end: Int, top: Int, gap: Int): List<IntOffset> {
+    var x = end
+    return placeables.asReversed().map { x -= it.width; IntOffset(x, top).also { x -= gap } }.asReversed()
+}
+
+/** One above the other, [gap] apart, the last one ending at [bottom]. */
+private fun column(placeables: List<Placeable>, left: Int, bottom: Int, gap: Int): List<IntOffset> {
+    var y = bottom
+    return placeables.asReversed().map { y -= it.height; IntOffset(left, y).also { y -= gap } }.asReversed()
 }
 
 /**
@@ -273,27 +534,25 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
             if (next == null) {
                 Text(
                     text = stringResource(if (state.rerouting) R.string.nav_rerouting else R.string.nav_waiting),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    // No lone last word on a line at large text.
-                    style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+                    // As wide as the column, for the same reason as the instruction below.
+                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                    // No lone last word on a line at large text, and no hyphens in a short sentence ("neu-" "en Weg").
+                    style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading, hyphens = Hyphens.None),
                     color = content,
                 )
             } else {
                 Text(
                     text = Formats.distance(next.distanceMeters, locale, units),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 28.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.sp,
-                        fontFeatureSettings = TABULAR,
-                    ),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR),
                     color = content,
                     maxLines = 1,
                 )
                 Text(
                     text = next.maneuver.instruction,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    // As wide as the column, not just as wide as it measures: right to left, a final "." is shaped apart from the
+                    // words before it, without the hand font's kerning ("t."), and the line would no longer fit ("Turn" ".left").
+                    // A line that fills the column to within that kerning still wraps its last word right to left.
+                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyLarge,
                     color = content,
                     maxLines = 3,
@@ -346,52 +605,72 @@ private fun ProgressRail(stops: List<RailStop>, walked: Float, modifier: Modifie
     }
 }
 
-/** The eye toggle for the places off the route and, once the map was moved by hand, recenter. */
+/** Back to following the walker, once the map was moved by hand: a whole [MapButtonSize] target. */
 @Composable
-private fun MapButtons(state: NavigateUiState, actions: NavigateActions, modifier: Modifier = Modifier) {
+private fun RecenterButton(onClick: () -> Unit) {
     val colors = UmwegTheme.colors
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!state.following) {
-            val description = stringResource(R.string.nav_recenter)
-            Box(
-                Modifier
-                    .size(MapButtonSize)
-                    .clip(CircleShape)
-                    .background(colors.paperRaised)
-                    .border(1.dp, colors.hairline, CircleShape)
-                    .clickable(role = Role.Button) { actions.onFollowChange(true) }
-                    .semantics { contentDescription = description },
-                contentAlignment = Alignment.Center,
-            ) {
-                GlyphIcon(Glyph.UiRecenter, contentDescription = null)
-            }
-        }
-        val shown = state.showOthers
-        val description = stringResource(R.string.nav_others)
-        Box(
-            Modifier
-                .size(MapButtonSize)
-                .clip(CircleShape)
-                .background(if (shown) colors.pen else colors.paperRaised)
-                .border(1.dp, if (shown) colors.pen else colors.hairline, CircleShape)
-                .toggleable(value = shown, role = Role.Switch, onValueChange = actions::onShowOthersChange)
-                .semantics { contentDescription = description },
-            contentAlignment = Alignment.Center,
-        ) {
-            GlyphIcon(
-                glyph = if (shown) Glyph.UiEye else Glyph.UiEyeOff,
-                contentDescription = null,
-                tint = if (shown) colors.paperRaised else colors.pen,
-            )
-        }
+    val description = stringResource(R.string.nav_recenter)
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .size(MapButtonSize)
+            .inkFocusRing(interactions, colors.ink, InkFocusShape.Circle)
+            .clip(CircleShape)
+            .background(colors.paperRaised)
+            .border(1.dp, colors.hairline, CircleShape)
+            .clickable(interactionSource = interactions, indication = InkPressIndication, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        GlyphIcon(Glyph.UiRecenter, contentDescription = null)
     }
 }
 
-/** "You're passing": picture, title and category of the stop within reach; opens its sheet. */
+/** The eye toggle for the places off the route: a whole [MapButtonSize] target. */
+@Composable
+private fun OthersToggle(shown: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = UmwegTheme.colors
+    val description = stringResource(R.string.nav_others)
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .size(MapButtonSize)
+            .inkFocusRing(interactions, colors.ink, InkFocusShape.Circle)
+            .clip(CircleShape)
+            .background(if (shown) colors.pen else colors.paperRaised)
+            .border(1.dp, if (shown) colors.pen else colors.hairline, CircleShape)
+            .toggleable(
+                value = shown,
+                interactionSource = interactions,
+                indication = InkPressIndication,
+                role = Role.Switch,
+                onValueChange = onChange,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        GlyphIcon(
+            glyph = if (shown) Glyph.UiEye else Glyph.UiEyeOff,
+            contentDescription = null,
+            tint = if (shown) colors.paperRaised else colors.pen,
+        )
+    }
+}
+
+/**
+ * "You're passing": picture, title and category of the stop within reach; opens its sheet. With
+ * little room (large text) the card gives up its label first, then the category, then the
+ * title's second line ([PassingTexts]). Screen readers get the label, the whole title and the
+ * category all the same.
+ */
 @Composable
 private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
+    val title = stop.title()
     val category = stop.category.displayLabel()
+    val label = stringResource(R.string.nav_passing)
+    // Said as one text, in this order, whatever the card shows of it: a text that is not placed is not said.
+    val said = listOfNotNull(label, title, category.takeIf { stop.hasOwnTitle }).joinToString(stringResource(DesignR.string.parts_separator))
     val shape = MaterialTheme.shapes.large
     Row(
         modifier
@@ -401,16 +680,20 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
-            .semantics { liveRegion = LiveRegionMode.Polite }
             .clickable(onClickLabel = stringResource(R.string.nav_open_stop), role = Role.Button, onClick = onClick)
+            // Inside the click: it clears only what lies inside, the texts' own semantics, not the click's action, label and role.
+            .clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
+                text = AnnotatedString(said)
+            }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Thumbnail(stop)
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.nav_passing), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
-            HandTitle(stop.title(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
+        PassingTexts(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
+            HandTitle(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
             if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
@@ -418,11 +701,69 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
     }
 }
 
+/**
+ * The label, the title and the category of the passing card, one under the other at its start
+ * edge, in the height the card has. When they do not all fit, the label is left out first, then
+ * the category; the title keeps what is left, at least one line (ellipsized). A text left out is
+ * still measured, only not placed, and so not said by a screen reader: the card says all three
+ * itself ([PassingCard]). The least height, one line of the title, is the [WalkLayout]'s measure
+ * of how small the card may get.
+ */
+@Composable
+private fun PassingTexts(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier, PassingTextsPolicy)
+}
+
+private object PassingTextsPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val label = measurables[0]
+        val title = measurables[1]
+        val category = measurables.getOrNull(2)
+        val width = constraints.maxWidth
+        val room = constraints.maxHeight
+        val loose = Constraints(maxWidth = width)
+        val labelPlaceable = label.measure(loose)
+        val categoryPlaceable = category?.measure(loose)
+        val categoryHeight = categoryPlaceable?.height ?: 0
+        val titleHeight = title.minIntrinsicHeight(width)
+        val withLabel = room == Constraints.Infinity || labelPlaceable.height + titleHeight + categoryHeight <= room
+        val withCategory = withLabel || titleHeight + categoryHeight <= room
+        val titleRoom = when (room) {
+            Constraints.Infinity -> room
+            else -> room - (if (withLabel) labelPlaceable.height else 0) - (if (withCategory) categoryHeight else 0)
+        }
+        val titlePlaceable = title.measure(Constraints(maxWidth = width, maxHeight = titleRoom.coerceAtLeast(0)))
+        val placeables = listOfNotNull(labelPlaceable.takeIf { withLabel }, titlePlaceable, categoryPlaceable?.takeIf { withCategory })
+        return layout(width, placeables.sumOf { it.height }.coerceIn(constraints.minHeight, room)) {
+            var y = 0
+            for (placeable in placeables) {
+                placeable.placeRelative(0, y)
+                y += placeable.height
+            }
+        }
+    }
+
+    /** One line of the title: at an unbounded width it takes one. */
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables[1].minIntrinsicHeight(Constraints.Infinity)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables.sumOf { it.maxIntrinsicHeight(width) }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOf { it.minIntrinsicWidth(height) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOf { it.maxIntrinsicWidth(height) }
+}
+
 /** The stop's picture once its license is known, else its category glyph. */
 @Composable
 private fun Thumbnail(stop: Poi) {
     val colors = UmwegTheme.colors
-    val image = stop.image?.takeIf { it.license != null }
+    // A picture that fails to load gives way to the category glyph, as a place without one has.
+    var failedUrl by remember(stop.id) { mutableStateOf<String?>(null) }
+    val image = stop.image?.takeIf { it.license != null && it.url != failedUrl }
     Box(
         Modifier
             .size(ThumbnailSize)
@@ -431,7 +772,7 @@ private fun Thumbnail(stop: Poi) {
         contentAlignment = Alignment.Center,
     ) {
         if (image != null && !LocalInspectionMode.current) {
-            WebPicture(image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize))
+            WebPicture(image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize), onFailed = { failedUrl = image.url })
         } else {
             GlyphIcon(stop.category.glyph, contentDescription = null)
         }
@@ -441,28 +782,34 @@ private fun Thumbnail(stop: Poi) {
 /**
  * Time and distance left, the arrival time, the extra time of the detours ahead, and the end button.
  * Every value is joined by no-break spaces and has no hyphens, so a value is never split: when the
- * extra time does not fit whole beside the time left, it moves under it, at the end.
+ * extra time does not fit whole beside the time left, it moves under it, at the end, and where the
+ * bar's room is short it leaves out the distance and arrival line ([TimeAndExtraPolicy]).
  */
 @Composable
-private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modifier = Modifier) {
+private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkWidth: WalkWidth, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val system = rememberSystemLocale()
     val arrival = Formats.timeOfDay(state.arrivalMillis, locale, is24Hour = Formats.is24Hour(LocalContext.current, system))
-    val numbers = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR, hyphens = Hyphens.None)
-    Panel(modifier) {
+    val type = MaterialTheme.typography
+    fun numbers(style: TextStyle) = style.copy(fontFeatureSettings = TABULAR, hyphens = Hyphens.None)
+    val timeLeft = Formats.duration(state.remainingSeconds, locale)
+    val line = listOf(Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival))
+    // Said as one text, as the line's parts are, whether the line is shown or left out: a text that is not placed is not said.
+    val said = (listOf(timeLeft) + line).filter { it.isNotBlank() }.joinToString(stringResource(DesignR.string.parts_separator))
+    Panel(modifier, walkWidth) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TimeAndExtra(Modifier.weight(1f)) {
-                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                TimeBlock(Modifier.clearAndSetSemantics { text = AnnotatedString(said) }) {
                     Text(
-                        text = Formats.duration(state.remainingSeconds, locale),
-                        style = numbers.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+                        text = timeLeft,
+                        style = numbers(type.titleLarge).copy(fontWeight = FontWeight.Medium),
                         color = colors.ink,
                         maxLines = 1,
                     )
-                    Text(
-                        text = stringResource(R.string.nav_remaining, Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival)),
-                        style = numbers.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                    PartsText(
+                        parts = line,
+                        style = numbers(type.bodyMedium),
                         color = colors.inkMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -477,7 +824,7 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
                             ExtraTime.Done -> stringResource(R.string.nav_extra_done)
                             is ExtraTime.Left -> stringResource(R.string.nav_extra, Formats.duration(extra.seconds, locale))
                         }
-                        Text(extra, style = numbers.copy(fontSize = 18.sp, lineHeight = 24.sp), color = colors.ink, maxLines = 2)
+                        Text(extra, style = numbers(type.bodyLarge), color = colors.ink, maxLines = 2)
                         // "no detour" reads on its own; under "detour" it would say "direct detour".
                         if (state.extra != ExtraTime.Direct) {
                             Text(stringResource(R.string.nav_detour), style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted, maxLines = 1)
@@ -494,48 +841,148 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, modifier: Modif
 }
 
 /**
- * Two blocks, the time left and the extra time: side by side (the extra one at the end) when both
- * fit whole in the width, else the second under the first, at the end. So no value is ever
- * squeezed, split or cut to make them share a line. (A FlowRow does not do this, and a text's
- * minimum intrinsic width breaks at no-break spaces, so it cannot tell what fits.)
+ * The time left with the distance and arrival line under it, or the time left alone where the
+ * height it is given is short of both: the line is still measured, only not placed. Its least
+ * height and width are those of the time left alone, which is never split ([TimeBlockPolicy]).
+ */
+@Composable
+private fun TimeBlock(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier, TimeBlockPolicy)
+}
+
+private object TimeBlockPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val loose = Constraints(maxWidth = constraints.maxWidth)
+        val time = measurables[0].measure(loose)
+        val line = measurables[1].measure(loose)
+        val withLine = !constraints.hasBoundedHeight || time.height + line.height <= constraints.maxHeight
+        val width = max(time.width, if (withLine) line.width else 0)
+        val height = time.height + if (withLine) line.height else 0
+        return layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
+            time.placeRelative(0, 0)
+            if (withLine) line.placeRelative(0, time.height)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables[0].minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables[0].maxIntrinsicHeight(width) + measurables[1].maxIntrinsicHeight(width)
+
+    /** The time left on its one line: narrower, it would be cut. The line can wrap, or be left out. */
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables[0].maxIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        max(measurables[0].maxIntrinsicWidth(height), measurables[1].maxIntrinsicWidth(height))
+}
+
+/**
+ * Two blocks, the time left ([TimeBlock]) and the extra time, in the first of these that fits the
+ * height the bar is given: whole, side by side (the extra one at the end) where both fit whole in
+ * the width; whole, the extra one under the time left, at the end; then the same two without the
+ * distance and arrival line. Where none fits, the least of them, and the bar is cut. So no value
+ * is ever squeezed, split or cut to make them share a line. (A FlowRow does not do this, and a
+ * text's minimum intrinsic width breaks at no-break spaces, so it cannot tell what fits.)
  */
 @Composable
 private fun TimeAndExtra(modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier) { measurables, constraints ->
+    Layout(content, modifier, TimeAndExtraPolicy)
+}
+
+/**
+ * The bar's heights come from here: its maximum intrinsic height at a width is the first whole
+ * arrangement, its minimum the first without the line, its least. Its minimum intrinsic width
+ * holds the time left and the extra time whole, one under the other; its maximum, everything side
+ * by side.
+ */
+private object TimeAndExtraPolicy : MeasurePolicy {
+    /** How the two blocks lie: [whole] with the line, [beside] each other, the time block [timeWidth] wide; [height] in all. */
+    private class Arrangement(val whole: Boolean, val beside: Boolean, val timeWidth: Int, val height: Int)
+
+    /** In the order they are tried. */
+    private fun arrangements(time: IntrinsicMeasurable, extraWidth: Int, extraHeight: Int, width: Int): List<Arrangement> {
+        // Asked at an unbounded width (how tall it is given all the width it wants), it has that width beside the extra time.
+        val besideWidth = if (width == Constraints.Infinity) width else width - extraWidth
+        val wholeBeside = time.maxIntrinsicWidth(Constraints.Infinity) <= besideWidth
+        val leastBeside = time.minIntrinsicWidth(Constraints.Infinity) <= besideWidth
+        return listOfNotNull(
+            if (wholeBeside) Arrangement(true, true, besideWidth, max(time.maxIntrinsicHeight(besideWidth), extraHeight)) else null,
+            Arrangement(true, false, width, time.maxIntrinsicHeight(width) + extraHeight),
+            if (leastBeside) Arrangement(false, true, besideWidth, max(time.minIntrinsicHeight(besideWidth), extraHeight)) else null,
+            Arrangement(false, false, width, time.minIntrinsicHeight(width) + extraHeight),
+        )
+    }
+
+    private fun IntrinsicMeasurable.wholeWidth(width: Int) = min(maxIntrinsicWidth(Constraints.Infinity), width)
+
+    private fun arrangements(measurables: List<IntrinsicMeasurable>, width: Int): List<Arrangement> {
+        val (time, extra) = measurables
+        val extraWidth = extra.wholeWidth(width)
+        return arrangements(time, extraWidth, extra.maxIntrinsicHeight(extraWidth), width)
+    }
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val (time, extra) = measurables
         val width = constraints.maxWidth
-        val extraWidth = extra.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
-        val beside = time.maxIntrinsicWidth(Constraints.Infinity) + extraWidth <= width
+        val all = arrangements(measurables, width)
+        val chosen = all.firstOrNull { it.height <= constraints.maxHeight } ?: all.first { !it.whole }
+        val extraWidth = extra.wholeWidth(width)
         val extraPlaceable = extra.measure(Constraints(maxWidth = extraWidth))
-        val timePlaceable = time.measure(Constraints(maxWidth = if (beside) width - extraWidth else width))
-        if (beside) {
-            val height = maxOf(timePlaceable.height, extraPlaceable.height)
-            layout(width, height) {
-                timePlaceable.place(0, (height - timePlaceable.height) / 2)
-                extraPlaceable.place(width - extraWidth, (height - extraPlaceable.height) / 2)
-            }
-        } else {
-            layout(width, timePlaceable.height + extraPlaceable.height) {
-                timePlaceable.place(0, 0)
-                extraPlaceable.place(width - extraWidth, timePlaceable.height)
+        // Whole, the time block keeps its line where it fits; else it is given its least, and leaves the line out.
+        val timeRoom = when {
+            !chosen.whole -> time.minIntrinsicHeight(chosen.timeWidth)
+            !constraints.hasBoundedHeight -> Constraints.Infinity
+            chosen.beside -> constraints.maxHeight
+            else -> (constraints.maxHeight - extraPlaceable.height).coerceAtLeast(0)
+        }
+        val timePlaceable = time.measure(Constraints(maxWidth = chosen.timeWidth, maxHeight = timeRoom))
+        val height = if (chosen.beside) max(timePlaceable.height, extraPlaceable.height) else timePlaceable.height + extraPlaceable.height
+        // Taller than its room only where nothing fits: then what does not fit is cut at the bottom, the time left stays.
+        return layout(width, constraints.constrainHeight(height)) {
+            if (chosen.beside) {
+                timePlaceable.placeRelative(0, (height - timePlaceable.height) / 2)
+                extraPlaceable.placeRelative(width - extraPlaceable.width, (height - extraPlaceable.height) / 2)
+            } else {
+                timePlaceable.placeRelative(0, 0)
+                extraPlaceable.placeRelative(width - extraPlaceable.width, timePlaceable.height)
             }
         }
     }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        arrangements(measurables, width).first { it.whole }.height
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        arrangements(measurables, width).first { !it.whole }.height
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        max(measurables[0].minIntrinsicWidth(height), measurables[1].maxIntrinsicWidth(height))
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables[0].maxIntrinsicWidth(height) + measurables[1].maxIntrinsicWidth(height)
 }
 
-/** At the destination: a word, the stops passed, and the way back to planning. */
+/**
+ * At the destination: a word, the stops passed, and the way back to planning. Where the panel's
+ * room runs out (large text on a small phone), the words scroll: the button is measured first
+ * and keeps its size, so its outline cuts no letter.
+ */
 @Composable
 private fun ArrivedPanel(reachedCount: Int, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     Panel(modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        HandTitle(stringResource(R.string.nav_arrived), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.headlineSmall)
-        if (reachedCount > 0) {
-            Text(
-                text = pluralStringResource(R.plurals.nav_arrived_stops, reachedCount, reachedCount),
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.inkMuted,
-            )
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            HandTitle(stringResource(R.string.nav_arrived), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.headlineSmall)
+            if (reachedCount > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.nav_arrived_stops, reachedCount, reachedCount),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.inkMuted,
+                )
+            }
         }
         InkButton(
             text = stringResource(R.string.nav_done),
@@ -546,21 +993,58 @@ private fun ArrivedPanel(reachedCount: Int, onDone: () -> Unit, modifier: Modifi
     }
 }
 
-/** The bottom panel: raised paper with a 28 dp top radius and an ink hairline instead of a shadow. */
+/**
+ * The bottom panel: raised paper with a 28 dp top radius and an ink hairline instead of a shadow,
+ * reaching under the system bars at the bottom and the sides. With [walkWidth] (the walk's bar), a
+ * panel given less than the walk screen's width leaves out the end inset ([panelInsets]).
+ */
 @Composable
-private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun Panel(modifier: Modifier = Modifier, walkWidth: WalkWidth? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = PanelRadius, topEnd = PanelRadius)
+    val insets = WindowInsets.safeDrawing
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+            .then(
+                if (walkWidth == null) {
+                    Modifier.windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                } else {
+                    Modifier.panelInsets(insets, walkWidth)
+                },
+            )
+            .padding(start = 20.dp, end = 12.dp, top = PanelTopPadding, bottom = 10.dp),
         content = content,
     )
+}
+
+/**
+ * The [insets] at the bottom, the start and the end as padding, but not the end where the panel
+ * is given less than the walk screen's width ([WalkWidth]): there it ends a margin before the map
+ * buttons, which sit inside the safe area, and the inset would only take room from its text. The
+ * width it is given is that of the panel, as nothing before this changes it. It is decided while
+ * measuring, by the constraints alone, so the panel is not composed again when the buttons move,
+ * and keyboard focus on its end button stays; asked for its height at a width, it follows the same
+ * rule, and asked for its width, it counts the end inset.
+ */
+private fun Modifier.panelInsets(insets: WindowInsets, walkWidth: WalkWidth) = layout { measurable, constraints ->
+    val ltr = layoutDirection == LayoutDirection.Ltr
+    val left = insets.getLeft(this, layoutDirection)
+    val right = insets.getRight(this, layoutDirection)
+    val start = if (ltr) left else right
+    val end = when {
+        constraints.maxWidth < walkWidth.px -> 0
+        ltr -> right
+        else -> left
+    }
+    val bottom = insets.getBottom(this)
+    val placeable = measurable.measure(constraints.offset(horizontal = -(start + end), vertical = -bottom))
+    layout(constraints.constrainWidth(placeable.width + start + end), constraints.constrainHeight(placeable.height + bottom)) {
+        placeable.placeRelative(start, 0)
+    }
 }
 
 /** The arrow of a maneuver; left stays left in right-to-left layouts (the glyphs are not mirrored). */
@@ -584,8 +1068,24 @@ private const val FOLLOW_ZOOM = 17.0
 private const val DONE_SEED = 23
 private const val HALO_ALPHA = 0.85f
 
-/** Tabular figures, so the numbers do not jitter as they count. */
+/**
+ * Numbers that count must not jitter. The hand font's digits are proportional, like those of
+ * running text; this asks for its tabular forms, of one width, and the same of a font standing in
+ * for it (a script the hand font does not cover).
+ */
 private const val TABULAR = "tnum"
+
+/** For tests: the banner, the room the map keeps between it and the card, the card's place and the bar. */
+internal const val BannerTag = "walk-banner"
+internal const val MapRoomTag = "walk-map-room"
+internal const val PassingTag = "walk-passing"
+internal const val BarTag = "walk-bar"
+
+/** For tests: the room the map keeps free for its attribution's "i" at the end edge, beside the map buttons. */
+internal val AttributionEndInsetKey = SemanticsPropertyKey<Dp>("AttributionEndInset")
+
+/** For tests: how the walk fits the bar and the map buttons below the banner; not set at the destination. */
+internal val WalkFitKey = SemanticsPropertyKey<WalkFit>("WalkFit")
 
 private val RailWidth = 24.dp
 private val RailMargin = 8.dp
@@ -593,8 +1093,15 @@ private val BannerMinHeight = 72.dp
 private val BannerGlyphSize = 40.dp
 private val MapButtonSize = 48.dp
 private val MapButtonMargin = 12.dp
+private val MapButtonGap = 12.dp
 private val ThumbnailSize = 56.dp
 private val PanelRadius = 28.dp
 
-/** The most of the window the card and the bar may take together, so the map keeps room. */
+/** Above the bar's first text. */
+private val PanelTopPadding = 14.dp
+
+/**
+ * The most of the window the card and the bar may take together, so the map keeps room; only the
+ * least of the card goes beyond it ([WalkLayout]).
+ */
 private const val BottomShare = 0.5f

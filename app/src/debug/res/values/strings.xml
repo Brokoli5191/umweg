@@ -4,6 +4,7 @@
     <string name="debug_glyph_sheet" translatable="false">Umweg glyphs</string>
     <string name="debug_glyph_sheet_paper" translatable="false">paper</string>
     <string name="debug_glyph_sheet_night" translatable="false">night</string>
+    <string name="debug_glyph_sheet_grey" translatable="false">grey</string>
     <string name="debug_glyph_sheet_1x" translatable="false">1×</string>
     <string name="debug_glyph_sheet_2x" translatable="false">2×</string>
     <string name="debug_glyph_sheet_marker" translatable="false">map</string>

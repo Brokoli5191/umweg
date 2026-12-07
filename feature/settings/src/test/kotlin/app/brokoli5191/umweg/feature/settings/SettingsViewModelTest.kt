@@ -77,15 +77,33 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun aFailedWriteIsLoggedNotThrownAndTheScreenKeepsTheStoredValue() = runTest(dispatcher) {
+        val vm = settings()
+        fake.failing = true
+        vm.onAppearanceChange(Appearance.Grey)
+        vm.onCategoryShownChange(Category.Park, shown = false)
+        runCurrent()
+        // Nothing crashed, and the screen still shows what is stored.
+        assertEquals(Appearance.Light, vm.state.value.appearance)
+        assertEquals(emptySet<Category>(), vm.state.value.hidden)
+
+        fake.failing = false
+        vm.onAppearanceChange(Appearance.Grey)
+        runCurrent()
+        assertEquals(Appearance.Grey, vm.state.value.appearance)
+    }
+
+    @Test
     fun theStoredSettingsAreNotShownAsDefaultsBeforeTheyArrive() = runTest(dispatcher) {
         val arriving = MutableSharedFlow<UserSettings>()
         store = object : SettingsStore {
             override val settings = arriving
+            override suspend fun settleAppearance(systemDark: Boolean) = Appearance.Light
             override suspend fun setAppearance(appearance: Appearance) = Unit
             override suspend fun setCategoryShown(category: Category, shown: Boolean) = Unit
         }
         val vm = settings()
-        // Neither "system" circled nor every category on: that would be a guess, soon corrected.
+        // Neither "light" circled nor every category on: that would be a guess, soon corrected.
         assertEquals(false, vm.state.value.loaded)
 
         arriving.emit(UserSettings(Appearance.Dark, setOf(Category.Park)))
@@ -189,10 +207,21 @@ private class FakeSettingsStore : SettingsStore {
     val state = MutableStateFlow(UserSettings())
     override val settings = state
 
-    override suspend fun setAppearance(appearance: Appearance) = state.update { it.copy(appearance = appearance) }
+    override suspend fun settleAppearance(systemDark: Boolean) = state.value.appearance
 
-    override suspend fun setCategoryShown(category: Category, shown: Boolean) = state.update {
-        it.copy(hiddenCategories = if (shown) it.hiddenCategories - category else it.hiddenCategories + category)
+    /** The disk is full: every write fails the way DataStore's do. */
+    var failing = false
+
+    override suspend fun setAppearance(appearance: Appearance) {
+        if (failing) throw java.io.IOException("No space left on device")
+        state.update { it.copy(appearance = appearance) }
+    }
+
+    override suspend fun setCategoryShown(category: Category, shown: Boolean) {
+        if (failing) throw java.io.IOException("No space left on device")
+        state.update {
+            it.copy(hiddenCategories = if (shown) it.hiddenCategories - category else it.hiddenCategories + category)
+        }
     }
 }
 

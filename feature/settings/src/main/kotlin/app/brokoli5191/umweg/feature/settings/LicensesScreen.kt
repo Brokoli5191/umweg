@@ -24,10 +24,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.component.LinkKind
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
+import app.brokoli5191.umweg.core.design.theme.SystemSans
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
@@ -79,7 +79,7 @@ fun LicenseScreen(notice: LicenseNotice?, onBack: () -> Unit, modifier: Modifier
             if (notice.texts.isEmpty() && url != null) {
                 item(key = "link") {
                     Spacer(Modifier.height(SectionGap))
-                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = url, link = url, kind = LinkKind.License))
+                    CreditLine(Credit(stringResource(R.string.licenses_read), detail = listOf(url), link = url, kind = LinkKind.License))
                 }
             } else if (notice.texts.isNotEmpty()) {
                 item(key = "text") { Section(R.string.licenses_text_title) {} }
@@ -104,6 +104,11 @@ private fun noticeName(notice: LicenseNotice): String = when (notice.kind) {
     NoticeKind.PlayServicesParts -> stringResource(R.string.licenses_play_services)
 }
 
+/**
+ * A paragraph of a license. The headings are in the hand font, as written (they name parts and
+ * licenses, they are no titles of the app's); the license's own text is in the system sans
+ * ([SystemSans.licenseText]): long legal text, to be read through (docs/SPEC.md, section 2).
+ */
 @Composable
 private fun LicenseParagraphText(paragraph: LicenseParagraph) {
     val colors = UmwegTheme.colors
@@ -116,14 +121,13 @@ private fun LicenseParagraphText(paragraph: LicenseParagraph) {
                     heading()
                     contentDescription = paragraph.text
                 },
-            // The licence's own headings are text, in sans: the app's are in the hand font.
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleSmall,
             color = colors.ink,
         )
         is LicenseParagraph.Body -> Text(
             paragraph.text,
             modifier = Modifier.padding(horizontal = PageMargin, vertical = 6.dp),
-            style = MaterialTheme.typography.bodyMedium,
+            style = SystemSans.licenseText,
             color = colors.ink,
         )
         LicenseParagraph.Rule -> HorizontalDivider(Modifier.padding(horizontal = PageMargin, vertical = 16.dp), color = colors.rule)

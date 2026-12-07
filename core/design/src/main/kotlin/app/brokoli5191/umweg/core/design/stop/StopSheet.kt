@@ -57,6 +57,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
@@ -75,6 +78,8 @@ import app.brokoli5191.umweg.core.design.component.skeletonStatus
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.breakableAtHyphens
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.plainLanguageCode
 import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.text.uiLanguageCode
@@ -178,7 +183,10 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         }
         val title = stop.title()
         HandTitle(title, style = MaterialTheme.typography.headlineSmall)
-        val image = stop.image?.takeIf { it.license != null }
+        // A picture that fails to load is dropped, and the place looks like one without a picture:
+        // no empty box, and no credit for what is not shown.
+        var failedUrl by remember(stop.id) { mutableStateOf<String?>(null) }
+        val image = stop.image?.takeIf { it.license != null && it.url != failedUrl }
         // A picture that comes in where its skeleton stood keeps one while it loads, so the box
         // does not go blank in between.
         var pictureSkeletonShown by remember(stop.id) { mutableStateOf(false) }
@@ -198,13 +206,14 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
                         modifier = Modifier.matchParentSize(),
                         contentScale = ContentScale.Crop,
                         skeletonAtOnce = pictureSkeletonShown,
+                        onFailed = { failedUrl = image.url },
                     )
                 }
             }
         }
         // Between the picture and the text, which are what the details bring; a bundle's text is
         // the names of its members, which it already has.
-        val pictureToCome = image == null
+        val pictureToCome = image == null && failedUrl == null
         val textToCome = stop.text == null && !stop.isBundle
         if (rememberSkeletonShown(loading && (pictureToCome || textToCome))) {
             val status = stringResource(R.string.stop_loading)
@@ -236,18 +245,24 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         }
         // Names: no hyphens, they are read as they are.
         stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], uiLanguageCode()), LocalContext.current.resources)?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None))
+            // The zero-width space is for the line breaking only; a screen reader gets the name as it is.
+            Text(
+                it.breakableAtHyphens(),
+                modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(it) },
+                style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None),
+            )
         }
         Spacer(Modifier.height(4.dp))
         Column {
             SourceLine(sourceLine(stop.attribution, from = true), stop.attribution.link)
-            stop.attribution.notice?.let { SourceLine(it, link = null) }
+            stop.attribution.notice?.let { SourceLine(listOf(it), link = null) }
             stop.text?.credit?.let { credit ->
-                SourceLine(stringResource(R.string.stop_text_from, sourceLine(credit, from = false)), credit.link)
+                val parts = sourceLine(credit, from = false)
+                SourceLine(listOf(stringResource(R.string.stop_text_from, parts.first())) + parts.drop(1), credit.link)
             }
             if (image != null) {
                 val author = image.credit?.let { stringResource(R.string.stop_picture_by, it) } ?: stringResource(R.string.stop_picture)
-                SourceLine(stringResource(R.string.stop_source_license, author, image.license.orEmpty().unbreakable()), image.page)
+                SourceLine(listOfNotNull(author, image.license?.unbreakable()), image.page)
             }
         }
     }
@@ -280,14 +295,14 @@ internal fun uiListLocale(configured: Locale, uiLanguage: String): Locale {
     return if (configured.language == language) configured else Locale.forLanguageTag(language)
 }
 
-/** "from Wikipedia · CC BY-SA 4.0", or with [from] false just "Wikipedia · CC BY-SA 4.0". */
+/** The parts of "from Wikipedia · CC BY-SA 4.0", or with [from] false of "Wikipedia · CC BY-SA 4.0". */
 @Composable
-private fun sourceLine(attribution: Attribution, from: Boolean): String {
+private fun sourceLine(attribution: Attribution, from: Boolean): List<String> {
     val name = when (attribution.source) {
         SourceKind.Wikipedia -> stringResource(R.string.source_wikipedia)
         SourceKind.OpenStreetMap -> stringResource(R.string.source_openstreetmap)
         SourceKind.CityData -> attribution.name.orEmpty()
-        SourceKind.Curated -> return stringResource(R.string.stop_picked, stringResource(R.string.app_name))
+        SourceKind.Curated -> return listOf(stringResource(R.string.stop_picked, stringResource(R.string.app_name)))
     }
     val source = when {
         !from -> name
@@ -295,15 +310,18 @@ private fun sourceLine(attribution: Attribution, from: Boolean): String {
         attribution.source == SourceKind.OpenStreetMap -> stringResource(R.string.stop_from_openstreetmap)
         else -> stringResource(R.string.stop_from_dataset, name)
     }
-    return attribution.license?.let { stringResource(R.string.stop_source_license, source, it.unbreakable()) } ?: source
+    return listOfNotNull(source, attribution.license?.unbreakable())
 }
 
-/** A source line; one with a [link] is a 48 dp row that opens the page at the source in the browser. */
+/**
+ * A source line made of [parts] (a source, its license), set as blocks where they do not fit on
+ * one line; one with a [link] is a 48 dp row that opens the page at the source in the browser.
+ */
 @Composable
-internal fun SourceLine(text: String, link: String?) {
+internal fun SourceLine(parts: List<String>, link: String?) {
     val colors = UmwegTheme.colors
     if (link == null) {
-        Text(text, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
+        PartsText(parts, MaterialTheme.typography.labelMedium, colors.inkMuted, Modifier.padding(vertical = 4.dp))
         return
     }
     val open = rememberLinkOpener()
@@ -314,7 +332,7 @@ internal fun SourceLine(text: String, link: String?) {
             .clickable(onClickLabel = linkClickLabel(LinkKind.Page), role = Role.Button) { open(link) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.pen)
+        PartsText(parts, MaterialTheme.typography.labelMedium, colors.pen, Modifier.weight(1f).padding(vertical = 4.dp))
         Spacer(Modifier.width(8.dp))
         GlyphIcon(Glyph.UiExternalLink, contentDescription = null, tint = colors.inkMuted, size = LinkGlyphSize)
     }

@@ -1,11 +1,13 @@
 package app.brokoli5191.umweg.feature.settings
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.city.CityPacks
+import app.brokoli5191.umweg.core.design.R as DesignR
 import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import org.junit.Assert.assertEquals
@@ -60,7 +62,7 @@ class CityCreditsTest {
         val pack: CityPack = pack("""{ "text": "Contains public sector information", "license": "OGL" }""")
         assertEquals("Data: Brightwater open data", pack.sources.single().shownNotice(pack))
         compose.setContent { UmwegTheme { CityCredits(pack) } }
-        compose.onNodeWithText("Data: Brightwater open data · " + "CC BY 4.0".unbreakable()).assertExists()
+        compose.onNodeWithText("Data: Brightwater open data" + ApplicationProvider.getApplicationContext<android.content.Context>().getString(DesignR.string.parts_separator) + "CC BY 4.0".unbreakable()).assertExists()
     }
 
     @Test

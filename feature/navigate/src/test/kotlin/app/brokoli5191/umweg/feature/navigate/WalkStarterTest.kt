@@ -3,6 +3,9 @@ package app.brokoli5191.umweg.feature.navigate
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,12 +47,13 @@ class WalkStarterTest {
     private val session = NavigationSession(location, FakeRouter(), FakeVisits(), scope, elapsedMillis = { 0L })
     private val walk: Walk = TestWalk.walk()
     private lateinit var starter: (Walk) -> Unit
+    private var palette by mutableStateOf(Palette.Light)
 
     @Before
     fun setUp() {
         shadowOf(context as Application).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         compose.setContent {
-            UmwegTheme {
+            UmwegTheme(palette) {
                 starter = rememberWalkStarter(session)
             }
         }
@@ -146,6 +151,36 @@ class WalkStarterTest {
 
         compose.onNodeWithText(text(R.string.nav_needs_play_services))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+    }
+
+    @Test
+    fun aLineThatSaysWhyTheWalkCannotStartIsInRedInkInEveryAppearance() {
+        notificationsAsked()
+        val refusals = listOf(
+            Triple(LocationReadiness.LocationOff, R.string.nav_needs_location_on, R.string.nav_not_now),
+            Triple(LocationReadiness.NoPlayServices, R.string.nav_needs_play_services, R.string.nav_ok),
+        )
+        for ((readiness, line, close) in refusals) {
+            location.readiness = readiness
+            start()
+            for (look in Palette.entries) {
+                palette = look
+                compose.waitForIdle()
+                assertEquals("${text(line)} ($look)", look.colors.error, compose.onNodeWithText(text(line)).textColor())
+            }
+            button(close).performClick()
+            compose.waitForIdle()
+        }
+    }
+
+    @Test
+    fun theQuestionAboutNotificationsIsInInk() {
+        start()
+        for (look in Palette.entries) {
+            palette = look
+            compose.waitForIdle()
+            assertEquals(look.toString(), look.colors.ink, compose.onNodeWithText(text(R.string.nav_ask_notifications)).textColor())
+        }
     }
 
     private fun assertNoWalkYet() = assertEquals(NavigationState.Idle, session.state.value)

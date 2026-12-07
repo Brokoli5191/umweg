@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
@@ -17,85 +18,178 @@ import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import kotlin.math.PI
 import kotlin.math.sin
 
-// Previews of every navigation state in both themes, right-to-left, in German and in the pseudo
-// locales. The places and streets are made up; the map is a placeholder with the route
+// Previews of every navigation state in the three appearances, right-to-left, in German and in
+// the pseudo locales. The places and streets are made up; the map is a placeholder with the route
 // sketched on it.
 
 @Preview(name = "walking, paper", showBackground = true)
 @Composable
-private fun WalkingPaperPreview() = NavigatePreview(dark = false, PreviewStates.walking)
+private fun WalkingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.walking)
 
 @Preview(name = "walking, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun WalkingNightPreview() = NavigatePreview(dark = true, PreviewStates.walking)
+private fun WalkingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.walking)
 
 @Preview(name = "passing, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun PassingPaperPreview() = NavigatePreview(dark = false, PreviewStates.passing)
+private fun PassingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
 
 @Preview(name = "passing, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun PassingNightPreview() = NavigatePreview(dark = true, PreviewStates.passing)
+private fun PassingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passing)
 
 @Preview(name = "passing, rtl", showBackground = true, locale = "ar")
 @Composable
-private fun PassingRtlPreview() = NavigatePreview(dark = false, PreviewStates.passing)
+private fun PassingRtlPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
 
 @Preview(name = "others, moved by hand, paper", showBackground = true)
 @Composable
-private fun OthersPaperPreview() = NavigatePreview(dark = false, PreviewStates.others)
+private fun OthersPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.others)
 
 @Preview(name = "others, moved by hand, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun OthersNightRtlPreview() = NavigatePreview(dark = true, PreviewStates.others)
+private fun OthersNightRtlPreview() = NavigatePreview(Palette.Dark, PreviewStates.others)
 
 @Preview(name = "waiting, paper", showBackground = true)
 @Composable
-private fun WaitingPaperPreview() = NavigatePreview(dark = false, PreviewStates.waiting)
+private fun WaitingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.waiting)
 
 @Preview(name = "waiting, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun WaitingNightPreview() = NavigatePreview(dark = true, PreviewStates.waiting)
+private fun WaitingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.waiting)
 
 @Preview(name = "rerouting, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun ReroutingPaperPreview() = NavigatePreview(dark = false, PreviewStates.rerouting)
+private fun ReroutingPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.rerouting)
 
 @Preview(name = "rerouting, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun ReroutingNightPreview() = NavigatePreview(dark = true, PreviewStates.rerouting)
+private fun ReroutingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.rerouting)
 
 @Preview(name = "detours walked, paper", showBackground = true)
 @Composable
-private fun DetoursWalkedPaperPreview() = NavigatePreview(dark = false, PreviewStates.detoursWalked)
+private fun DetoursWalkedPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.detoursWalked)
 
 @Preview(name = "detours walked, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun DetoursWalkedNightPreview() = NavigatePreview(dark = true, PreviewStates.detoursWalked)
+private fun DetoursWalkedNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.detoursWalked)
 
 @Preview(name = "arrived, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun ArrivedPaperPreview() = NavigatePreview(dark = false, PreviewStates.arrived)
+private fun ArrivedPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.arrived)
 
 @Preview(name = "arrived, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun ArrivedNightPreview() = NavigatePreview(dark = true, PreviewStates.arrived)
+private fun ArrivedNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.arrived)
 
 @Preview(name = "arrived, rtl", showBackground = true, locale = "ar")
 @Composable
-private fun ArrivedRtlPreview() = NavigatePreview(dark = false, PreviewStates.arrived)
+private fun ArrivedRtlPreview() = NavigatePreview(Palette.Light, PreviewStates.arrived)
+
+// The grey appearance: every state once.
+
+@Preview(name = "walking, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
+
+@Preview(name = "passing, de, grey", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
+
+@Preview(name = "others, moved by hand, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun OthersGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.others)
+
+@Preview(name = "waiting, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WaitingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.waiting)
+
+@Preview(name = "rerouting, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReroutingGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.rerouting)
+
+@Preview(name = "detours walked, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DetoursWalkedGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.detoursWalked)
+
+@Preview(name = "arrived, de, grey", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ArrivedGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.arrived)
+
+@Preview(name = "passing, grey, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
+
+// At large text the card keeps its picture and a line of the title, and the arrival its button.
+
+@Preview(name = "passing, 360x640, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun PassingLargeFontPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
+
+@Preview(name = "passing, night, 891x411, font 2.0, de", showBackground = true, widthDp = 891, heightDp = 411, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingLandscapeLargeFontNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passing)
+
+@Preview(name = "passing, grey, 360x640, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingLargeFontGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
+
+@Preview(name = "arrived, 360x640, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de")
+@Composable
+private fun ArrivedLargeFontPreview() = NavigatePreview(Palette.Light, PreviewStates.arrived)
+
+// On a short phone on its side at large text the card keeps its least, and the map buttons go beside it.
+
+@Preview(name = "passing, moved by hand, 800x360, font 2.0", showBackground = true, widthDp = 800, heightDp = 360, fontScale = 2f)
+@Composable
+private fun PassingMovedLandscapeLargeFontPreview() = NavigatePreview(Palette.Light, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, night, 800x360, font 2.0, de", showBackground = true, widthDp = 800, heightDp = 360, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedLandscapeLargeFontNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, grey, 800x360, font 2.0, rtl", showBackground = true, widthDp = 800, heightDp = 360, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedLandscapeLargeFontGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
+
+// On the smallest phones on their side at large text, under a two-line instruction, the map buttons go beside the bar:
+// the bar whole at 690 x 320, and without its distance and arrival line at 568 x 320.
+
+@Preview(name = "long name, moved by hand, 690x320, font 2.0", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f)
+@Composable
+private fun LongNameMovedBesideBarPreview() = NavigatePreview(Palette.Light, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, night, 690x320, font 2.0, de", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, grey, 690x320, font 2.0, rtl", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, 568x320, font 2.0", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f)
+@Composable
+private fun LongNameMovedBesideBarNoLinePreview() = NavigatePreview(Palette.Light, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, night, 568x320, font 2.0, de", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarNoLineNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, grey, 568x320, font 2.0, rtl", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarNoLineGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
 
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
-private fun PassingPseudoPreview() = NavigatePreview(dark = false, PreviewStates.passing)
+private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
 
 @Preview(name = "detours walked, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun DetoursWalkedPseudoRtlPreview() = NavigatePreview(dark = true, PreviewStates.detoursWalked)
+private fun DetoursWalkedPseudoRtlPreview() = NavigatePreview(Palette.Dark, PreviewStates.detoursWalked)
 
 @Composable
-private fun NavigatePreview(dark: Boolean, state: NavigateUiState) {
-    UmwegTheme(darkTheme = dark) { NavigateScreen(state, PreviewActions) }
+private fun NavigatePreview(palette: Palette, state: NavigateUiState) {
+    UmwegTheme(palette) { NavigateScreen(state, PreviewActions) }
 }
 
 private object PreviewStates {
@@ -153,6 +247,15 @@ private object PreviewStates {
         stops = rail,
         walked = 0.37f,
         passing = stops[1],
+    )
+
+    /** The card up and the map moved by hand: both map buttons show. */
+    val passingMoved = passing.copy(following = false)
+
+    /** The next street with a long name, two lines on a phone on its side at large text, and the map moved by hand: both map buttons show. */
+    val longNameMoved = walking.copy(
+        next = UpcomingManeuver(index = 3, maneuver = turn.copy(instruction = "Quillgate Tower and Brightwater Fountain Footpath"), distanceMeters = 120.0),
+        following = false,
     )
 
     /** The places off the route on the map, the map moved by hand: the recenter button shows. */

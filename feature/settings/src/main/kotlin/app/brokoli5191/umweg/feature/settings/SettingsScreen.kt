@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +37,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +63,11 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.component.InkFocusShape
+import app.brokoli5191.umweg.core.design.component.InkPressIndication
+import app.brokoli5191.umweg.core.design.component.InkRadio
+import app.brokoli5191.umweg.core.design.component.InkSwitch
+import app.brokoli5191.umweg.core.design.component.inkFocusRing
 import app.brokoli5191.umweg.core.design.component.LinkKind
 import app.brokoli5191.umweg.core.design.component.linkClickLabel
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
@@ -74,6 +78,7 @@ import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
 import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.unbreakable
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.text.uiLanguageCode
@@ -260,7 +265,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_code),
-                    detail = stringResource(R.string.credits_code_detail, stringResource(R.string.credits_license_gpl).unbreakable()),
+                    detail = listOf(stringResource(R.string.credits_code_detail, stringResource(R.string.credits_license_gpl).unbreakable())),
                     link = state.repoUrl.takeIf { it.isNotEmpty() },
                 ),
             )
@@ -268,7 +273,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_artwork),
-                    detail = stringResource(R.string.credits_artwork_detail, app, stringResource(R.string.credits_license_cc_by_sa).unbreakable()),
+                    detail = listOf(stringResource(R.string.credits_artwork_detail, app, stringResource(R.string.credits_license_cc_by_sa).unbreakable())),
                     link = stringResource(R.string.credits_link_cc_by_sa),
                     kind = LinkKind.License,
                 ),
@@ -276,7 +281,7 @@ fun AttributionScreen(state: SettingsUiState, onLicenses: () -> Unit, onBack: ()
             CreditLine(
                 Credit(
                     name = stringResource(R.string.credits_font),
-                    detail = stringResource(R.string.credits_font_detail, app, stringResource(R.string.credits_license_ofl).unbreakable()),
+                    detail = listOf(stringResource(R.string.credits_font_detail, app, stringResource(R.string.credits_license_ofl).unbreakable())),
                     link = stringResource(R.string.credits_link_ofl),
                     kind = LinkKind.License,
                 ),
@@ -314,12 +319,10 @@ internal fun CityCredits(pack: CityPack) {
             val name = source.names.inLanguage(languages)
             // A license name is one unit: it is never broken over two lines.
             val licenseName = source.license.unbreakable()
-            val license = source.shownNotice(pack)
-                ?.let { stringResource(DesignR.string.stop_source_license, it, licenseName) } ?: licenseName
-            CreditLine(Credit(name, license, source.link))
+            CreditLine(Credit(name, listOfNotNull(source.shownNotice(pack), licenseName), source.link))
         }
         for (line in pack.attribution) {
-            CreditLine(Credit(line.text, line.license?.unbreakable(), line.url))
+            CreditLine(Credit(line.text, listOfNotNull(line.license?.unbreakable()), line.url))
         }
     }
 }
@@ -393,8 +396,8 @@ internal fun Section(@StringRes title: Int, content: @Composable ColumnScope.() 
 }
 
 /**
- * A choice among a few options as words in the title font; the chosen one is circled by a
- * hand-drawn pen line. Read out as radio buttons.
+ * A choice among a few options as lowercase words, like the labels of buttons; the chosen one is
+ * circled by a hand-drawn pen line. Read out as radio buttons.
  */
 @Composable
 private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
@@ -403,18 +406,28 @@ private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T)
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = PageMargin - ChoicePadding).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        // A choice's focus ring reaches past its bounds: wrapped lines keep the same gap as the choices of one line.
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { index, option ->
             val chosen = option == selected
             val seed = CHOICE_SEED + index
             val shape = remember(seed) { HandDrawnOutline(seed) }
+            val interactions = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    // The line is drawn outside the clip, which only bounds the ripple.
+                    // The line and the focus ring are drawn outside the clip, which only bounds the ripple.
+                    .inkFocusRing(interactions, colors.ink, InkFocusShape.Pill(seed))
                     .then(if (chosen) Modifier.handDrawnBorder(colors.pen, seed) else Modifier)
                     .clip(shape)
-                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(option) })
+                    .selectable(
+                        selected = chosen,
+                        interactionSource = interactions,
+                        indication = InkPressIndication,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(option) },
+                    )
                     .padding(horizontal = ChoicePadding, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -440,16 +453,17 @@ private fun LanguageChoices(languages: List<String>, selected: String?, onSelect
             .sortedBy { (_, name) -> name.lowercase(Locale.ROOT) }
     }
     Column(Modifier.fillMaxWidth().selectableGroup()) {
-        RadioRow(AnnotatedString(stringResource(R.string.settings_language_system)), selected == null) { onSelect(null) }
-        for ((tag, name) in names) {
+        RadioRow(AnnotatedString(stringResource(R.string.settings_language_system)), selected == null, RADIO_SEED) { onSelect(null) }
+        names.forEachIndexed { index, (tag, name) ->
             val text = buildAnnotatedString { withStyle(SpanStyle(localeList = LocaleList(tag))) { append(name) } }
-            RadioRow(text, selected != null && Locale.forLanguageTag(selected) == Locale.forLanguageTag(tag)) { onSelect(tag) }
+            val chosen = selected != null && Locale.forLanguageTag(selected) == Locale.forLanguageTag(tag)
+            RadioRow(text, chosen, RADIO_SEED + 1 + index) { onSelect(tag) }
         }
     }
 }
 
 @Composable
-private fun RadioRow(text: AnnotatedString, selected: Boolean, onClick: () -> Unit) {
+private fun RadioRow(text: AnnotatedString, selected: Boolean, seed: Int, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -458,13 +472,13 @@ private fun RadioRow(text: AnnotatedString, selected: Boolean, onClick: () -> Un
             .padding(horizontal = PageMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        InkRadio(selected, seed = seed)
         Spacer(Modifier.width(16.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, color = UmwegTheme.colors.ink)
     }
 }
 
-/** A category with its glyph and a switch; the whole row toggles it. */
+/** A category with its glyph and a hand-drawn switch; the whole row toggles it. */
 @Composable
 private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolean) -> Unit) {
     val colors = UmwegTheme.colors
@@ -484,7 +498,7 @@ private fun CategorySwitch(category: Category, shown: Boolean, onChange: (Boolea
             style = MaterialTheme.typography.bodyLarge,
             color = colors.ink,
         )
-        Switch(checked = shown, onCheckedChange = null)
+        InkSwitch(shown, seed = SWITCH_SEED + category.ordinal)
     }
 }
 
@@ -531,9 +545,9 @@ internal fun CreditLine(credit: Credit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(credit.name, style = MaterialTheme.typography.bodyLarge, color = if (link == null) colors.ink else colors.pen)
-            if (!credit.detail.isNullOrEmpty()) {
+            if (credit.detail.isNotEmpty()) {
                 // No automatic hyphens: they would cut a name in the detail ("OpenStreet-Map").
-                Text(credit.detail, style = MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted)
+                PartsText(credit.detail, MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None), colors.inkMuted)
             }
         }
         if (link != null) {
@@ -567,9 +581,9 @@ private fun Map<String, String>.inLanguage(languages: List<String>): String =
 @get:StringRes
 private val Appearance.label: Int
     get() = when (this) {
-        Appearance.System -> R.string.settings_appearance_system
         Appearance.Light -> R.string.settings_appearance_light
         Appearance.Dark -> R.string.settings_appearance_dark
+        Appearance.Grey -> R.string.settings_appearance_grey
     }
 
 @get:StringRes
@@ -587,6 +601,10 @@ private val RowMinHeight = 56.dp
 private val TitleRowHeight = 48.dp
 private val ChoicePadding = 16.dp
 private const val CHOICE_SEED = 41
+
+/** The first wobble of the language rings and of the category switches; each row has its own. */
+private const val RADIO_SEED = 61
+private const val SWITCH_SEED = 81
 
 /** How many lines a page title may take before it ends in an ellipsis. */
 private const val TITLE_LINES = 3

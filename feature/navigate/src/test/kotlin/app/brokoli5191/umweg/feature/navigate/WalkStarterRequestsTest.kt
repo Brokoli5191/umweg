@@ -9,6 +9,9 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,11 +52,12 @@ class WalkStarterRequestsTest {
     private val session = NavigationSession(FakeLocationSource(), FakeRouter(), FakeVisits(), scope, elapsedMillis = { 0L })
     private val walk: Walk = TestWalk.walk()
     private lateinit var starter: (Walk) -> Unit
+    private var palette by mutableStateOf(Palette.Light)
 
     private fun show() {
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry.owner) {
-                UmwegTheme {
+                UmwegTheme(palette) {
                     starter = rememberWalkStarter(session)
                 }
             }
@@ -109,6 +114,12 @@ class WalkStarterRequestsTest {
         answer(emptyMap<String, Boolean>())
 
         compose.onNodeWithText(context.getString(R.string.nav_needs_precise_location)).assertIsDisplayed()
+        // It says why the walk cannot start: a failure, in red ink, in every appearance.
+        for (look in Palette.entries) {
+            palette = look
+            compose.waitForIdle()
+            assertEquals("$look", look.colors.error, compose.onNodeWithText(context.getString(R.string.nav_needs_precise_location)).textColor())
+        }
         assertEquals(NavigationState.Idle, session.state.value)
 
         start()

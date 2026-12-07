@@ -36,6 +36,7 @@ import androidx.core.content.edit
 import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.design.component.InkButton
+import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
@@ -155,6 +156,7 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
             dismiss = R.string.nav_not_now,
             onDismiss = { dialog = null },
             onCancel = { dialog = null },
+            isError = true,
         )
         StartDialog.LocationOff -> StartDialogBox(
             text = R.string.nav_needs_location_on,
@@ -166,12 +168,14 @@ fun rememberWalkStarter(navigation: NavigationSession): (Walk) -> Unit {
             dismiss = R.string.nav_not_now,
             onDismiss = { dialog = null },
             onCancel = { dialog = null },
+            isError = true,
         )
         StartDialog.NoPlayServices -> StartDialogBox(
             text = R.string.nav_needs_play_services,
             confirm = R.string.nav_ok,
             onConfirm = { dialog = null },
             onCancel = { dialog = null },
+            isError = true,
         )
         null -> Unit
     }
@@ -203,7 +207,12 @@ internal fun LocationReadiness.refusal(): StartDialog? = when (this) {
     LocationReadiness.NoPlayServices -> StartDialog.NoPlayServices
 }
 
-/** A line and one or two ink buttons on raised paper. Tapping outside cancels. */
+/**
+ * A line and one or two ink buttons on raised paper. Tapping outside cancels.
+ *
+ * @param isError the line says why the walk cannot start: a failure, in red ink (docs/SPEC.md,
+ *   section 2). A question is in ink.
+ */
 @Composable
 private fun StartDialogBox(
     @StringRes text: Int,
@@ -212,6 +221,7 @@ private fun StartDialogBox(
     @StringRes dismiss: Int? = null,
     onDismiss: () -> Unit = {},
     onCancel: () -> Unit,
+    isError: Boolean = false,
 ) {
     val colors = UmwegTheme.colors
     val shape = MaterialTheme.shapes.extraLarge
@@ -228,7 +238,7 @@ private fun StartDialogBox(
         modifier = Modifier.border(1.dp, colors.hairline, shape),
         shape = shape,
         containerColor = colors.paperRaised,
-        textContentColor = colors.ink,
+        textContentColor = if (isError) colors.error else colors.ink,
         tonalElevation = 0.dp,
     )
 }
@@ -273,60 +283,84 @@ private const val DISMISS_SEED = 37
 
 @Preview(name = "ask for notifications, paper", showBackground = true)
 @Composable
-private fun AskNotificationsPaperPreview() = UmwegTheme(darkTheme = false) {
+private fun AskNotificationsPaperPreview() = UmwegTheme(Palette.Light) {
     StartDialogBox(R.string.nav_ask_notifications, R.string.nav_continue, {}, R.string.nav_not_now, {}, {})
 }
 
 @Preview(name = "ask for notifications, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun AskNotificationsNightPreview() = UmwegTheme(darkTheme = true) {
+private fun AskNotificationsNightPreview() = UmwegTheme(Palette.Dark) {
     StartDialogBox(R.string.nav_ask_notifications, R.string.nav_continue, {}, R.string.nav_not_now, {}, {})
 }
 
 @Preview(name = "no precise location, paper, de", showBackground = true, locale = "de")
 @Composable
-private fun NoPreciseLocationPaperPreview() = UmwegTheme(darkTheme = false) {
-    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+private fun NoPreciseLocationPaperPreview() = UmwegTheme(Palette.Light) {
+    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {}, isError = true)
 }
 
 @Preview(name = "no precise location, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun NoPreciseLocationNightPreview() = UmwegTheme(darkTheme = true) {
-    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+private fun NoPreciseLocationNightPreview() = UmwegTheme(Palette.Dark) {
+    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {}, isError = true)
 }
 
 @Preview(name = "ask for notifications, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
-private fun AskNotificationsPseudoPreview() = UmwegTheme(darkTheme = false) {
+private fun AskNotificationsPseudoPreview() = UmwegTheme(Palette.Light) {
     StartDialogBox(R.string.nav_ask_notifications, R.string.nav_continue, {}, R.string.nav_not_now, {}, {})
 }
 
 @Preview(name = "no precise location, pseudo ar-XB", showBackground = true, locale = "ar-rXB")
 @Composable
-private fun NoPreciseLocationPseudoRtlPreview() = UmwegTheme(darkTheme = false) {
-    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+private fun NoPreciseLocationPseudoRtlPreview() = UmwegTheme(Palette.Light) {
+    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {}, isError = true)
 }
 
 @Preview(name = "location off, paper", showBackground = true)
 @Composable
-private fun LocationOffPaperPreview() = UmwegTheme(darkTheme = false) {
-    StartDialogBox(R.string.nav_needs_location_on, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+private fun LocationOffPaperPreview() = UmwegTheme(Palette.Light) {
+    StartDialogBox(R.string.nav_needs_location_on, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {}, isError = true)
 }
 
 @Preview(name = "location off, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun LocationOffNightPreview() = UmwegTheme(darkTheme = true) {
-    StartDialogBox(R.string.nav_needs_location_on, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {})
+private fun LocationOffNightPreview() = UmwegTheme(Palette.Dark) {
+    StartDialogBox(R.string.nav_needs_location_on, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {}, isError = true)
 }
 
 @Preview(name = "no Play services, paper", showBackground = true)
 @Composable
-private fun NoPlayServicesPaperPreview() = UmwegTheme(darkTheme = false) {
-    StartDialogBox(R.string.nav_needs_play_services, R.string.nav_ok, {}, onCancel = {})
+private fun NoPlayServicesPaperPreview() = UmwegTheme(Palette.Light) {
+    StartDialogBox(R.string.nav_needs_play_services, R.string.nav_ok, {}, onCancel = {}, isError = true)
 }
 
 @Preview(name = "no Play services, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun NoPlayServicesNightPreview() = UmwegTheme(darkTheme = true) {
-    StartDialogBox(R.string.nav_needs_play_services, R.string.nav_ok, {}, onCancel = {})
+private fun NoPlayServicesNightPreview() = UmwegTheme(Palette.Dark) {
+    StartDialogBox(R.string.nav_needs_play_services, R.string.nav_ok, {}, onCancel = {}, isError = true)
+}
+
+@Preview(name = "ask for notifications, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AskNotificationsGreyPreview() = UmwegTheme(Palette.Grey) {
+    StartDialogBox(R.string.nav_ask_notifications, R.string.nav_continue, {}, R.string.nav_not_now, {}, {})
+}
+
+@Preview(name = "no precise location, grey, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoPreciseLocationGreyPreview() = UmwegTheme(Palette.Grey) {
+    StartDialogBox(R.string.nav_needs_precise_location, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {}, isError = true)
+}
+
+@Preview(name = "location off, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LocationOffGreyPreview() = UmwegTheme(Palette.Grey) {
+    StartDialogBox(R.string.nav_needs_location_on, R.string.nav_open_settings, {}, R.string.nav_not_now, {}, {}, isError = true)
+}
+
+@Preview(name = "no Play services, grey, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun NoPlayServicesGreyPreview() = UmwegTheme(Palette.Grey) {
+    StartDialogBox(R.string.nav_needs_play_services, R.string.nav_ok, {}, onCancel = {}, isError = true)
 }

@@ -5,7 +5,7 @@
     <string name="wordmark" translatable="false">umweg.</string>
 
     <!-- ISO 15924 code of the script this language is written in (Latn, Cyrl, Grek, …).
-         Picks the title font: the hand font covers Latn only. See docs/TRANSLATING.md. -->
+         Picks the font of the app's text: the hand font covers Latn only. See docs/TRANSLATING.md. -->
     <string name="ui_script">Latn</string>
 
     <!-- Language code (ISO 639) of this translation. Map labels, search results and walking
@@ -59,9 +59,11 @@
     <string name="stop_from_dataset">from the data set “%1$s”</string>
     <!-- A place picked by hand. %1$s is the app name. -->
     <string name="stop_picked">picked for %1$s</string>
-    <!-- A source and its license: %1$s the source ("from Wikipedia"), %2$s the license ("CC BY-SA 4.0"). -->
-    <string name="stop_source_license">%1$s · %2$s</string>
-    <!-- The text comes from another source than the place. %1$s is that source with its license, e.g. "Wikipedia · CC BY-SA 4.0". -->
+    <!-- Between the parts of one line ("3.4 km · 41 min · direct") where they fit on it; a part is
+         set on a line of its own, with no separator, where they do not. No-break spaces keep it
+         with its neighbors. -->
+    <string name="parts_separator">&#160;·&#160;</string>
+    <!-- The text comes from another source than the place. %1$s is that source, e.g. "Wikipedia"; its license is a part of its own. -->
     <string name="stop_text_from">text: %1$s</string>
     <!-- Credit for the picture: %1$s is its author. -->
     <string name="stop_picture_by">picture: %1$s</string>
@@ -70,7 +72,7 @@
     <!-- Accessibility: what the stop sheet's handle does when tapped or activated: closes the sheet. -->
     <string name="stop_dismiss">Close</string>
     <!-- Read out while a stop's picture and text are still on their way; what stands there is a placeholder. -->
-    <string name="stop_loading">Getting the details...</string>
+    <string name="stop_loading">Getting the details…</string>
     <!-- Accessibility: the picture in the stop sheet. %1$s is the place's name, its category for a
          place without one, or a bundle's title ("5 stumbling stones"). Languages with cases:
          the name can be a plural title, so put it after a colon instead of a preposition. -->
