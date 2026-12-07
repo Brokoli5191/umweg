@@ -42,6 +42,7 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +77,8 @@ import org.robolectric.annotation.Config
  *
  * For each walk: the first plan with an empty cache, the slider moved four times (each after
  * [PAUSE_MS] looking at the route), and the first plan again in a new session with the cache
- * filled. Writes a report to the file `-Pumweg.timing=<file>` names; skipped without it.
+ * filled. A session opens the cache before its first plan, as the app does when it starts.
+ * Writes a report to the file `-Pumweg.timing=<file>` names; skipped without it.
  * `-Pumweg.timing.walks=walk1,walk4` picks walks.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -172,10 +174,11 @@ class PlanTimingHarness {
         private val overpass = api.newBuilder().readTimeout(OVERPASS_READ_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS).build()
         val router = TimedRouter(ValhallaRouter(api, FakeServices.ROUTER_URL, language = { city.language }))
         private val database = PoiDatabase.open(RuntimeEnvironment.getApplication())
+        private val repository = PoiRepository(database)
         val catalog = TimedCatalog(
             Places(
                 cities = { assets },
-                repository = PoiRepository(database),
+                repository = repository,
                 global = listOf(OverpassPoiSource(overpass, FakeServices.OVERPASS_URL), WikipediaPoiSource(api, FakeServices.WIKI_URL)),
                 fallbackTrees = OverpassTreeSource(overpass, FakeServices.OVERPASS_URL),
                 citySource = { pack, spec -> citySource(pack, spec, api) },
@@ -187,6 +190,8 @@ class PlanTimingHarness {
         private val scope = CoroutineScope(SupervisorJob() + main)
 
         suspend fun open() {
+            // As the app does when it starts (`UmwegApplication`): the cache is opened, and trimmed, long before a plan.
+            withContext(Dispatchers.IO) { repository.purge(olderThan = CACHE_KEPT) }
             vm = withContext(main) {
                 PlanViewModel(FakeGeocoder(), router, FakeLocationSource(), catalog, FakeVisits(), MutableStateFlow(emptySet()), language = { city.language })
             }
@@ -353,6 +358,9 @@ class PlanTimingHarness {
         const val DATABASE = "places.db"
         const val PAUSE_MS = 5_000L
         const val TIMEOUT_NANOS = 240_000_000_000L
+
+        /** What the app keeps of the cache when it starts (`AppContainer.CACHE_KEPT`). */
+        val CACHE_KEPT = 60.days
 
         /** The slider: to +50 %, +80 %, back to +15 % and to +30 %. */
         val SLIDES = listOf(3 to "slider to +50 %", 4 to "slider to +80 %", 1 to "slider to +15 %", 2 to "slider to +30 %")
