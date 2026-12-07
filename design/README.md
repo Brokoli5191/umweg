@@ -7,7 +7,7 @@ Delivered artwork for Umweg. The app build consumes `glyphs/`, `app-icon/` and `
 | `glyphs/` | 34 fill-only, single-color SVGs (names per `docs/ASSETS.md`), drawn by hand by the pen pass. Input for the `importGlyphs` Gradle task. |
 | `glyphs-src/` | Clean, editable stroke versions of the same glyphs (round caps/joins, even width), written from `tools/glyphs/glyph_defs.py`. The hand-drawn look is not in these files: it is added when they are outlined into `glyphs/`. |
 | `app-icon/` | Hand-drawn launcher icon: `foreground.svg` (pen blue), `monochrome.svg` (themed icon), `background.txt`. |
-| `font/hand_regular.ttf` | "Umweg Hand" 1.100 — the owner's handwriting. 315 glyphs for 310 code points: printable ASCII except `{ }`, the Latin-1 letters and ¡ § ¨ © « ° ´ · » ¿ ×, Latin Extended-A except ĸ ŉ Ŋ ŋ ſ, Ș ș Ț ț, ȷ, ẞ, ‐ ‑ – — − ‘ ’ ‚ “ ” „ … €. Digits proportional; tabular with the OpenType feature `tnum`. Specimens next to it. |
+| `font/hand_regular.ttf` | "Umweg Hand" 1.100 — the owner's handwriting. 315 glyphs for 310 code points: printable ASCII except `{ }`, the Latin-1 letters and ¡ § ¨ © « ° ´ · » ¿ ×, Latin Extended-A except ĸ ŉ Ŋ ŋ ſ, Ș ș Ț ț, ȷ, ẞ, ‐ ‑ – — − ‘ ’ ‚ “ ” „ … €. Digits proportional; tabular with the OpenType feature `tnum`. Kerning (GPOS `kern`) for letters and the punctuation next to them, computed from the outlines; digits not kerned. Specimens next to it. |
 | `font/source/` | The two scans, the owner's photo `scan3.jpg` (symbols and accent marks), the 0.100 font `hand_v0.100.ttf`, and intermediate files. |
 | `preview/` | Review sheets (glyphs light/dark, app icon). |
 | `tools/` | Offline Python scripts that produced the above (need numpy, opencv-python, fontTools, Pillow, rsvg-convert; the font also skia-pathops and Pillow with libraqm). **Not part of the app build or CI.** `tools/glyphs/reference/` holds the owner's pen strokes the pen pass is calibrated against. |
@@ -30,7 +30,9 @@ Regenerate the font: `cd tools/font && python3 extract3.py && python3 refine.py 
 `font/source/hand_v0.100.ttf` and writes `font/hand_regular.ttf` (byte for byte the same on every run): letters sized to one
 height per kind and one stroke weight, the drawn symbols and marks added, accented letters composed by one rule, proportional
 digits with their tabular forms behind the OpenType feature `tnum` (`--photo-digits` builds with the digits from the
-photo instead); `specimen.py` writes the specimens (it needs Pillow with libraqm, for the lines set with `tnum`).
+photo instead), and the kerning: class kerning for letter pairs and punctuation next to letters, measured on the outlines,
+values from -150 to +60, every kerned pair checked in the written font to keep its ink 50 units apart. `specimen.py`
+writes the specimens (it needs Pillow with libraqm, which applies the kerning and `tnum`).
 `hand_v0.100.ttf` itself came from the two scans: copy `font/source/*` next to `tools/font/*.py`, run `extract.py`,
 `extract2.py`, `build.py`.
 

@@ -213,6 +213,10 @@ gap closed up, or a stroke fell apart). Such a glyph needs a per-glyph setting.
   (one advance width) come with the OpenType feature `tnum`.
   Not covered: `{ }`, the other Latin-1 signs (`¢ £ ¥ ® ± ÷ ²` …), ĸ ŉ Ŋ ŋ ſ, and everything
   beyond these blocks (Greek, Cyrillic, Vietnamese, …).
+- Kerning (GPOS `kern`, scripts DFLT and latn) for letter pairs and for punctuation next to
+  letters (`. , : ; ' " ‘ ’ ‚ “ ” „ - – — ( ) ? !`), computed from the outlines by `refine.py` as
+  class kerning (an accented letter follows its base letter): −150 to +60 units, the ink of a
+  kerned pair at least 50 units apart. Digits are not kerned.
 - Regenerated from the scans and the owner's photo by `design/tools/font/` (see `design/README.md`).
 - `FontCoverageTest` checks every string resource against the font. A language in another
   script needs an override font in `HandFont.overrides`, named here.

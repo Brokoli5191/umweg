@@ -30,6 +30,24 @@ Needs numpy, opencv-python, fontTools and skia-pathops. The same inputs give the
    photo's digits instead.
 5. Clean-up before spacing: overlaps merged, specks dropped, sliver gaps filled. Metrics:
    ascent and descent cover every glyph, no line gap; OFL license records in the name table.
+6. Kerning (GPOS kern, scripts DFLT and latn), measured on the outlines, for letter pairs and the
+   punctuation next to letters (KERN_PUNCT: period, comma, colon, semicolon, the quotes, hyphen,
+   dashes, parentheses, ? and !). Digits are not kerned, so both kinds of figures keep their
+   widths. A pair's gap is the distance from the first glyph's right edge to the second's left
+   edge, row by row where both have ink, no row counted more than 40 units wider than the
+   narrowest, averaged with the x-height band weighted 1, the band up to the cap height 0.5, the
+   rest 0.25. A letter's edge reaches 36 units up and down (a thin bar counts as a stroke); a
+   punctuation mark counts as a block, flat at its extremes, over its rows and 120 units around
+   them. The normal gap is the median of nn no oo HH HO (99). A gap more than 50 units wider than
+   normal is closed, from 100 units on fully to the normal gap, linearly between; one more than 40
+   units narrower is opened. Values are multiples of 5, rounded towards less kerning, between -150
+   and +60; below 15 they are dropped. Class kerning: an accented letter follows its base letter
+   (accented i and j the dotless letter they are drawn on); a letter without a decomposition (AE, D
+   with bar, L with stroke, ...) joins its base letter on a side only where its outline there is
+   the base letter's. The ink of a pair never comes closer than 50 units: a class value stops
+   there, and a pair where a mark or a bar comes closer gets its own value (a glyph pair, which
+   wins over the class pair), up to +60 where marks overhang into each other even without kerning.
+   The written font is read back and every kerned pair checked against its outlines.
 """
 import json, math, sys
 from pathlib import Path
@@ -463,7 +481,7 @@ def side(ch):
 
 def write_font(glyphs, cmap, path, names=None, features=None):
     """glyphs: name -> (contours, advance or None, lsb or None); None = from the bbox and side().
-    features: OpenType feature code (feaLib syntax) for GSUB."""
+    features: OpenType feature code (feaLib syntax) for GSUB and GPOS."""
     order = ['.notdef', 'space'] + sorted(n for n in glyphs if n not in ('.notdef', 'space'))
     glyf, hmtx = {}, {}
     nd = [(np.array([[60, 0], [60, 700], [440, 700], [440, 0]], float), np.ones(4, bool)),
@@ -1060,12 +1078,275 @@ def glyph_name(ch):
 
 
 def tnum_features(digits):
-    """GSUB in feaLib syntax: the feature tnum swaps each digit for its tabular form, for the
-    default script (a run of digits is script Common) and for Latin."""
+    """GSUB in feaLib syntax: the feature tnum swaps each digit for its tabular form."""
     plain = ' '.join(glyph_name(d) for d in digits)
     tabular = ' '.join(glyph_name(d) + '.tnum' for d in digits)
-    return ('languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n\n'
-            f'feature tnum {{\n    sub [{plain}] by [{tabular}];\n}} tnum;\n')
+    return f'feature tnum {{\n    sub [{plain}] by [{tabular}];\n}} tnum;\n'
+
+
+# ------------------------------------------------------------------ 6. kerning
+# Each glyph is cut into rows KERN_RES units high; per row, the left and the right edge of its ink.
+
+KERN_PUNCT = ".,:;'\"‘’‚„-–—()?!"   # “ ” are the glyph of "
+# letters without a decomposition that may share a base letter's class: (left side, right side)
+KERN_LIKE = {'Æ': 'AE', 'æ': 'ae', 'Œ': 'OE', 'œ': 'oe', 'Ĳ': 'IJ', 'ĳ': 'ij', 'Ø': 'OO', 'ø': 'oo',
+             'Ł': 'LL', 'ł': 'll', 'Ŀ': 'LL', 'ŀ': 'll', 'Đ': 'DD', 'đ': 'dd', 'Ħ': 'HH', 'ħ': 'hh',
+             'Ŧ': 'TT', 'ŧ': 'tt', 'ı': 'ii', 'ȷ': 'jj'}
+KERN_RES = 4.0
+KERN_TOP, KERN_BOTTOM = 940.0, -340.0     # the rows cover every glyph
+KERN_GROW = 36           # a letter's edge also counts this far above and below it: a thin bar counts as a stroke
+KERN_GROW_PUNCT = 120    # the rows this far above and below a punctuation mark count: the letter's ink beside it
+KERN_DEPTH = 40          # no row counts more than this wider than the pair's narrowest row
+KERN_NORMAL = ('nn', 'no', 'oo', 'HH', 'HO')   # the normal gap is the median of these pairs
+KERN_TOL, KERN_WIDE = 50, 100   # wider than normal by up to TOL: no kern; by WIDE or more: closed to normal
+KERN_TIGHT = 40          # narrower than normal by more than this: opened to normal
+KERN_MIN_DIST = 50       # the ink of a kerned pair never comes closer than this
+KERN_LIMITS = (-150, 60)
+KERN_STEP, KERN_SMALLEST = 5, 15   # values are multiples of STEP; smaller than SMALLEST are dropped
+
+
+def kern_rows(res):
+    n = int((KERN_TOP - KERN_BOTTOM) / res)
+    return KERN_TOP - (np.arange(n) + 0.5) * res     # the height of each row's centre
+
+
+def kern_profile(cs, res=KERN_RES):
+    """(left, right): the left and right edge of the ink in each row, nan where a row is empty.
+    Filled by the nonzero rule, as a rasteriser fills the outline."""
+    n = len(kern_rows(res))
+    left, right = np.full(n, np.nan), np.full(n, np.nan)
+    if not cs:
+        return left, right
+    bx0, by0, bx1, by1 = bbox(cs)
+    assert KERN_BOTTOM < by0 and by1 < KERN_TOP
+    x0 = math.floor(bx0) - 2 * res
+    w = int((bx1 - x0) / res) + 3
+    wind = np.zeros((n, w), np.int32)
+    for q in polys(cs):
+        pts = np.stack([(q[:, 0] - x0) / res - 0.5, (KERN_TOP - q[:, 1]) / res - 0.5], 1)
+        m = np.zeros((n, w), np.uint8)
+        cv2.fillPoly(m, [np.round(pts * 16).astype(np.int32)], 1, lineType=cv2.LINE_8, shift=4)
+        wind += m.astype(np.int32) * (1 if signed_area(q) > 0 else -1)
+    ink = wind != 0
+    has = ink.any(1)
+    left[has] = x0 + ink[has].argmax(1) * res
+    right[has] = x0 + (w - ink[has][:, ::-1].argmax(1)) * res
+    return left, right
+
+
+def kern_grown(edge, reach, res, fn):
+    """The edge seen from beside: in each row the furthest edge (fn = np.fmax for a right edge,
+    np.fmin for a left one) within reach above or below."""
+    out = edge.copy()
+    for d in range(1, int(reach / res) + 1):
+        for sh in (np.r_[edge[d:], [np.nan] * d], np.r_[[np.nan] * d, edge[:-d]]):
+            out = fn(out, sh)
+    return out
+
+
+def kern_dilated(right, radius, res):
+    """The right edge grown by a disk of the radius: in each row the furthest x within the radius
+    of the ink. Rows are res high, so a row d rows away may be (d - 1) * res away."""
+    r = np.where(np.isnan(right), -np.inf, right)
+    out = r.copy()
+    for d in range(1, int(radius / res) + 2):
+        dx = math.sqrt(max(radius ** 2 - ((d - 1) * res) ** 2, 0.0))
+        for sh in (np.r_[r[d:], [-np.inf] * d], np.r_[[-np.inf] * d, r[:-d]]):
+            out = np.maximum(out, sh + dx)
+    return np.maximum(out, r + radius)
+
+
+def kern_closest(dil_a, adv_a, left_b):
+    """The smallest kern (most negative) that keeps the second glyph's ink outside dil_a."""
+    v = dil_a - left_b
+    v = v[np.isfinite(v)]
+    return float(v.max() - adv_a) if len(v) else -math.inf
+
+
+def kern_round(k):
+    return KERN_STEP * math.ceil(k / KERN_STEP - 1e-9)    # towards less kerning or more room
+
+
+def kerning(G, chars):
+    """Kerning for the pairs letter-letter, letter-punctuation and punctuation-letter of chars.
+    Returns (class pairs {(first key, second key): value}, exceptions {(first, second): value},
+    first classes {key: members}, second classes {key: members}, the normal gap)."""
+    res = KERN_RES
+    rows = kern_rows(res)
+    weight_row = np.where((rows >= 0) & (rows <= XH), 1.0, np.where((rows > XH) & (rows <= CAP), 0.5, 0.25))
+    punct = [c for c in chars if c in KERN_PUNCT]
+    letters = [c for c in chars if c.isalpha()]
+    adv = {c: round(G[c][1]) for c in chars}
+    prof = {c: kern_profile(G[c][0]) for c in chars}
+    dil = {c: kern_dilated(prof[c][1], KERN_MIN_DIST + res, res) for c in chars}
+    # what the gap is measured on: the rows (a letter's ink; a punctuation mark's ink and
+    # KERN_GROW_PUNCT around it) and the edges there (a letter's grown by KERN_GROW; a mark counts
+    # as a block, flat at its extremes, so a comma's slant or a parenthesis's hollow does not count)
+    seen = {}
+    for c in chars:
+        left, right = prof[c]
+        if c in punct:
+            mask = ~np.isnan(kern_grown(left, KERN_GROW_PUNCT, res, np.fmin))
+            seen[c] = (mask, np.where(mask, np.nanmin(left), np.nan), np.where(mask, np.nanmax(right), np.nan))
+        else:
+            seen[c] = (~np.isnan(left), kern_grown(left, KERN_GROW, res, np.fmin), kern_grown(right, KERN_GROW, res, np.fmax))
+
+    def gap(a, b):
+        m = seen[a][0] & seen[b][0]
+        g = adv[a] + seen[b][1][m] - seen[a][2][m]
+        ok = np.isfinite(g)
+        if not ok.any():
+            return None
+        g, w = g[ok], weight_row[m][ok]
+        g = np.minimum(g, g.min() + KERN_DEPTH)
+        return float((g * w).sum() / w.sum())
+
+    def closest(a, b):
+        return kern_closest(dil[a], adv[a], prof[b][0])
+
+    # classes: a letter follows its base letter; one without a decomposition joins a base letter
+    # on a side only where its outline on that side is the base letter's
+    def same_side(c, base, side_):
+        if side_ == 0:
+            e1, e2 = prof[c][0], prof[base][0]
+        else:
+            e1, e2 = adv[c] - prof[c][1], adv[base] - prof[base][1]
+        both = ~np.isnan(e1) & ~np.isnan(e2)
+        return both.any() and float(np.abs(e1[both] - e2[both]).max()) <= 2 * res
+
+    first, second = {}, {}       # key -> members; first: the glyph's right side, second: its left side
+    for c in letters:
+        d = decompose(c)
+        base = d[0] if d else c
+        if d and base in 'ij' and any(m in ABOVE for m in d[1]):
+            base = {'i': 'ı', 'j': 'ȷ'}[base]          # drawn on the dotless letter (compose)
+        lkey = rkey = base
+        if base in KERN_LIKE:
+            lb, rb = KERN_LIKE[base]
+            lkey = lb if same_side(base, lb, 0) else base
+            rkey = rb if same_side(base, rb, 1) else base
+        second.setdefault(lkey, []).append(c)
+        first.setdefault(rkey, []).append(c)
+    for c in punct:
+        first[c], second[c] = [c], [c]
+    assert all(k in v for k, v in first.items()) and all(k in v for k, v in second.items())
+
+    normal = float(np.median([gap(a, b) for a, b in KERN_NORMAL]))
+    pairs, exceptions = {}, {}
+    for ka in sorted(first, key=ord):
+        for kb in sorted(second, key=ord):
+            if ka in punct and kb in punct:
+                continue
+            g = gap(ka, kb)
+            k = 0
+            if g is not None:
+                excess = g - normal
+                if excess > KERN_TOL:
+                    k = -min(excess, (excess - KERN_TOL) * KERN_WIDE / (KERN_WIDE - KERN_TOL))
+                elif excess < -KERN_TIGHT:
+                    k = -excess
+                k = kern_round(min(max(k, KERN_LIMITS[0]), KERN_LIMITS[1]))
+                if abs(k) < KERN_SMALLEST:
+                    k = 0
+            need = closest(ka, kb)
+            if need > k:                     # never closer than KERN_MIN_DIST
+                k = min(kern_round(need), KERN_LIMITS[1])
+            if k:
+                pairs[(ka, kb)] = k
+            # the members: where one's ink comes closer (a mark, a bar), the pair gets its own value
+            for a in first[ka]:
+                for b in second[kb]:
+                    if (a, b) == (ka, kb):
+                        continue
+                    need = closest(a, b)
+                    if need > k:
+                        exceptions[(a, b)] = min(kern_round(need), KERN_LIMITS[1])
+    return pairs, exceptions, first, second, normal
+
+
+def kern_features(pairs, exceptions, first, second):
+    """GPOS in feaLib syntax: the feature kern, class pairs and their exceptions (glyph pairs,
+    which feaLib puts first, so they win)."""
+    def name(side_, key):
+        return f'@kern{side_}_{glyph_name(key)}'
+
+    out = []
+    for side_, classes, used in ((1, first, {a for a, b in pairs}), (2, second, {b for a, b in pairs})):
+        for key in sorted(used, key=ord):
+            out.append(f"{name(side_, key)} = [{' '.join(glyph_name(c) for c in sorted(classes[key], key=ord))}];")
+    out.append('\nfeature kern {')
+    for (a, b), v in sorted(exceptions.items(), key=lambda p: (ord(p[0][0]), ord(p[0][1]))):
+        out.append(f'    pos {glyph_name(a)} {glyph_name(b)} {v};')
+    for (a, b), v in sorted(pairs.items(), key=lambda p: (ord(p[0][0]), ord(p[0][1]))):
+        out.append(f'    pos {name(1, a)} {name(2, b)} {v};')
+    out.append('} kern;\n')
+    return '\n'.join(out)
+
+
+def kern_check(path, chars):
+    """Reads the font file back and checks every pair of chars that is kerned, as a shaper applies
+    the GPOS, against the outlines in the file (after overlap removal) at half the row height:
+    the two glyphs' ink is at least KERN_MIN_DIST apart, unless the pair is opened as far as
+    KERN_LIMITS allows. Returns {(first, second): (value, closest allowed value)} of the kerned
+    pairs and the set of opened pairs that stay closer."""
+    font = TTFont(str(path))
+    name = {c: font.getBestCmap()[ord(c)] for c in chars}
+    glyf, hmtx = font['glyf'], font['hmtx']
+    res = KERN_RES / 2
+
+    def outline(gn):
+        g = glyf[gn]
+        if g.numberOfContours <= 0:
+            return []
+        coords, ends, flags = g.getCoordinates(glyf)
+        cs, start = [], 0
+        for e in ends:
+            cs.append((np.array(coords[start:e + 1], float), np.array([f & 1 for f in flags[start:e + 1]], bool)))
+            start = e + 1
+        return cs
+
+    prof = {c: kern_profile(outline(name[c]), res) for c in chars}
+    dil = {c: kern_dilated(prof[c][1], KERN_MIN_DIST, res) for c in chars}
+    gpos = font['GPOS'].table
+    lookups = sorted({i for fr in gpos.FeatureList.FeatureRecord if fr.FeatureTag == 'kern'
+                      for i in fr.Feature.LookupListIndex})
+    subtables = []
+    for i in lookups:
+        for st in gpos.LookupList.Lookup[i].SubTable:
+            st = st.ExtSubTable if gpos.LookupList.Lookup[i].LookupType == 9 else st
+            cov = {g: n for n, g in enumerate(st.Coverage.glyphs)}
+            if st.Format == 1:
+                sets = {g: {r.SecondGlyph: getattr(r.Value1, 'XAdvance', 0) or 0 for r in st.PairSet[n].PairValueRecord}
+                        for g, n in cov.items()}
+                subtables.append((1, cov, sets))
+            else:
+                subtables.append((2, cov, st))
+
+    def value(a, b):          # the first subtable that applies decides (OpenType lookup rules)
+        for fmt, cov, st in subtables:
+            if a not in cov:
+                continue
+            if fmt == 1:
+                if b in st[a]:
+                    return st[a][b]
+                continue
+            rec = st.Class1Record[st.ClassDef1.classDefs.get(a, 0)].Class2Record[st.ClassDef2.classDefs.get(b, 0)]
+            return getattr(rec.Value1, 'XAdvance', 0) or 0
+        return 0
+
+    kerned, closer = {}, set()
+    for a in chars:
+        for b in chars:
+            if a in KERN_PUNCT and b in KERN_PUNCT:
+                continue
+            v = value(name[a], name[b])
+            need = kern_closest(dil[a], hmtx[name[a]][0], prof[b][0])
+            if v:
+                kerned[(a, b)] = (v, need)
+            if need > v:
+                assert v == KERN_LIMITS[1], f'kerning {a}{b} {v}: ink closer than {KERN_MIN_DIST} (needs {need:.0f})'
+                closer.add((a, b))
+    return kerned, closer
 
 
 def main():
@@ -1082,10 +1363,21 @@ def main():
         glyphs[glyph_name(d) + '.tnum'] = (cs, adv, None)
     for ch in list(G) + ['“', '”', '‐', '‑']:
         cmap[ord(ch)] = glyph_name(shared.get(ch, ch))
-    asc, desc = write_font(glyphs, cmap, out, features=tnum_features(sorted(tnum)))
+    chars = [ch for ch in G if ch not in shared and (ch.isalpha() or ch in KERN_PUNCT)]
+    pairs, exceptions, first, second, normal = kerning(G, chars)
+    # both features for the default script (a run of digits is script Common) and for Latin
+    fea = ('languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n\n' +
+           kern_features(pairs, exceptions, first, second) + '\n' + tnum_features(sorted(tnum)))
+    asc, desc = write_font(glyphs, cmap, out, features=fea)
+    kerned, closer = kern_check(out, chars)
+    values = sorted(set(pairs.values()) | set(exceptions.values()))
     print(f'{out.name}: {len(glyphs) + 2} glyphs, {len(cmap)} code points, ascent {asc}, descent {desc}, '
           f'stroke {STROKE:.1f}; digits ' + ' '.join(f'{d}:{round(G[d][1])}' for d in sorted(tnum)) +
           f', tabular (tnum) {round(tnum["0"][1])}')
+    print(f'kern: normal gap {normal:.0f}; {len(pairs)} class pairs of '
+          f'{len({a for a, b in pairs})} x {len({b for a, b in pairs})} classes, {len(exceptions)} glyph pairs; '
+          f'values {values[0]}..{values[-1]}; {len(kerned)} glyph pairs kerned in all, ink at least '
+          f'{KERN_MIN_DIST} apart' + (f' except {len(closer)} opened by {KERN_LIMITS[1]}' if closer else ''))
 
 
 if __name__ == '__main__':
