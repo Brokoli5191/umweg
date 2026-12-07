@@ -63,7 +63,7 @@ class PoiRepository internal constructor(
      * [forgetFailures]. A cancelled load is no failure.
      *
      * @param skip true for the box of a cell that need not be asked for (another source has it
-     *   all); a block holds such a cell only when it has others to ask for. Not for whole sources.
+     *   all); such a cell is not asked for. Not for whole sources.
      */
     suspend fun load(source: PoiSource, box: BoundingBox, languages: List<String>, skip: (BoundingBox) -> Boolean = { false }): Loaded {
         val key = "${source.id}|${languages.joinToString(",")}"

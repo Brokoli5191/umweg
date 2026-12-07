@@ -169,11 +169,11 @@ class PoiRepositoryTest {
     fun cellsTheCallerSkipsAreNotAskedFor() = runTest {
         val source = FakeSource()
         val area = BoundingBox(south = 48.2001, west = 16.3601, north = 48.2199, east = 16.3799)
-        // The cell 48.20–48.21, 16.36–16.37 is skipped; a block with others to ask for still covers it.
+        // The cell 48.20–48.21, 16.36–16.37 is skipped: the other three are asked for in two rectangles without it.
         val loaded = repository.load(source, area, listOf("de")) { cell -> cell.south < 48.205 && cell.west < 16.365 }
         assertFalse(loaded.failed)
-        assertEquals(1, source.boxes.size)
-        assertEquals(0.02, source.boxes.single().north - source.boxes.single().south, 1e-9)
+        assertEquals(2, source.boxes.size)
+        assertTrue(source.boxes.none { it.south < 48.205 && it.west < 16.365 })
         val none = FakeSource()
         repository.load(none, area, listOf("de")) { true }
         assertEquals(0, none.attempts.size)
@@ -262,16 +262,18 @@ class PoiRepositoryTest {
     fun aLargeAreaIsAskedForInBlocksAndOnlyWhereMissing() = runTest {
         val source = FakeSource()
         repository.load(source, box, listOf("de"))
-        // 3 × 3 cells with blocks of at most 2 × 2: four requests, one of them covering the
-        // cell from before again.
+        // 3 × 3 cells around the one from before, with blocks of at most 2 × 2: the square at the
+        // south west lacks the cell from before, so it is two rectangles; five requests, none of
+        // them for that cell again.
         val large = BoundingBox(south = 48.195, west = 16.365, north = 48.215, east = 16.385)
         repository.load(source, large, listOf("de"))
-        assertEquals(5, source.boxes.size)
+        assertEquals(6, source.boxes.size)
         source.boxes.drop(1).forEach { b ->
             assertTrue(b.north - b.south <= 0.02 + 1e-9 && b.east - b.west <= 0.02 + 1e-9)
+            assertFalse(LatLon(48.205, 16.375) in b)
         }
         repository.load(source, large, listOf("de"))
-        assertEquals(5, source.boxes.size)
+        assertEquals(6, source.boxes.size)
     }
 
     @Test

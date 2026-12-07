@@ -72,20 +72,46 @@ internal object Cells {
     }
 
     /**
-     * [cells] grouped into rectangles of at most [maxCells] × [maxCells]; rectangles without any
-     * of [cells] are left out. A rectangle may hold cells that are still fresh; they are fetched
-     * again with it.
+     * [cells] as rectangles of at most [maxCells] × [maxCells] that hold only [cells]: the area
+     * is cut into squares of that size, and the cells of a square, where they do not fill it,
+     * into runs along each row, a run merged with the same run in the rows below. So cells
+     * that are still fresh, around or inside the ones asked for, are not fetched again.
      */
     fun blocks(cells: Collection<Long>, maxCells: Int): List<Block> {
         if (cells.isEmpty()) return emptyList()
         val wanted = cells.toSet()
-        val rows = cells.map { it / COLUMNS }
-        val columns = cells.map { it % COLUMNS }
+        val rows = wanted.map { it / COLUMNS }
+        val columns = wanted.map { it % COLUMNS }
         return (rows.min()..rows.max()).chunked(maxCells).flatMap { r ->
-            (columns.min()..columns.max()).chunked(maxCells).mapNotNull { c ->
-                val all = r.flatMap { row -> c.map { column -> of(row, column) } }
-                if (all.none { it in wanted }) null else Block(bounds(all), all)
-            }
+            (columns.min()..columns.max()).chunked(maxCells).flatMap { c -> rectangles(r, c, wanted) }
         }
+    }
+
+    /** The cells of [wanted] in the rows [rows] and columns [columns], as rectangles in the order of their first row. */
+    private fun rectangles(rows: List<Long>, columns: List<Long>, wanted: Set<Long>): List<Block> {
+        val done = mutableListOf<Block>()
+        // A run of columns, by its first and last, with the rows it spans so far.
+        val open = LinkedHashMap<Pair<Long, Long>, MutableList<Long>>()
+        fun close(run: Pair<Long, Long>, spanned: List<Long>) {
+            val all = spanned.flatMap { row -> (run.first..run.second).map { column -> of(row, column) } }
+            done += Block(bounds(all), all)
+        }
+        for (row in rows) {
+            val runs = mutableListOf<Pair<Long, Long>>()
+            var first: Long? = null
+            for (column in columns) {
+                if (of(row, column) in wanted) {
+                    if (first == null) first = column
+                } else if (first != null) {
+                    runs += first to column - 1
+                    first = null
+                }
+            }
+            if (first != null) runs += first to columns.last()
+            for (run in open.keys.toList()) if (run !in runs) close(run, open.remove(run)!!)
+            for (run in runs) open.getOrPut(run) { mutableListOf() } += row
+        }
+        for ((run, spanned) in open) close(run, spanned)
+        return done.sortedWith(compareBy<Block> { it.cells.first() / COLUMNS }.thenBy { it.cells.first() % COLUMNS })
     }
 }
