@@ -57,6 +57,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
@@ -242,7 +245,12 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
         }
         // Names: no hyphens, they are read as they are.
         stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], uiLanguageCode()), LocalContext.current.resources)?.let {
-            Text(it.breakableAtHyphens(), style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None))
+            // The zero-width space is for the line breaking only; a screen reader gets the name as it is.
+            Text(
+                it.breakableAtHyphens(),
+                modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(it) },
+                style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None),
+            )
         }
         Spacer(Modifier.height(4.dp))
         Column {
