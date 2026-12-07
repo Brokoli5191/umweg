@@ -1,5 +1,7 @@
 package app.brokoli5191.umweg.core.design.stop
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,18 +33,33 @@ class FailedPictureTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
+    private fun failing() = Poi(
+        "p", Category.Fountain, LatLon(48.0, 16.0), Attribution(SourceKind.OpenStreetMap), name = "Tarnwick",
+        image = Image("file:///nonexistent/umweg/picture.jpg", license = "CC BY-SA 4.0", credit = "A. Writer"),
+    )
+
+    @Test
+    fun theCreditMatcherFindsTheCreditOfAPictureThatHasNotFailed() {
+        val stop = failing()
+        val credit = context.getString(R.string.stop_picture_by, "A. Writer")
+        fun credits() = compose.onAllNodesWithText(credit, substring = true).fetchSemanticsNodes().size
+
+        // Control: in inspection mode no picture is composed, so none can fail, and the credit is
+        // there exactly once. It shows that the credit matcher finds what is on screen.
+        compose.setContent { UmwegTheme { CompositionLocalProvider(LocalInspectionMode provides true) { StopDetails(stop) } } }
+        assertEquals("the credit, while the picture has not failed", 1, credits())
+    }
+
     @Test
     fun aPictureThatFailsToLoadTakesItsBoxAndItsCreditAway() {
-        val stop = Poi(
-            "p", Category.Fountain, LatLon(48.0, 16.0), Attribution(SourceKind.OpenStreetMap), name = "Tarnwick",
-            image = Image("file:///nonexistent/umweg/picture.jpg", license = "CC BY-SA 4.0", credit = "A. Writer"),
-        )
-        compose.setContent { UmwegTheme { StopDetails(stop) } }
-        val picture = context.getString(R.string.stop_picture_of, "tarnwick")
+        val stop = failing()
         val credit = context.getString(R.string.stop_picture_by, "A. Writer")
+        val picture = context.getString(R.string.stop_picture_of, stop.title(context.resources))
+        compose.setContent { UmwegTheme { StopDetails(stop) } }
+        // Fails with a timeout if the credit stays: the load fails at some point, not at once.
         compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithContentDescription(picture).fetchSemanticsNodes().isEmpty()
+            compose.onAllNodesWithText(credit, substring = true).fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithContentDescription(picture).fetchSemanticsNodes().isEmpty()
         }
-        assertEquals(0, compose.onAllNodesWithText(credit, substring = true).fetchSemanticsNodes().size)
     }
 }
