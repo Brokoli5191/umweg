@@ -12,7 +12,12 @@
      color another library ships in a values file (MapLibre's), the app's own does.
 
      MapLibre also uses the color as the fallback for the attribution icon's tint and for
-     colorPrimary, which the app sets itself; both are read through the same themed context. -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
+     colorPrimary, which the app sets itself; both are read through the same themed context.
+
+     Lint looks for uses in the app's own code and resources only, so it takes the color for
+     unused. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedResources">
     <item android:color="?attr/umwegPen" />
 </selector>
