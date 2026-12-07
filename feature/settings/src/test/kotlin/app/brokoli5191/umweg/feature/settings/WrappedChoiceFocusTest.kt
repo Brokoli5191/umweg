@@ -25,6 +25,7 @@ import app.brokoli5191.umweg.core.data.settings.Appearance
 import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Category
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -106,6 +107,17 @@ class WrappedChoiceFocusTest {
                     settle()
                     val after = root()
                     val neighbour = compose.onNode(hasText(other)).fetchSemanticsNode().boundsInRoot
+                    val mine = compose.onNode(hasText(target)).fetchSemanticsNode().boundsInRoot
+                    val ink = look.colors.ink
+                    var under = 0
+                    for (y in mine.bottom.toInt() until minOf(after.height, mine.bottom.toInt() + 10)) {
+                        for (x in mine.left.toInt() until mine.right.toInt()) {
+                            val p = after.getPixel(x, y)
+                            if (before.getPixel(x, y) != p && abs(((p shr 16) and 255) - (ink.red * 255).toInt()) <= 40 && abs(((p shr 8) and 255) - (ink.green * 255).toInt()) <= 40 && abs((p and 255) - (ink.blue * 255).toInt()) <= 40) under++
+                        }
+                    }
+                    // Whole ring: half the choice's width in ink under it at the least, also where the focus scrolled it to the page's edge.
+                    val needed = mine.width.toInt() / 2
                     var changed = 0
                     for (y in neighbour.top.toInt() until neighbour.bottom.toInt()) {
                         for (x in neighbour.left.toInt() until neighbour.right.toInt()) {
@@ -113,6 +125,7 @@ class WrappedChoiceFocusTest {
                         }
                     }
                     assertEquals("$look ${if (direction) "rtl" else "ltr"}: focus on '$target' changed pixels of '$other'", 0, changed)
+                    assertTrue("$look ${if (direction) "rtl" else "ltr"}: '$target' has $under ring pixels under it, wanted $needed", under >= needed)
                     tested++
                 }
             }
