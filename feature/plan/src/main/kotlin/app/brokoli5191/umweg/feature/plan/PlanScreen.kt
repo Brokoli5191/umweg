@@ -259,7 +259,9 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             ) {
                 // The header scrolls with the rest, so that the summary at the bottom keeps its room at a large font.
                 val scroll = rememberScrollState()
-                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, PanelEndRoom).verticalScroll(scroll)) {
+                // Only the panel's body ends with the room; the suggestions end at the last row.
+                val endRoom = if (state.editing == null && panelShown) PanelEndRoom else 0.dp
+                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, endRoom).verticalScroll(scroll)) {
                     PlanHeader(state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height }, compact = true)
                     if (state.editing != null) {
                         Suggestions(state, onPick, maxHeight = suggestionsRoom, modifier = Modifier.padding(horizontal = 12.dp))
