@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ripple
@@ -39,6 +37,7 @@ import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -77,10 +76,8 @@ sealed interface InkFocusShape {
  * control. A control at the very end of a scrolling area's content has nothing to scroll to: leave
  * [InkFocusRingOutset] and a little more of room after it.
  */
-fun Modifier.inkFocusRing(interactionSource: InteractionSource, color: Color, shape: InkFocusShape): Modifier {
-    val inView = BringIntoViewRequester()
-    return this.bringIntoViewRequester(inView) then InkFocusRingElement(interactionSource, color, shape, inView)
-}
+fun Modifier.inkFocusRing(interactionSource: InteractionSource, color: Color, shape: InkFocusShape): Modifier =
+    this then InkFocusRingElement(interactionSource, color, shape)
 
 private val RingWidth = 2.dp
 private val PillWobble = 1.2.dp
@@ -95,11 +92,10 @@ private data class InkFocusRingElement(
     val interactionSource: InteractionSource,
     val color: Color,
     val shape: InkFocusShape,
-    val inView: BringIntoViewRequester,
 ) : ModifierNodeElement<InkFocusRingNode>() {
-    override fun create() = InkFocusRingNode(interactionSource, color, shape, inView)
+    override fun create() = InkFocusRingNode(interactionSource, color, shape)
 
-    override fun update(node: InkFocusRingNode) = node.update(interactionSource, color, shape, inView)
+    override fun update(node: InkFocusRingNode) = node.update(interactionSource, color, shape)
 
     override fun InspectorInfo.inspectableProperties() {
         name = "inkFocusRing"
@@ -112,7 +108,6 @@ private class InkFocusRingNode(
     private var interactionSource: InteractionSource,
     private var color: Color,
     private var shape: InkFocusShape,
-    private var inView: BringIntoViewRequester,
 ) : Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode {
     private var focused = false
     private var bounds = IntSize.Zero
@@ -123,10 +118,9 @@ private class InkFocusRingNode(
 
     override fun onAttach() = collect()
 
-    fun update(interactionSource: InteractionSource, color: Color, shape: InkFocusShape, inView: BringIntoViewRequester) {
+    fun update(interactionSource: InteractionSource, color: Color, shape: InkFocusShape) {
         val sourceChanged = this.interactionSource != interactionSource
         this.interactionSource = interactionSource
-        this.inView = inView
         this.color = color
         this.shape = shape
         if (sourceChanged) {
@@ -161,7 +155,7 @@ private class InkFocusRingNode(
         val size = bounds
         val outset = with(requireDensity()) { InkFocusRingOutset.toPx() }
         val ring = Rect(-outset, -outset, size.width + outset, size.height + outset)
-        coroutineScope.launch { inView.bringIntoView(ring) }
+        coroutineScope.launch { bringIntoView { ring } }
     }
 
     override fun ContentDrawScope.draw() {
