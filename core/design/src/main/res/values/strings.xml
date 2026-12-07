@@ -63,7 +63,7 @@
          set on a line of its own, with no separator, where they do not. No-break spaces keep it
          with its neighbors. -->
     <string name="parts_separator">&#160;·&#160;</string>
-    <!-- The text comes from another source than the place. %1$s is that source with its license, e.g. "Wikipedia · CC BY-SA 4.0". -->
+    <!-- The text comes from another source than the place. %1$s is that source, e.g. "Wikipedia"; its license is a part of its own. -->
     <string name="stop_text_from">text: %1$s</string>
     <!-- Credit for the picture: %1$s is its author. -->
     <string name="stop_picture_by">picture: %1$s</string>
