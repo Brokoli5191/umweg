@@ -31,6 +31,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *
  * @param language the app language (ISO 639). Valhalla has it as an alias ("de" for de-DE) or
  *   answers in English, which is the fallback the spec asks for.
+ * @param costing the costing options of every walk, the direct one as well as the walk
+ *   through the stops, so that the extra time is the stops' alone.
  * @param minInterval the least time from the start of one request to the start of the next:
  *   the public FOSSGIS instance allows one a second, and the rest is a margin, as two requests
  *   may take different times to get there.
@@ -39,6 +41,7 @@ class ValhallaRouter(
     private val client: Call.Factory,
     baseUrl: String,
     private val language: () -> String,
+    private val costing: PedestrianCosting = PedestrianCosting(),
     minInterval: Duration = 1.2.seconds,
 ) : Router {
     private val endpoint: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegment("route").build()
@@ -54,6 +57,7 @@ class ValhallaRouter(
                 ValhallaLocation(w.position.lat, w.position.lon, if (w.passThrough && inner) "via" else "break")
             },
             language = language(),
+            costingOptions = ValhallaCostingOptions(pedestrian = costing),
         )
         val request = Request.Builder()
             .url(endpoint)
@@ -157,10 +161,15 @@ private const val METERS_PER_MILE = 1_609.344
 private class ValhallaRequest(
     val locations: List<ValhallaLocation>,
     val costing: String = "pedestrian",
+    @SerialName("costing_options") val costingOptions: ValhallaCostingOptions,
     val units: String = "kilometers",
     val language: String,
     @SerialName("directions_type") val directionsType: String = "instructions",
 )
+
+/** `costing_options`, keyed by costing (api/route/api-reference, "Costing options"). */
+@Serializable
+private class ValhallaCostingOptions(val pedestrian: PedestrianCosting)
 
 @Serializable
 private class ValhallaLocation(val lat: Double, val lon: Double, val type: String)

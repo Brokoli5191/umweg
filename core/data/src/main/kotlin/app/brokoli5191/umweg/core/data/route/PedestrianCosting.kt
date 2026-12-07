@@ -1,0 +1,35 @@
+package app.brokoli5191.umweg.core.data.route
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * Options of Valhalla's `pedestrian` costing, sent with every walk, the direct one included
+ * (docs/DATA_SOURCES.md). The defaults lean a walk towards footpaths and living streets: through
+ * a park, a pedestrian zone or a courtyard where that costs little, rather than along a street.
+ * Valhalla has no option against big roads for pedestrians.
+ *
+ * @property walkwayFactor multiplies the cost of footways (`highway=footway` that is neither a
+ *   sidewalk nor a crossing). Below 1 favours them; Valhalla's default is 1.
+ * @property useLivingStreets how willing the walk is to take living streets, 0 to 1. Above 0.5
+ *   favours them (1 multiplies their cost by 0.8); Valhalla's default for walking is 0.6.
+ */
+@Serializable
+data class PedestrianCosting(
+    @SerialName("walkway_factor") val walkwayFactor: Double = WALKWAY_FACTOR,
+    @SerialName("use_living_streets") val useLivingStreets: Double = USE_LIVING_STREETS,
+) {
+    companion object {
+        /**
+         * On 15 short walks in a dense city, 0.6 made some of them a tenth longer for little more
+         * green, and 0.8 left most of them as they were.
+         */
+        const val WALKWAY_FACTOR = 0.7
+
+        /**
+         * With footways favoured more (0.6) and living streets not, one walk went a quarter longer
+         * through a pedestrian zone; with them favoured, it took the living street on its way.
+         */
+        const val USE_LIVING_STREETS = 1.0
+    }
+}

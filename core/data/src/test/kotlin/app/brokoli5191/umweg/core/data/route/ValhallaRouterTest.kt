@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -54,6 +55,31 @@ class ValhallaRouterTest {
         assertEquals("kilometers", body.string("units"))
         // Only inner points can be passed through; the ends are always stops.
         assertEquals(listOf("break", "via", "break"), body["locations"]!!.jsonArray.map { it.jsonObject.string("type") })
+    }
+
+    @Test
+    fun theDirectWalkAndTheWalkThroughStopsFavourFootwaysAndLivingStreets() = runTest {
+        repeat(2) { server.enqueue(MockResponse.Builder().code(200).body(fixture("valhalla/valhalla_route_de.json")).build()) }
+        router.route(listOf(Waypoint(start), Waypoint(destination)))
+        router.route(listOf(Waypoint(start), Waypoint(LatLon(48.2, 16.35), passThrough = true), Waypoint(destination)))
+
+        repeat(2) {
+            val pedestrian = pedestrianOptions(server.takeRequest().body!!.utf8())
+            assertEquals(setOf("walkway_factor", "use_living_streets"), pedestrian.keys)
+            assertEquals(PedestrianCosting.WALKWAY_FACTOR, pedestrian.getValue("walkway_factor").jsonPrimitive.double, 0.0)
+            assertEquals(PedestrianCosting.USE_LIVING_STREETS, pedestrian.getValue("use_living_streets").jsonPrimitive.double, 0.0)
+        }
+    }
+
+    @Test
+    fun otherCostingOptionsCanBeGiven() = runTest {
+        val plain = ValhallaRouter(OkHttpClient(), server.url("/").toString(), language = { "de" }, costing = PedestrianCosting(walkwayFactor = 1.0, useLivingStreets = 0.6))
+        server.enqueue(MockResponse.Builder().code(200).body(fixture("valhalla/valhalla_route_de.json")).build())
+        plain.route(listOf(Waypoint(start), Waypoint(destination)))
+
+        val pedestrian = pedestrianOptions(server.takeRequest().body!!.utf8())
+        assertEquals(1.0, pedestrian.getValue("walkway_factor").jsonPrimitive.double, 0.0)
+        assertEquals(0.6, pedestrian.getValue("use_living_streets").jsonPrimitive.double, 0.0)
     }
 
     @Test
@@ -151,4 +177,10 @@ class ValhallaRouterTest {
     }
 
     private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
+
+    private fun pedestrianOptions(body: String): JsonObject {
+        val json = Json.parseToJsonElement(body).jsonObject
+        assertEquals("pedestrian", json.string("costing"))
+        return json.getValue("costing_options").jsonObject.getValue("pedestrian").jsonObject
+    }
 }
