@@ -107,7 +107,7 @@ gets no request from the app until that time has passed (at most an hour;
   the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
   areas of the active city packs that have a tree inventory: cells wholly inside such an area
   are not asked for, and the OSM trees that fall inside one are dropped.
-- Stumbling stones (`memorial=stolperstein`) at one address become one stop. The address comes
+- Stumbling stones (`memorial=stolperstein`) at one address become one place, never a stop, shown only within 15 m of the route. The address comes
   from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
   `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
   common of these tags (on about half of all stones in taginfo, 2026-12-05): "Grindelallee 132"

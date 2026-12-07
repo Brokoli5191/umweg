@@ -6,15 +6,13 @@ the owner decides.
 - **Remember the last camera.** The plan map could open where it was left instead of the
   world view while the first location fix is pending.
 - **One stop per spot.** Places that stand together, such as several plaques on one
-  building, are not duplicates (they have different names). Since 1.0.0 the Stolpersteine at
-  one address are one stop, and a place within 30 m of a stop already chosen is not chosen,
-  so they no longer fill a walk; but the walk passes the others without a word. Showing them
-  as one stop would name them. Along a street with many houses the stones can still fill a
-  walk, one stop every 30 m or so: a cap per walk, a lower weight or a switch for them would
-  help. The distances of the
-  bundling (50 m for one address, 10 m and at most 8 stones without one) could come from the
-  city pack, since in Berlin a stone can lie 0.1 m from one of another address, and a bundle's
-  sheet could open the stones' inscriptions as a list.
+  building, are not duplicates (they have different names). A place within 30 m of a stop
+  already chosen is not chosen, so they do not fill a walk. Stumbling stones are settled
+  since 1.2.0: they are never a stop, and the map shows only those within 15 m of the route
+  (`STONE_ON_ROUTE_METERS`), as one place per address (50 m for one address, 10 m and at most
+  8 stones without one). What is left: those distances could come from the city pack, since in
+  Berlin a stone can lie 0.1 m from one of another address; and a bundle's sheet could open the
+  stones' inscriptions as a list.
 - **Name mixed avenues by their genus.** A stretch is named by its species only when its
   trees are of one kind. Rows of three kinds of lime could still read "Tilia".
 - **Find the stop that makes a walk too long.** When the router's walk is longer than the
