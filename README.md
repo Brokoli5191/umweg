@@ -14,7 +14,7 @@ hand, and all its text is in a font made from the author's handwriting, except o
 in the license texts.
 
 <p align="center">
-  <img src="docs/images/hero.png" width="300" alt="Umweg's plan screen: a walk of 2 km through Vienna to the Votivkirche, drawn in blue ink on a paper-coloured map, with the direct way dashed beside it and eight hand-drawn stops along it. The detour control below is set to +50 %, and the walk takes 27 minutes, 8 more than the direct way.">
+  <img src="docs/images/hero.png" width="300" alt="Umweg's plan screen, its text in handwriting: a walk of 1.9 km through Vienna to the Votivkirche, drawn in blue ink on a paper-coloured map, with the direct way dashed beside it and eight hand-drawn stops along it. The detour control below is set to +50 %, and the walk takes 25 minutes, 7 more than the direct way.">
 </p>
 
 ## What it does
