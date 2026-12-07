@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ripple
@@ -24,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,8 +35,12 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
@@ -64,9 +71,16 @@ sealed interface InkFocusShape {
  * nor thins. Draws in front of the control and past its bounds, so put it before any `clip`.
  * Use the same [interactionSource] for the control's `clickable`, `selectable` or `toggleable`,
  * with [InkPressIndication] as its indication.
+ *
+ * When the control gets the focus, its bounds grown by [InkFocusRingOutset] are brought into view,
+ * so that a scrolling area, which clips at its viewport, shows the whole ring and not only the
+ * control. A control at the very end of a scrolling area's content has nothing to scroll to: leave
+ * [InkFocusRingOutset] and a little more of room after it.
  */
-fun Modifier.inkFocusRing(interactionSource: InteractionSource, color: Color, shape: InkFocusShape): Modifier =
-    this then InkFocusRingElement(interactionSource, color, shape)
+fun Modifier.inkFocusRing(interactionSource: InteractionSource, color: Color, shape: InkFocusShape): Modifier {
+    val inView = BringIntoViewRequester()
+    return this.bringIntoViewRequester(inView) then InkFocusRingElement(interactionSource, color, shape, inView)
+}
 
 private val RingWidth = 2.dp
 private val PillWobble = 1.2.dp
@@ -74,14 +88,18 @@ private val PillWobble = 1.2.dp
 /** How far outside the bounds the ring's centre line runs. */
 private val RingOffset = 1.dp
 
+/** How far past a control's bounds its focus ring reaches, at most: the room it needs round it. */
+val InkFocusRingOutset: Dp = RingOffset + PillWobble + RingWidth / 2
+
 private data class InkFocusRingElement(
     val interactionSource: InteractionSource,
     val color: Color,
     val shape: InkFocusShape,
+    val inView: BringIntoViewRequester,
 ) : ModifierNodeElement<InkFocusRingNode>() {
-    override fun create() = InkFocusRingNode(interactionSource, color, shape)
+    override fun create() = InkFocusRingNode(interactionSource, color, shape, inView)
 
-    override fun update(node: InkFocusRingNode) = node.update(interactionSource, color, shape)
+    override fun update(node: InkFocusRingNode) = node.update(interactionSource, color, shape, inView)
 
     override fun InspectorInfo.inspectableProperties() {
         name = "inkFocusRing"
@@ -94,14 +112,21 @@ private class InkFocusRingNode(
     private var interactionSource: InteractionSource,
     private var color: Color,
     private var shape: InkFocusShape,
-) : Modifier.Node(), DrawModifierNode {
+    private var inView: BringIntoViewRequester,
+) : Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode {
     private var focused = false
+    private var bounds = IntSize.Zero
+
+    override fun onRemeasured(size: IntSize) {
+        bounds = size
+    }
 
     override fun onAttach() = collect()
 
-    fun update(interactionSource: InteractionSource, color: Color, shape: InkFocusShape) {
+    fun update(interactionSource: InteractionSource, color: Color, shape: InkFocusShape, inView: BringIntoViewRequester) {
         val sourceChanged = this.interactionSource != interactionSource
         this.interactionSource = interactionSource
+        this.inView = inView
         this.color = color
         this.shape = shape
         if (sourceChanged) {
@@ -124,9 +149,19 @@ private class InkFocusRingNode(
                 if (now != focused) {
                     focused = now
                     invalidateDraw()
+                    if (now) showWholeRing()
                 }
             }
         }
+    }
+
+    /** The control's bounds and the room its ring needs, into view in every scrolling area round it. */
+    private fun showWholeRing() {
+        if (!node.isAttached) return
+        val size = bounds
+        val outset = with(requireDensity()) { InkFocusRingOutset.toPx() }
+        val ring = Rect(-outset, -outset, size.width + outset, size.height + outset)
+        coroutineScope.launch { inView.bringIntoView(ring) }
     }
 
     override fun ContentDrawScope.draw() {
