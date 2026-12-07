@@ -2,6 +2,17 @@ package app.brokoli5191.umweg.core.design.map
 
 import app.brokoli5191.umweg.core.design.repoRoot
 import app.brokoli5191.umweg.core.design.theme.Palette
+import kotlin.math.abs
+import kotlin.math.cbrt
+import kotlin.math.pow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +49,91 @@ class MapStylesTest {
         assertTrue(json.contains("\"https://tiles.self-hosted.test/planet\""))
         assertTrue(json.contains("\"https://tiles.self-hosted.test/fonts/{fontstack}/{range}.pbf\""))
         assertTrue(!json.contains("tiles.example.org/planet"))
+    }
+
+    @Test
+    fun `the grey map tells its classes apart by lightness`() {
+        val grey = greyClasses()
+        val areas = listOf("ground", "blocks", "wood", "park", "building", "water")
+        // Areas that meet on a city map: at least 5.5 L* (CIE lightness) between any two.
+        for ((i, a) in areas.withIndex()) {
+            for (b in areas.drop(i + 1)) assertAtLeast(5.5, grey, a, b)
+        }
+        // Streets on top of them: more, so that they read as a network over every area.
+        for (area in areas) assertAtLeast(6.5, grey, "street", area)
+        // Paths are a notch below the streets, and told apart from every area but water.
+        // On bridges over water they have a casing (the next test).
+        for (area in areas.filter { it != "water" }) assertAtLeast(6.0, grey, "path", area)
+        assertAtLeast(3.0, grey, "street", "path")
+        assertAtLeast(3.0, grey, "path", "water")
+        assertAtLeast(3.5, grey, "waterway", "water")
+        assertAtLeast(6.0, grey, "building_outline", "building")
+        // Water reads at a glance: the lightest area.
+        assertTrue(areas.filter { it != "water" }.all { lightness(grey.getValue(it)) < lightness(grey.getValue("water")) })
+    }
+
+    @Test
+    fun `grey rail is a black base with light dashes, and paths on bridges have a black casing`() {
+        val layers = greyLayers()
+        val grey = greyClasses() + ("path casing" to layers.getValue("highway_path_bridge_casing").getValue("paint").jsonObject.getValue("line-color").jsonPrimitive.content)
+        // Dashes as light as the streets, on a black base, so a railway is not taken for a
+        // street or a path, over water as well: the base is 20 L* from the water.
+        assertAtLeast(6.5, grey, "rail dash", "water")
+        for (area in listOf("ground", "blocks", "wood", "park", "building")) assertAtLeast(6.5, grey, "rail dash", area)
+        assertAtLeast(30.0, grey, "rail", "rail dash")
+        assertAtLeast(20.0, grey, "rail", "water")
+        assertTrue("the dash pattern is gone", layers.getValue("railway_dashline")["paint"]!!.jsonObject.containsKey("line-dasharray"))
+        // The casing of path bridges: black, under the path, wider than it, bridges only.
+        assertAtLeast(20.0, grey, "path casing", "water")
+        assertTrue(layers.keys.indexOf("highway_path_bridge_casing") in 0 until layers.keys.indexOf("highway_path"))
+        val casing = layers.getValue("highway_path_bridge_casing")
+        assertTrue(allStrings(casing.getValue("filter")).contains("bridge"))
+        val widths = { id: String -> layers.getValue(id)["paint"]!!.jsonObject.getValue("line-width").jsonArray.drop(4).filterIndexed { i, _ -> i % 2 == 0 }.map { it.jsonPrimitive.content.toDouble() } }
+        assertTrue(widths("highway_path_bridge_casing").zip(widths("highway_path")).all { (c, p) -> c >= p + 2 })
+    }
+
+    private fun allStrings(element: JsonElement): List<String> = when (element) {
+        is JsonObject -> element.values.flatMap(::allStrings)
+        is JsonArray -> element.flatMap(::allStrings)
+        is JsonPrimitive -> if (element.isString) listOf(element.content) else emptyList()
+    }
+
+    private fun assertAtLeast(minimum: Double, classes: Map<String, String>, a: String, b: String) {
+        val distance = abs(lightness(classes.getValue(a)) - lightness(classes.getValue(b)))
+        assertTrue("${classes[a]} ($a) and ${classes[b]} ($b) are %.1f L* apart, below %.1f".format(distance, minimum), distance >= minimum)
+    }
+
+    /** The layers of the grey style by id, in drawing order. */
+    private fun greyLayers(): Map<String, JsonObject> {
+        val style = Json.parseToJsonElement(repoRoot.resolve("app/src/main/assets/${MapStyles.path(Palette.Grey)}").readText()).jsonObject
+        return style.getValue("layers").jsonArray.map { it.jsonObject }.associateBy { it.getValue("id").jsonPrimitive.content }
+    }
+
+    /** The color each class of the grey style is drawn with, found by the layer that paints it. */
+    private fun greyClasses(): Map<String, String> {
+        val layers = greyLayers()
+        fun color(layerId: String, property: String): String =
+            layers.getValue(layerId).getValue("paint").jsonObject.getValue(property).jsonPrimitive.content
+        return mapOf(
+            "ground" to color("background", "background-color"),
+            "blocks" to color("landuse_residential", "fill-color"),
+            "wood" to color("landcover_wood", "fill-color"),
+            "park" to color("park", "fill-color"),
+            "building" to color("building", "fill-color"),
+            "building_outline" to color("building", "fill-outline-color"),
+            "water" to color("water", "fill-color"),
+            "waterway" to color("waterway", "line-color"),
+            "street" to color("highway_major_inner", "line-color"),
+            "path" to color("highway_path", "line-color"),
+            "rail" to color("railway", "line-color"),
+            "rail dash" to color("railway_dashline", "line-color"),
+        )
+    }
+
+    /** CIE L* of a grey `#rrggbb`, 0 for black to 100 for white. */
+    private fun lightness(hex: String): Double {
+        val c = hex.substring(1, 3).toInt(16) / 255.0
+        val y = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        return if (y > 216.0 / 24389) 116 * cbrt(y) - 16 else 24389.0 / 27 * y
     }
 }
