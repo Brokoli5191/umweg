@@ -131,6 +131,24 @@ internal object GalleryWorld {
         name = "Elmwyn Steps",
     )
 
+    /**
+     * A memorial whose inscription is in two scripts, a Hebrew sentence and then German lines, as
+     * OpenStreetMap has it for a plaque (node 9233234967; © OpenStreetMap contributors, ODbL):
+     * each paragraph runs in its own direction.
+     */
+    val twoScripts = Poi(
+        id = "gallery:two-scripts",
+        category = Category.Historic,
+        position = detourPath[36],
+        attribution = osm,
+        name = "Vereinssynagoge Kluckygasse",
+        text = Text(
+            "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des \n" +
+                "Architekten Jakob Gartner \nerbaute Synagoge, \nzerstört in der \"Reichskristallnacht\" \nam 10.November 1938.",
+            inscription = true,
+        ),
+    )
+
     /** The stumbling stones at one address, taken together as one stop: [count] made-up names. */
     fun stones(count: Int): Poi = Poi(
         id = "gallery:stones:$count",
@@ -236,6 +254,7 @@ internal object GalleryPlan {
         "stop-sheet-no-picture" to many.copy(selected = w.withoutPicture, stops = many.stops + w.withoutPicture),
         "stop-sheet-no-text" to many.copy(selected = w.withoutText, stops = many.stops + w.withoutText),
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
+        "stop-sheet-two-scripts" to many.copy(selected = w.twoScripts, stops = many.stops + w.twoScripts),
         "stop-sheet-bare" to many.copy(selected = w.bare, stops = many.stops + w.bare),
         "stop-sheet-loading" to many.copy(selected = w.bare, selectedLoading = true, stops = many.stops + w.bare),
         "stop-sheet-stones" to many.copy(selected = w.stones(3), stops = many.stops + w.stones(3)),

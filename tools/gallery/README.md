@@ -15,14 +15,17 @@ What it renders, in `app/src/test/kotlin/app/brokoli5191/umweg/gallery`:
 
 | Screen | States |
 |---|---|
-| `plan` | empty, typing with results, searching, no results, search failed, locating, planning, direct walk, detour 0 to +80 % with stops, many stops, re-planning, every failure and note, the start field open and typed, the stop sheet with and without picture or text |
+| `plan` | empty, typing with results, searching, no results, search failed, locating, planning, direct walk, detour 0 to +80 % with stops, many stops, re-planning, every failure and note, the start field open and typed, the stop sheet with and without picture or text, and with an inscription in two scripts (Hebrew and German) |
 | `walk` | walking (banner, rail, bottom bar), direct, passing card (with and without picture or name), places off the route, waiting for a position, re-routing, detours walked, arrived, the stop sheet |
 | `starter` | the walk starter's dialogs: notifications question, precise location needed, location off, no Play services |
 | `settings`, `cities`, `attribution`, `licenses`, `license` | the settings (theme, language, icon, categories in their states), the cities, data and attribution, the open-source licenses and one license page of each kind |
 
 Each state is drawn in English and German, light, dark and grey, at font scale 1.0 and 2.0,
 on a typical phone (411 x 891 dp, `phone`) and a small one (360 x 640 dp, `small`), at
-density 2.0:
+density 2.0, and in English right to left (`rtl`, light only): the app on a phone set to a
+right-to-left language it has no translation for. Its numbers are English there too, as with
+Android's "Force RTL layout direction"; a phone set to Arabic or Hebrew writes them in its own
+language.
 
     <screen>-<state>-<lang>-<theme>-<scale>-<size>.png
 
@@ -36,7 +39,8 @@ While changing a screen, draw only what is needed, with environment variables fo
 call (a full run is some 4,500 pictures):
 
     UMWEG_GALLERY_ONLY='plan-(detour-2|note-too-long)|walk-.*'   # a regular expression for <screen>-<state>
-    UMWEG_GALLERY_QUICK=1                                         # only English, light, 1.0, on the typical phone
+    UMWEG_GALLERY_QUICK=1                                         # only light, 1.0, on the typical phone, in English
+    UMWEG_GALLERY_LANG='de,rtl'                                   # only these languages (en, de, rtl), also with QUICK
 
 How it works:
 
