@@ -83,7 +83,13 @@ sealed interface RouteState {
  * @property detourStop index into the detour levels of the detour control.
  * @property baseline the direct walk, drawn as a thin dashed line while the route takes a
  *   detour or is being planned.
- * @property replanning the detour changed; [route] is the last plan until the new one is there.
+ * @property replanning a new walk is on its way for the same start and destination: the detour
+ *   changed, a category was switched, or the places are tried again. True from the change on,
+ *   the slider's rest included; [route] is the last walk until then. It turns false in the
+ *   same update that brings the new route (or the failure, or the end of the plan).
+ * @property routeRevision counts the routes put into [route], the first walk of a plan and
+ *   every one planned again, also when a new route is the same as the one before: a new
+ *   value says a route has come. A new plan does not count it back.
  * @property stops the stops on the route in walking order, drawn with their glyphs.
  * @property selected the stop whose sheet is open, as complete as its details are so far.
  * @property selectedLoading the details of [selected] are still being looked up.
@@ -106,6 +112,7 @@ data class PlanUiState(
     val detourStop: Int = DEFAULT_DETOUR_STOP,
     val baseline: List<LatLon> = emptyList(),
     val replanning: Boolean = false,
+    val routeRevision: Int = 0,
     val stops: List<Poi> = emptyList(),
     val selected: Poi? = null,
     val selectedLoading: Boolean = false,

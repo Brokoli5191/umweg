@@ -544,6 +544,38 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun theStateSaysWhenAReplanStartsAndWhenItsRouteHasCome() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(poi("osm:near", Category.Art, LatLon(48.2052, 16.3748)))
+        val vm = viewModel()
+        planned(vm)
+        val first = vm.state.value
+        assertEquals(1, first.routeRevision)
+
+        // There and back before the slider rests: the same detour, planned again.
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        assertEquals(1, vm.state.value.routeRevision)
+        vm.onDetourChange(first.detourStop)
+        advanceTimeBy(PlanViewModel.REPLAN_DEBOUNCE_MS - 1)
+        assertTrue(vm.state.value.replanning)
+        assertEquals(first.route, vm.state.value.route)
+        advanceUntilIdle()
+        // The new route is the same as the old one; the revision still says it has come, in the update that ends the re-plan.
+        val again = vm.state.value
+        assertFalse(again.replanning)
+        assertEquals(first.route, again.route)
+        assertEquals(2, again.routeRevision)
+
+        // A new plan does not count back: its first route is a new value too.
+        vm.onNewPlan()
+        assertEquals(2, vm.state.value.routeRevision)
+        planned(vm)
+        assertEquals(3, vm.state.value.routeRevision)
+    }
+
+    @Test
     fun anUnreachableRouterWhileWanderingCanBeRetried() = runTest(dispatcher) {
         places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
         router.answer = { waypoints ->
