@@ -164,6 +164,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
     val mapState = rememberUmwegMapState()
     var bannerHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
+    var roomHeight by remember { mutableIntStateOf(0) }
     // Built again only when the places or the language change, not on every position fix.
     val resources = LocalContext.current.resources
     val configuration = LocalConfiguration.current
@@ -202,6 +203,8 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             bottom = bottomHeight.toDp(),
         )
     }
+    // Both buttons one above the other when the map's room holds them, else side by side.
+    val buttonsStacked = state.following || with(density) { roomHeight.toDp() } >= TwoMapButtonsHeight
     BoxWithConstraints(modifier.fillMaxSize().background(colors.paper)) {
         val windowHeight = maxHeight
         UmwegMap(
@@ -211,11 +214,15 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             contentPadding = contentPadding,
             onStopClick = actions::onStopClick,
             // The map buttons sit where the attribution's "i" would be: it goes beside them.
-            attributionEndInset = if (state.arrived) 0.dp else MapButtonSize + MapButtonMargin,
+            attributionEndInset = when {
+                state.arrived -> 0.dp
+                buttonsStacked -> MapButtonSize + MapButtonMargin
+                else -> MapButtonSize * 2 + MapButtonGap + MapButtonMargin
+            },
         )
         Column(Modifier.fillMaxSize()) {
             if (!state.arrived) Banner(state, Modifier.testTag(BannerTag).onSizeChanged { bannerHeight = it.height })
-            Box(Modifier.weight(1f).fillMaxWidth().testTag(MapRoomTag)) {
+            Box(Modifier.weight(1f).fillMaxWidth().testTag(MapRoomTag).onSizeChanged { roomHeight = it.height }) {
                 if (!state.arrived) {
                     ProgressRail(
                         stops = state.stops,
@@ -229,10 +236,13 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                     MapButtons(
                         state = state,
                         actions = actions,
+                        stacked = buttonsStacked,
+                        // No margin above: on a short room (a phone on its side at large text) the
+                        // buttons keep their whole 48 dp and give up that margin first.
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-                            .padding(MapButtonMargin),
+                            .padding(start = MapButtonMargin, end = MapButtonMargin, bottom = MapButtonMargin),
                     )
                 }
             }
@@ -358,11 +368,15 @@ private fun ProgressRail(stops: List<RailStop>, walked: Float, modifier: Modifie
     }
 }
 
-/** The eye toggle for the places off the route and, once the map was moved by hand, recenter. */
+/**
+ * The eye toggle for the places off the route and, once the map was moved by hand, recenter: one
+ * above the other, or [stacked] false side by side (the eye at the end) where the room is short.
+ * Each keeps its whole [MapButtonSize] target.
+ */
 @Composable
-private fun MapButtons(state: NavigateUiState, actions: NavigateActions, modifier: Modifier = Modifier) {
+private fun MapButtons(state: NavigateUiState, actions: NavigateActions, stacked: Boolean, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    MapButtonsLayout(stacked, modifier) {
         if (!state.following) {
             val description = stringResource(R.string.nav_recenter)
             val interactions = remember { MutableInteractionSource() }
@@ -406,6 +420,16 @@ private fun MapButtons(state: NavigateUiState, actions: NavigateActions, modifie
                 tint = if (shown) colors.paperRaised else colors.pen,
             )
         }
+    }
+}
+
+/** The buttons in a column or a row, [MapButtonGap] apart; the eye is last, at the bottom or the end. */
+@Composable
+private fun MapButtonsLayout(stacked: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    if (stacked) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(MapButtonGap)) { content() }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(MapButtonGap)) { content() }
     }
 }
 
@@ -722,6 +746,10 @@ private val BannerMinHeight = 72.dp
 private val BannerGlyphSize = 40.dp
 private val MapButtonSize = 48.dp
 private val MapButtonMargin = 12.dp
+private val MapButtonGap = 12.dp
+
+/** The room that holds both map buttons one above the other, with the margin below them. */
+private val TwoMapButtonsHeight: Dp = MapButtonSize * 2 + MapButtonGap + MapButtonMargin
 private val ThumbnailSize = 56.dp
 private val PanelRadius = 28.dp
 

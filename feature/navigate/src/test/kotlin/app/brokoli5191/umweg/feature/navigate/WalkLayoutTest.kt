@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -86,6 +87,17 @@ class WalkLayoutTest {
             current.value = state
         }
         compose.waitForIdle()
+        assertMapButtonKeepsItsTarget()
+    }
+
+    /** In every case the toggle for the other places keeps a whole 48 x 48 dp target (the density is 1). */
+    private fun assertMapButtonKeepsItsTarget() {
+        val toggles = compose.onAllNodesWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNodes()
+        // At the destination the map has no buttons.
+        for (toggle in toggles) {
+            val b = toggle.boundsInRoot
+            assertTrue("the toggle is ${b.width} x ${b.height} dp, under 48 x 48", b.width >= 48f - 0.5f && b.height >= 48f - 0.5f)
+        }
     }
 
     private fun layouts(): List<Pair<String, TextLayoutResult>> =
@@ -232,10 +244,25 @@ class WalkLayoutTest {
         val eye = compose.onNodeWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the map's button lies in its room", eye.top >= room.top - 1f && eye.bottom <= room.bottom + 1f)
         assertTrue("the room ${room.height} holds a button ${eye.height}", room.height >= eye.height)
+        // The map is what lies above the bottom stack: the buttons end 12 dp above its top.
+        assertTrue("the map keeps room: it ends at ${eye.bottom + 12}", eye.bottom + 12 >= windowPx * 0.45f)
         if (!cardShown) {
             val guaranteed = windowPx * 0.5f - banner.height
             assertTrue("the room ${room.height} is at least $guaranteed", room.height >= guaranteed - 1f)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp")
+    fun onItsSideAtLargeTextUnderACardBothMapButtonsKeepTheirTargetsBesideEachOther() {
+        show(walking(41, ExtraTime.Left(372.0)).copy(passing = stop(), following = false), 891, 411, 2f)
+        assertMapKeepsItsRoom(411f, cardShown = true)
+        val room = compose.onNodeWithTag(MapRoomTag).fetchSemanticsNode().boundsInRoot
+        val eye = compose.onNodeWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val recenter = compose.onNodeWithContentDescription("Back to your location", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("recenter is ${recenter.width} x ${recenter.height}", recenter.width >= 47.5f && recenter.height >= 47.5f)
+        assertTrue("recenter lies in the room", recenter.top >= room.top - 1f && recenter.bottom <= room.bottom + 1f)
+        assertTrue("the buttons do not overlap: ${recenter.right} ${eye.left}", recenter.right <= eye.left)
     }
 
     @Test
