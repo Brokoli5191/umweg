@@ -10,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -121,6 +122,18 @@ class PlanScreenTest {
         assertTrue(canRetry(rough.copy(locationAccess = LocationAccess.Granted)))
     }
 
+    /**
+     * The node shows in full: assertIsDisplayed passes for a node that is only partly in view. The
+     * semantics' bounds are clipped by the node's ancestors, its position and size are not.
+     */
+    private fun assertWhole(label: String) {
+        val node = compose.onNodeWithText(label)
+        node.assertIsDisplayed()
+        val semantics = node.fetchSemanticsNode()
+        val whole = Rect(semantics.positionInRoot, androidx.compose.ui.geometry.Size(semantics.size.width.toFloat(), semantics.size.height.toFloat()))
+        assertEquals("\"$label\" is clipped: ${semantics.boundsInRoot} of $whole", whole, semantics.boundsInRoot)
+    }
+
     /** The panel at the largest font scale on a small screen: every part shows, the button too. */
     private fun assertPanelFits(note: RouteNote) {
         compose.setContent {
@@ -143,7 +156,7 @@ class PlanScreenTest {
         // The note, and the retry button after a failure, show without scrolling: the panel scrolled
         // to them when they came, and the summary below them is whole.
         compose.onNodeWithText(text(message)).assertIsDisplayed()
-        if (note == RouteNote.PlacesFailed) compose.onNodeWithText(text(R.string.plan_retry).lowercase()).assertIsDisplayed()
+        if (note == RouteNote.PlacesFailed) assertWhole(text(R.string.plan_retry).lowercase())
         assertTrue(start.getBoundsInRoot().bottom <= 640.dp)
     }
 
@@ -242,9 +255,8 @@ class PlanScreenTest {
 
     private fun assertStartWhole(width: Dp, height: Dp, state: PlanUiState, fontScale: Float, button: Int = R.string.plan_start) {
         showScreen(state, fontScale)
-        val node = compose.onNodeWithText(text(button).lowercase())
-        node.assertIsDisplayed()
-        val bounds = node.getBoundsInRoot()
+        assertWhole(text(button).lowercase())
+        val bounds = compose.onNodeWithText(text(button).lowercase()).getBoundsInRoot()
         assertTrue("the button is ${bounds.top}..${bounds.bottom}", bounds.top >= 0.dp && bounds.bottom <= height)
         assertTrue("the button is ${bounds.left}..${bounds.right}", bounds.left >= 0.dp && bounds.right <= width)
     }
@@ -263,6 +275,15 @@ class PlanScreenTest {
 
     @Test
     fun theRetryButtonIsWholeOnASmallPhoneAtFontScale2() = assertStartWhole(360.dp, 640.dp, offline, 2f, R.string.plan_retry)
+
+    @Test
+    fun theRetryButtonAfterAFailedNoteIsWholeOnASmallPhoneAtFontScale2() =
+        assertStartWhole(360.dp, 640.dp, state(RouteNote.PlacesFailed), 2f, R.string.plan_retry)
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp")
+    fun theGermanRetryButtonAfterAFailedNoteIsWholeOnASmallPhoneAtFontScale2() =
+        assertStartWhole(360.dp, 640.dp, state(RouteNote.PlacesFailed), 2f, R.string.plan_retry)
 
     @Test
     @Config(qualifiers = "de-w891dp-h411dp-land")
