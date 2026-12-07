@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.design.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,8 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
 /**
  * A button as an ink-outline pill: a hand-drawn line around a lowercase label in the hand
- * font (docs/SPEC.md, section 2). [seed] fixes the wobble of the line.
+ * font (docs/SPEC.md, section 2). [seed] fixes the wobble of the line. Keyboard focus draws an
+ * ink ring round the pill ([inkFocusRing]).
  */
 @Composable
 fun InkButton(
@@ -29,18 +31,21 @@ fun InkButton(
     seed: Int,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
 ) {
     val colors = UmwegTheme.colors
     val shape = remember(seed) { HandDrawnOutline(seed) }
     val locale = rememberUiLocale()
     val tint = if (enabled) colors.pen else colors.inkMuted
+    val interactions = interactionSource ?: remember { MutableInteractionSource() }
     Box(
         modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-            // The line is drawn outside the clip, which only bounds the ripple.
+            // The line and the focus ring are drawn outside the clip, which only bounds the ripple.
+            .inkFocusRing(interactions, colors.ink, InkFocusShape.Pill(seed))
             .handDrawnBorder(tint, seed)
             .clip(shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interactions, indication = InkPressIndication, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {

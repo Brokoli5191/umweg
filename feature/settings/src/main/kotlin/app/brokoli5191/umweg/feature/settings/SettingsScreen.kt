@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,8 +63,11 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.settings.Appearance
+import app.brokoli5191.umweg.core.design.component.InkFocusShape
+import app.brokoli5191.umweg.core.design.component.InkPressIndication
 import app.brokoli5191.umweg.core.design.component.InkRadio
 import app.brokoli5191.umweg.core.design.component.InkSwitch
+import app.brokoli5191.umweg.core.design.component.inkFocusRing
 import app.brokoli5191.umweg.core.design.component.LinkKind
 import app.brokoli5191.umweg.core.design.component.linkClickLabel
 import app.brokoli5191.umweg.core.design.component.rememberLinkOpener
@@ -407,13 +411,21 @@ private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T)
             val chosen = option == selected
             val seed = CHOICE_SEED + index
             val shape = remember(seed) { HandDrawnOutline(seed) }
+            val interactions = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    // The line is drawn outside the clip, which only bounds the ripple.
+                    // The line and the focus ring are drawn outside the clip, which only bounds the ripple.
+                    .inkFocusRing(interactions, colors.ink, InkFocusShape.Pill(seed))
                     .then(if (chosen) Modifier.handDrawnBorder(colors.pen, seed) else Modifier)
                     .clip(shape)
-                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(option) })
+                    .selectable(
+                        selected = chosen,
+                        interactionSource = interactions,
+                        indication = InkPressIndication,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(option) },
+                    )
                     .padding(horizontal = ChoicePadding, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {

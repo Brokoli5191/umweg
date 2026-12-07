@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,6 +100,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.brokoli5191.umweg.core.design.component.InkButton
+import app.brokoli5191.umweg.core.design.component.InkFocusShape
+import app.brokoli5191.umweg.core.design.component.InkPressIndication
+import app.brokoli5191.umweg.core.design.component.inkFocusRing
 import app.brokoli5191.umweg.core.design.component.WebPicture
 import app.brokoli5191.umweg.core.design.format.Formats
 import app.brokoli5191.umweg.core.design.format.UnitSystem
@@ -361,13 +365,15 @@ private fun MapButtons(state: NavigateUiState, actions: NavigateActions, modifie
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!state.following) {
             val description = stringResource(R.string.nav_recenter)
+            val interactions = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .size(MapButtonSize)
+                    .inkFocusRing(interactions, colors.ink, InkFocusShape.Circle)
                     .clip(CircleShape)
                     .background(colors.paperRaised)
                     .border(1.dp, colors.hairline, CircleShape)
-                    .clickable(role = Role.Button) { actions.onFollowChange(true) }
+                    .clickable(interactionSource = interactions, indication = InkPressIndication, role = Role.Button) { actions.onFollowChange(true) }
                     .semantics { contentDescription = description },
                 contentAlignment = Alignment.Center,
             ) {
@@ -376,13 +382,21 @@ private fun MapButtons(state: NavigateUiState, actions: NavigateActions, modifie
         }
         val shown = state.showOthers
         val description = stringResource(R.string.nav_others)
+        val interactions = remember { MutableInteractionSource() }
         Box(
             Modifier
                 .size(MapButtonSize)
+                .inkFocusRing(interactions, colors.ink, InkFocusShape.Circle)
                 .clip(CircleShape)
                 .background(if (shown) colors.pen else colors.paperRaised)
                 .border(1.dp, if (shown) colors.pen else colors.hairline, CircleShape)
-                .toggleable(value = shown, role = Role.Switch, onValueChange = actions::onShowOthersChange)
+                .toggleable(
+                    value = shown,
+                    interactionSource = interactions,
+                    indication = InkPressIndication,
+                    role = Role.Switch,
+                    onValueChange = actions::onShowOthersChange,
+                )
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
         ) {
