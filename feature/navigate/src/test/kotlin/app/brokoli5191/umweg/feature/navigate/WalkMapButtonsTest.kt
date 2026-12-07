@@ -684,6 +684,55 @@ class WalkMapButtonsTest {
         }
     }
 
+    /** The end button's 48 dp target: the button grown to 48 dp wide round its middle, as its minimum touch target is. */
+    private fun endTarget(): Rect {
+        val button = one(hasContentDescription(string(R.string.nav_end)), merged = true)!!.boundsInRoot
+        val grow = max(0f, 48 * density - button.width) / 2
+        return Rect(button.left - grow, button.top, button.right + grow, button.bottom)
+    }
+
+    /** Where [box] starts and ends across [bar], in dp from the bar's start edge: from its right edge right to left. */
+    private fun across(bar: Rect, box: Rect, direction: LayoutDirection): ClosedFloatingPointRange<Float> =
+        if (direction == LayoutDirection.Ltr) (box.left - bar.left) / density..(box.right - bar.left) / density
+        else (bar.right - box.right) / density..(bar.right - box.left) / density
+
+    /**
+     * The time left starts at the bar's start, after its padding, and the extra time ends at its
+     * end, before the end button: side by side at normal text, one under the other at large text.
+     * Right to left the bar is mirrored, not set from the left.
+     */
+    private fun assertTimeLeftAtTheStartAndExtraTimeAtTheEnd(direction: LayoutDirection) {
+        state = walking(card = false, movedByHand = false, turns.first())
+        show(411, 891, direction)
+        for ((scale, beside) in listOf(Scale(1f) to true, Scale(2f) to false)) {
+            this.scale = scale
+            compose.waitForIdle()
+            val case = "${direction.name}, $scale"
+            val bar = one(hasTestTag(BarTag))!!.boundsInRoot
+            val time = across(bar, timeNode().boundsInRoot, direction)
+            val extra = across(bar, one(hasText(extraTime), merged = true)!!.boundsInRoot, direction)
+            val end = across(bar, endTarget(), direction)
+            assertEquals("$case: where the time left starts, of $time", 20f, time.start, SLACK / density)
+            assertEquals("$case: where the extra time ends, of $extra, before the 4 dp gap to the end button ($end)", end.start - 4f, extra.endInclusive, SLACK / density)
+            val timeBox = timeNode().boundsInRoot
+            val extraBox = one(hasText(extraTime), merged = true)!!.boundsInRoot
+            if (beside) {
+                assertTrue("$case: the extra time ($extra) is after the time left ($time)", extra.start >= time.endInclusive - SLACK / density)
+                assertTrue("$case: the extra time is beside the time left", extraBox.top < timeBox.bottom && extraBox.bottom > timeBox.top)
+            } else {
+                assertTrue("$case: the extra time ($extraBox) is under the time left ($timeBox)", extraBox.top >= timeBox.bottom - SLACK)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theTimeLeftIsAtTheBarsStartAndTheExtraTimeAtItsEnd() = assertTimeLeftAtTheStartAndExtraTimeAtTheEnd(LayoutDirection.Ltr)
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun rightToLeftTheTimeLeftIsAtTheBarsStartAndTheExtraTimeAtItsEnd() = assertTimeLeftAtTheStartAndExtraTimeAtTheEnd(LayoutDirection.Rtl)
+
     private companion object {
         /** Rounding, in px. */
         const val SLACK = 0.5f
