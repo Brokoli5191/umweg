@@ -7,6 +7,9 @@ import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.UiFont
 import kotlin.math.max
@@ -30,9 +33,13 @@ import kotlin.math.max
  * no automatic hyphens with the simple line breaking Compose uses by default
  * (LineBreak.Strategy.Simple), so titles break as [LineBreak.Heading] (balanced: no single word
  * on the last line) and body text as [LineBreak.Paragraph] (high quality).
+ *
+ * Each paragraph takes its direction from its own text, and stands at the start edge of
+ * [layoutDirection] (TextEdges.kt).
  */
-internal fun umwegTypography(font: UiFont): Typography {
+internal fun umwegTypography(font: UiFont, layoutDirection: LayoutDirection): Typography {
     val scale = font.sizeScale
+    val align = layoutDirection.startAlign()
 
     fun style(
         size: Float,
@@ -51,6 +58,8 @@ internal fun umwegTypography(font: UiFont): Typography {
         letterSpacing = tracking.sp,
         lineBreak = lineBreak,
         hyphens = hyphens,
+        textAlign = align,
+        textDirection = TextDirection.Content,
     )
 
     // The hand font's lines are never closer than its own line box, also the large titles, whose
@@ -155,9 +164,13 @@ object SystemSans {
         letterSpacing = 0.5.sp,
         lineBreak = LineBreak.Paragraph,
         hyphens = Hyphens.None,
+        textDirection = TextDirection.Content,
     )
 
-    /** A license's own text on the open-source licenses page: long legal text, to be read through. */
+    /**
+     * A license's own text on the open-source licenses page: long legal text, to be read through,
+     * so at its own start, also in a layout of the other direction (TextEdges.kt).
+     */
     val licenseText: TextStyle = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
@@ -166,5 +179,7 @@ object SystemSans {
         letterSpacing = 0.2.sp,
         lineBreak = LineBreak.Paragraph,
         hyphens = Hyphens.Auto,
+        textAlign = TextAlign.Start,
+        textDirection = TextDirection.Content,
     )
 }

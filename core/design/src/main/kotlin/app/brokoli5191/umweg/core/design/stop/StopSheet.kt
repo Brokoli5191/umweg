@@ -65,6 +65,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.component.LinkKind
@@ -233,8 +234,9 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
             }
         }
         // The description hyphenates by the language it is written in, which is not always the UI's.
+        // Its paragraphs stand at their own start, where their lines begin, whatever the layout's direction.
         stop.text?.let { text ->
-            val style = MaterialTheme.typography.bodyLarge
+            val style = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Start)
             val language = text.language?.takeIf(String::isNotBlank)?.let(::LocaleList)
             // The style's locale list sets the hyphenation; the span tells a screen reader which voice to use.
             if (language == null) {

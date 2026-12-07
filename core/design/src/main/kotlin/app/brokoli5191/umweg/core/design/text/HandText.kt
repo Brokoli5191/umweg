@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.stop.uiListLocale
@@ -117,11 +118,12 @@ fun Wordmark(modifier: Modifier = Modifier, color: Color = UmwegTheme.colors.ink
     )
 }
 
-/** Always the hand font: the wordmark is Latin, whatever the UI script. */
+/** Always the hand font, and left to right: the wordmark is Latin, whatever the UI script. */
 private val WordmarkStyle = TextStyle(
     fontFamily = HandFont.family,
     fontWeight = FontWeight.Normal,
     fontSynthesis = FontSynthesis.None,
     fontSize = (28f * HandFont.SIZE_SCALE).sp,
     lineHeight = (36f * HandFont.SIZE_SCALE).sp,
+    textDirection = TextDirection.Content,
 )

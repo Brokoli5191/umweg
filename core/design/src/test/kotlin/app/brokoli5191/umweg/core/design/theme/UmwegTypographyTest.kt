@@ -6,6 +6,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.font.TrueTypeMetrics
@@ -22,9 +25,9 @@ import org.junit.Test
  */
 class UmwegTypographyTest {
     private val material = Typography()
-    private val hand = umwegTypography(HandFont.forScript("Latn"))
+    private val hand = umwegTypography(HandFont.forScript("Latn"), LayoutDirection.Ltr)
     // Zzzz: ISO 15924 for a script without a code, which no font stands in for.
-    private val fallback = umwegTypography(HandFont.forScript("Zzzz"))
+    private val fallback = umwegTypography(HandFont.forScript("Zzzz"), LayoutDirection.Ltr)
 
     @Test
     fun everyRoleIsInTheHandFontForALatinScriptUi() {
@@ -50,7 +53,7 @@ class UmwegTypographyTest {
 
     @Test
     fun aFontForAScriptSetsEveryRole() {
-        val other = umwegTypography(UiFont(FontFamily.Serif, isHand = false))
+        val other = umwegTypography(UiFont(FontFamily.Serif, isHand = false), LayoutDirection.Ltr)
         for ((name, style) in other.all()) assertEquals(name, FontFamily.Serif, style.fontFamily)
     }
 
@@ -128,6 +131,20 @@ class UmwegTypographyTest {
                 assertEquals(name, if (name in TITLES) LineBreak.Heading else LineBreak.Paragraph, style.lineBreak)
             }
         }
+    }
+
+    @Test
+    fun everyRoleTakesItsDirectionFromItsTextAndStandsAtTheLayoutsStart() {
+        for (direction in LayoutDirection.entries) {
+            val start = if (direction == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
+            for ((name, style) in umwegTypography(HandFont.forScript("Latn"), direction).all()) {
+                assertEquals("$name, $direction", TextDirection.Content, style.textDirection)
+                assertEquals("$name, $direction", start, style.textAlign)
+            }
+        }
+        for (style in listOf(SystemSans.mapCredits, SystemSans.licenseText)) assertEquals(TextDirection.Content, style.textDirection)
+        // A license is read through: at the start of its own direction.
+        assertEquals(TextAlign.Start, SystemSans.licenseText.textAlign)
     }
 
     @Test
