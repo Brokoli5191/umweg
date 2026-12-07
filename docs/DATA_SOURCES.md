@@ -122,6 +122,12 @@ gets no request from the app until that time has passed (at most an hour;
 - A memorial without a `description` shows its `inscription`, with `|` as a line break and `||`
   as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
   memorial comes from another source too, a description there beats the inscription.
+  The sheet lets an inscription flow: a mapper writes a plaque's rows as lines, which on a phone
+  would wrap and break mid-sentence, so a line break (a newline or `|`) is shown as a space,
+  except after a line that ends a sentence (`.` `!` `?` `…`, a closing quote or bracket after it),
+  between lines of different writing direction, and at a paragraph break (`||` or an empty line).
+  This is done when the sheet shows the text (`flowInscription`), not when the tag is read, so
+  places already in the cache, which keep the tag's breaks, show it too.
 - The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
   cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
   serve when the source is unreachable. An answer that reaches the output limit is asked for
