@@ -61,7 +61,9 @@ gets no request from the app until that time has passed (at most an hour;
 - A valid User-Agent that identifies the app (a library's agent is not enough); an HTTP
   Referer where technically possible.
 - At most 2 parallel downloading connections; routing at most 1 request per second.
-  `ValhallaRouter` sends one request at a time and at least a second apart (`Throttle`).
+  `ValhallaRouter` sends one request at a time, each starting at least 1.2 s after the one
+  before it started (`Throttle`): the second the terms ask for, and a margin for requests that
+  take longer on the way there than the one before.
 - Valhalla (3.9.3 on 2026-12-04) writes maneuver texts in the `language` of the request.
   Umweg sends the app language's code (`de`, not `de-AT`, which Valhalla does not know);
   for a language it does not have, Valhalla answers in English, the fallback the spec asks
@@ -123,16 +125,18 @@ gets no request from the app until that time has passed (at most an hour;
   as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
   memorial comes from another source too, a description there beats the inscription.
 - The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
-  cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
-  serve when the source is unreachable. An answer that reaches the output limit is asked for
-  again in quarters, down to single cells, so a dense center is not cut off on one side. A
-  city source whose answer says how many features match (WFS `numberMatched`, GeoServer
-  `totalFeatures`) is asked straight away in as many parts as that count needs. A source is not
-  asked again for 3 minutes after one of its requests failed after 10 s or more (a timeout; the
-  request is timed, not the whole load) or was answered with HTTP 429, 503 or 504 (the server is
-  busy), however fast; the cache answers meanwhile. Any other failure that comes at once (no
-  network for a moment) starts no back-off, so the next load asks again. "Try again" on the plan
-  screen ends a back-off at once.
+  cells it lacks, in blocks of at most 6 × 6 cells that hold no cell it has (cells it lacks
+  around ones it has are asked for as a few rectangles); POIs are kept 7 days, and stale ones
+  still serve when the source is unreachable. The blocks of a source are asked for two at a
+  time; a failure starts no further request of that load and cancels the one still running.
+  An answer that reaches the output limit is asked for again in quarters, down to single
+  cells, so a dense center is not cut off on one side. A city source whose answer says how
+  many features match (WFS `numberMatched`, GeoServer `totalFeatures`) is asked straight away
+  in as many parts as that count needs. A source is not asked again for 3 minutes after one of
+  its requests failed after 10 s or more (a timeout; each request is timed, not the whole load)
+  or was answered with HTTP 429, 503 or 504 (the server is busy), however fast; the cache
+  answers meanwhile. Any other failure that comes at once (no network for a moment) starts no
+  back-off, so the next load asks again. "Try again" on the plan screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,
@@ -150,8 +154,9 @@ gets no request from the app until that time has passed (at most an hour;
 - Rate limits (<https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits>, new in 2026 and
   marked as subject to change): 10 requests per minute for clients without identification,
   200 per minute with a compliant User-Agent; at most 3 concurrent requests; honor
-  `Retry-After` on 429. Umweg's agent is compliant (see the top of this file), asks the wikis
-  one after another, and at most two requests per host run at once.
+  `Retry-After` on 429. Umweg's agent is compliant (see the top of this file). The place search
+  asks the wikis at once but runs at most two requests at a time, whatever the box and the
+  wiki, so that the detail sheet's request is the third at most.
 - Extracts are CC BY-SA: the detail sheet names Wikipedia, links the article and states the
   license. Images keep the license of their Commons file, which the sheet states with the
   author and a link to the file page; a picture whose license is not known yet is not shown.
@@ -164,9 +169,9 @@ How Umweg uses the APIs (all action API, `umweg.wikipediaApiUrl` with `%s` for t
   takes it without a warning and resolves `colimit=max` to 500), with `prop=coordinates|pageprops`, `coprop=type|dim` and
   `ppprop=wikibase_item|page_image_free` in the same request. `page_image_free` names the
   article's free lead image; `prop=pageimages` was dropped because it caps at 50 pages and may
-  name non-free files (logos on the English Wikipedia). The wikis are asked in the order app
-  language → the active packs' languages → English, and an article whose Wikidata item an
-  earlier wiki returned is skipped.
+  name non-free files (logos on the English Wikipedia). The wikis are asked at once, and their
+  answers taken in the order app language → the active packs' languages → English: an article
+  whose Wikidata item an earlier wiki in that order returned is skipped.
 - Not every geotagged article is a place. Articles whose coordinate is typed as an area or an
   event (`city`, `adm1st`, `country`, `river`, `event`, …) or covers more than 2 km (`dim`)
   are dropped, and so are articles that sit within 2 m of such a coordinate (topics placed on
