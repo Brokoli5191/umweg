@@ -9,8 +9,9 @@ Umweg is a walking app for Android that takes the long way round on purpose. Tel
 you're going and how much longer you're willing to walk, and it finds a route past things
 worth seeing: public art, tree-lined avenues, old buildings, fountains, memorials, the odd
 curiosity. It works anywhere OpenStreetMap and Wikipedia do, and better in cities that have a
-city pack. The app looks like ink on paper; the glyphs, the launcher icon and the handwriting
-in the titles are drawn by hand.
+city pack. The app looks like ink on paper. The glyphs and the launcher icon are drawn by
+hand, and all its text is in a font made from the author's handwriting, except on the map and
+in the license texts.
 
 <p align="center">
   <img src="docs/images/hero.png" width="300" alt="Umweg's plan screen: a walk of 2 km through Vienna to the Votivkirche, drawn in blue ink on a paper-coloured map, with the direct way dashed beside it and eight hand-drawn stops along it. The detour control below is set to +50 %, and the walk takes 27 minutes, 8 more than the direct way.">
