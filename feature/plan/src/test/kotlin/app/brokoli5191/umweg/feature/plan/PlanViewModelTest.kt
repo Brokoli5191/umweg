@@ -391,7 +391,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun stonesAtOneAddressAreOneCandidateAndTakeOneStop() = runTest(dispatcher) {
+    fun stonesAtOneAddressAreOneCandidateAndNeverAStop() = runTest(dispatcher) {
         router.answer = ::walked
         val middle = LatLon(48.205, 16.375)
         fun stone(node: Int, name: String, at: LatLon, key: String = "stolperstein|spiegelgasse|3") =
@@ -407,16 +407,15 @@ class PlanViewModelTest {
         val vm = viewModel()
         planned(vm)
 
-        val stops = vm.state.value.stops
-        val bundle = stops.single { it.isBundle }
+        // The address is one place for the walk's map (the screen shows it only where the route
+        // passes), and no stone, alone or bundled, is a stop.
+        assertEquals(setOf("osm:fountain"), vm.state.value.stops.map { it.id }.toSet())
+        val walk = vm.walk ?: throw AssertionError("no walk to start")
+        val bundle = walk.others.single { it.isBundle }
         assertEquals("osm:node/101", bundle.id)
         assertEquals(listOf("Anna Roth", "Berta Roth", "Carl Roth", "Dora Roth", "Eva Roth"), bundle.members.map { it.name })
         assertNull(bundle.name)
-        // No stone is a stop of its own, nor one of the places the eye button shows.
-        assertEquals(setOf("osm:node/101", "osm:fountain"), stops.map { it.id }.toSet())
-        val walk = vm.walk ?: throw AssertionError("no walk to start")
         assertTrue(walk.others.none { it.id.startsWith("osm:node/10") && it.id != "osm:node/101" })
-        assertEquals(1, walk.others.count { it.id == "osm:node/101" })
     }
 
     @Test
