@@ -53,7 +53,7 @@ This is an **original app inspired by a concept**. Do not copy names, copy text,
 - Left edge: a thin vertical progress rail with the stops drawn as small glyphs and a dot for the current position.
 - The **"you're passing"** card appears when the user comes within about 40 m of a stop. It shows a thumbnail, the title and the category, and tapping it opens the detail sheet. It is also posted as a notification while the app is in the background.
 - Bottom bar: arrival time, minutes left, extra minutes (counts down as detours are completed), distance left, and an end button (circled ×).
-- Eye toggle: show or hide all stops that are not on the route.
+- Stumbling stones within 15 m of the route are always drawn. Eye toggle: show or hide the other places that are not on the route (never a stone off the route).
 - Recenter button.
 - Re-route when the user is more than 30 m off route for 10 s. Recompute from the current position and keep the remaining selected stops if they still fit the budget, otherwise drop the worst.
 
@@ -206,7 +206,7 @@ Let A = start, B = destination.
    - Start with an empty stop list.
    - Greedy insertion: for each candidate, compute the cheapest insertion position in the current sequence by haversine × circuity. Pick the candidate with the best `score / max(addedDistance, floor)` ratio while the estimated total stays ≤ `Dmax`. `floor` is a stop's share of the extra distance, `(Dmax − L0) / 8`, and at least 10 m: within its share a stop's cost does not count against it, so in a dense city a bigger detour reaches further out instead of filling up with places right on the way. On equal ratios the place that lies farther to the side of the straight line A→B wins (a place behind A or past B counts as 0), then the smaller id. A place with a score of 0 or less is never a stop.
    - A candidate within 30 m of a stop already chosen is passed there anyway and is not chosen.
-   - A stumbling stone (`memorial=stolperstein`), alone or as the bundle of one address, is never a stop, at any detour setting. Other memorials are unaffected. Stones are shown on the map (the eye toggle's "other places") only where the route passes them, within 15 m of its line.
+   - A stumbling stone (`memorial=stolperstein`), alone or as the bundle of one address, is never a stop, at any detour setting. Other memorials are unaffected. Stones are drawn on the map only where the route passes them, within 15 m of its line (a bundle: its nearest stone), and never announced.
    - Order the stops by their projection onto the A→B axis to avoid zig-zags and U-turns, then run a 2-opt pass.
    - Cap at 8 stops.
 6. **Verify:** request the real route A → stops → B with Valhalla. If it is longer than `Tmax`, scale the detour part of the estimate to the router's detour (never down), drop the stops with the worst score/cost until the scaled estimate fits `Dmax` (one round never drops the last stop that is left, so the router judges at least one), and retry (at most 3 retries, then the direct walk). A route the router cannot find loses its worst stop. If it is much shorter than the budget, try one more insertion.

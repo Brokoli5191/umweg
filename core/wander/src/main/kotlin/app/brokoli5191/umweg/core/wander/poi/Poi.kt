@@ -54,7 +54,7 @@ data class Poi(
     val group: String? = null,
     val members: List<Member> = emptyList(),
 ) {
-    /** Several places shown as one stop (see [bundle]). */
+    /** Several places shown as one (see [bundle]). */
     val isBundle: Boolean get() = members.size >= 2
 }
 

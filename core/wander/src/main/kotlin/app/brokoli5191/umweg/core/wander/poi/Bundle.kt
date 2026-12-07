@@ -4,8 +4,9 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 
 /**
- * Places that belong together shown as one stop. Today that is the stumbling stones: several
- * lie at one house, and each as its own stop would take half a walk's stops for one address.
+ * Places that belong together shown as one place. Today that is the stumbling stones: several
+ * lie at one house, and each drawn on its own would cover the map for one address (they are
+ * never stops, see [STONE_ON_ROUTE_METERS]).
  *
  * Places without a [STONE_GROUP] group pass through unchanged and in order, followed by the
  * stones, bundled and sorted by id. The result does not depend on the order of [places].

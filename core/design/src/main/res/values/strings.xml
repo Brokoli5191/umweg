@@ -36,7 +36,7 @@
     <!-- A place with a Wikipedia article and no other category. -->
     <string name="category_notable">worth a look</string>
 
-    <!-- Title of a bundle: places of one kind at one spot, shown as one stop. %1$d is how many. -->
+    <!-- Title of a bundle: places of one kind at one spot, shown as one place on the map (a stone's sheet). %1$d is how many. -->
     <plurals name="stop_stones">
         <item quantity="one">%1$d stumbling stone</item>
         <item quantity="other">%1$d stumbling stones</item>

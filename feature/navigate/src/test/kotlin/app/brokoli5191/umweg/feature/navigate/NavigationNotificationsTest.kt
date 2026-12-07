@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.os.LocaleList
 import app.brokoli5191.umweg.core.wander.nav.RouteProgress
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
-import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -141,25 +140,6 @@ class NavigationNotificationsTest {
         NavigationNotifications(context, host).passing(stop)
         val extras = manager.activeNotifications.single().notification.extras
         return extras.getString(Notification.EXTRA_TEXT) to extras.getString(Notification.EXTRA_SUB_TEXT)
-    }
-
-    private val stones = TestWalk.fountain.copy(
-        id = "osm:node/9",
-        name = null,
-        members = listOf(Member("osm:node/9", "Anna Roth"), Member("osm:node/10", "Karl Roth")),
-        group = "stolperstein|a|1",
-    )
-
-    @Test
-    @Config(sdk = [28])
-    fun aBundlePassedIsNamedByHowManyItHoldsWithItsCategoryUnderneath() {
-        assertEquals("2 Stolpersteine" to "Brunnen", passedTexts(Host("de"), stones))
-    }
-
-    @Test
-    @Config(sdk = [28])
-    fun aBundlePassedInEnglish() {
-        assertEquals("2 stumbling stones" to "fountain", passedTexts(Host(null), stones))
     }
 
     @Test

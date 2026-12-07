@@ -107,7 +107,7 @@ gets no request from the app until that time has passed (at most an hour;
   the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
   areas of the active city packs that have a tree inventory: cells wholly inside such an area
   are not asked for, and the OSM trees that fall inside one are dropped.
-- Stumbling stones (`memorial=stolperstein`) at one address become one place, never a stop, shown only within 15 m of the route. The address comes
+- Stumbling stones (`memorial=stolperstein`) at one address become one place, never a stop, drawn on the map only within 15 m of the route (a bundle by its nearest stone). The address comes
   from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
   `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
   common of these tags (on about half of all stones in taginfo, 2026-12-05): "Grindelallee 132"
@@ -116,8 +116,8 @@ gets no request from the app until that time has passed (at most an hour;
   the same as 3-5), "Hauptstraße 5 a" (the same as 5a) and "Hauptstraße 5, Wien" (a place after
   the number goes). A value with no house number after its street is used whole. A stone more than 50 m from the first
   stone of its address counts as another address, and stones without an address join one within
-  10 m, at most 8 to a stop. Two stones are never taken for duplicates by their names, since each
-  stands for one person. The stop lists the stones' names (`name`); their `wikidata` and
+  10 m, at most 8 to a place. Two stones are never taken for duplicates by their names, since each
+  stands for one person. The place lists the stones' names (`name`); their `wikidata` and
   `wikipedia` tags are not looked up for it, only the picture's license.
 - A memorial without a `description` shows its `inscription`, with `|` as a line break and `||`
   as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
