@@ -76,7 +76,7 @@ private fun one(group: List<Poi>): Poi {
         attribution = first.attribution,
         image = group.firstNotNullOfOrNull { it.image },
         group = first.group,
-        members = group.map { Member(it.id, it.name) }.sortedWith(BY_NAME),
+        members = group.map { Member(it.id, it.name, it.position) }.sortedWith(BY_NAME),
     )
 }
 
