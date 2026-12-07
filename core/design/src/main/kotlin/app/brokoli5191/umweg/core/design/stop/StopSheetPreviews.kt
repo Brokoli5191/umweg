@@ -83,6 +83,19 @@ private fun CreditedPseudoPreview() = StopPreview(Palette.Light, PreviewStops.cr
 @Composable
 private fun CityDataPseudoRtlPreview() = StopPreview(Palette.Dark, PreviewStops.cityData)
 
+// Each paragraph of a text in two scripts runs in its own direction and stands at its own start.
+@Preview(name = "two scripts, paper", showBackground = true)
+@Composable
+private fun TwoScriptsPaperPreview() = StopPreview(Palette.Light, PreviewStops.twoScripts)
+
+@Preview(name = "two scripts, night, rtl", showBackground = true, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TwoScriptsNightRtlPreview() = StopPreview(Palette.Dark, PreviewStops.twoScripts)
+
+@Preview(name = "two scripts, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TwoScriptsGreyPreview() = StopPreview(Palette.Grey, PreviewStops.twoScripts)
+
 @Composable
 private fun StopPreview(palette: Palette, stop: Poi) {
     UmwegTheme(palette) {
@@ -139,6 +152,19 @@ private object PreviewStops {
             "Gwen Pellam", "Hale Brannock", null, null, null,
         ).mapIndexed { i, name -> Member("preview:5$i", name) },
         group = "preview",
+    )
+
+    /** Filler in the Hebrew script, no language's words: its letters (U+05D0 to U+05EA) in words of three to six. */
+    private val rightToLeftFiller = List(16) { w -> String(CharArray(3 + w % 4) { i -> '\u05D0' + (w * 7 + i * 5) % 27 }) }.joinToString(" ", postfix = ".")
+
+    /** Words written on a memorial in two scripts: a right-to-left paragraph, then a left-to-right one. */
+    val twoScripts = Poi(
+        id = "preview:6",
+        category = Category.Historic,
+        position = here,
+        attribution = Attribution(SourceKind.OpenStreetMap, "ODbL", link = "https://example.org/node/6"),
+        name = "Quillmere",
+        text = Text(rightToLeftFiller + "\n" + LoremIpsum(24).values.first() + ".", inscription = true),
     )
 
     val curated = Poi(
