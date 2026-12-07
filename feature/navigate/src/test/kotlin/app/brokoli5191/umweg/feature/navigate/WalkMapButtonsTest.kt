@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.feature.navigate
 
 import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -10,33 +11,44 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.LayoutDirection
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.design.format.Formats
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
 import app.brokoli5191.umweg.core.wander.poi.Attribution
@@ -50,6 +62,7 @@ import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,16 +71,23 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import app.brokoli5191.umweg.core.design.R as DesignR
 
 /**
  * The map buttons of the walk, recenter (once the map was moved by hand) and the eye for the
- * places off the route, on a small and a typical phone held upright and on three phones on their
- * side, at font scales from 1.0 to 2.0, with and without the passing card, and under no system
- * bars, a status bar with a gesture bar of 16 or 24 dp, or a status bar with a 3-button bar of
- * 48 dp (at the bottom, or at either side with the phone on its side). Each button keeps a whole
- * 48 x 48 dp target inside the window and its bars, and covers nothing: not the banner, the card,
- * the bar, the rail, the other button, the map attribution or its "i". Where they go is known
- * from the first frame, and moving them keeps the keyboard focus on them.
+ * places off the route, and the bottom bar: on small and typical phones held upright, on phones
+ * on their side and in a split screen, at font scales from 1.0 to 2.0, with and without the
+ * passing card, and under no system bars, a status bar with a gesture bar of 16 or 24 dp, or a
+ * status bar with a 3-button bar of 48 dp (at the bottom, or at either side with the phone on its
+ * side). Each button keeps a whole 48 x 48 dp target inside the window and its bars, and covers
+ * nothing: not the banner, the card, the bar, the rail, the other button, the map attribution or
+ * its "i". The bar keeps its time left, extra time, "detour" and end button whole, and leaves out
+ * its distance and arrival line only where it does not fit whole with a row of buttons; screen
+ * readers still say the line. Only where the window is too short for the banner, the bar without
+ * that line and a row of buttons ([WalkFit.TooShort], in the windows of [tooShort]) do the buttons
+ * cover something, and there no text of the bar. Where everything goes is known from the first
+ * frame, moving the buttons keeps the keyboard focus where it is, and the keyboard focus goes
+ * through the screen in reading order.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -112,6 +132,14 @@ class WalkMapButtonsTest {
         Maneuver(ManeuverKind.Left, "Turn left into Elmwyn Lane, then keep right past the fountain.", 100.0, 80.0, pathIndex = 1),
     )
 
+    /**
+     * The windows of the sweeps that are, at some font scales and bars, too short for the banner,
+     * the bar without its distance and arrival line and a row of buttons ([WalkFit.TooShort]): a
+     * phone on its side 320 dp tall, at font 2.0 with a gesture bar and a long instruction, and a
+     * split screen 320 dp tall from font 1.0. No other window of them is.
+     */
+    private val tooShort = setOf(568 to 320, 690 to 320, 360 to 320)
+
     /** A long name: the card's title takes two lines where it can. */
     private val stop = Poi("p", Category.Historic, TestWalk.start, Attribution(SourceKind.OpenStreetMap), name = "Memorial to the Fallen of the Parishes of Elmwyn and Quillgate")
 
@@ -138,9 +166,16 @@ class WalkMapButtonsTest {
     private var bars by mutableStateOf(noBars)
     private var scale by mutableStateOf(Scale(1f))
     private lateinit var inputMode: InputModeManager
+    private lateinit var focusManager: FocusManager
+    private lateinit var view: View
 
     private val density get() = RuntimeEnvironment.getApplication().resources.displayMetrics.density
-    private fun string(id: Int) = RuntimeEnvironment.getApplication().getString(id)
+    private fun string(id: Int, vararg args: Any) = RuntimeEnvironment.getApplication().getString(id, *args)
+    private val locale get() = RuntimeEnvironment.getApplication().resources.configuration.locales[0]
+
+    /** The bar's texts for [state]. */
+    private val timeLeft get() = Formats.duration(state.remainingSeconds, locale)
+    private val extraTime get() = string(R.string.nav_extra, Formats.duration(372.0, locale))
 
     private fun insets(bars: Bars): WindowInsetsCompat {
         fun px(dp: Int) = (dp * density).roundToInt()
@@ -161,6 +196,8 @@ class WalkMapButtonsTest {
                         DeviceConfigurationOverride.FontScale(if (scale.curve) 1f else scale.value) then
                         DeviceConfigurationOverride.LayoutDirection(direction),
                 ) {
+                    focusManager = LocalFocusManager.current
+                    view = LocalView.current
                     OnTheSystemsCurve(scale) {
                         UmwegTheme { Box(Modifier.size(widthDp.dp, heightDp.dp)) { NavigateScreen(state, actions) } }
                     }
@@ -188,6 +225,9 @@ class WalkMapButtonsTest {
     }
 
     private fun attributionInset(): Float = one(SemanticsMatcher.keyIsDefined(AttributionEndInsetKey))!!.config[AttributionEndInsetKey].value
+
+    /** How the walk fits the bar and the buttons under the banner, as it tells tests on the map. */
+    private fun fit(): WalkFit = one(SemanticsMatcher.keyIsDefined(WalkFitKey))!!.config[WalkFitKey]
 
     /** Overlap by more than rounding. */
     private infix fun Rect.meets(other: Rect) =
@@ -220,11 +260,31 @@ class WalkMapButtonsTest {
         return icon to text
     }
 
-    private fun assertButtonsWholeAndClear(case: String, widthDp: Int, heightDp: Int, bars: Bars, direction: LayoutDirection, card: Boolean, movedByHand: Boolean) {
-        val d = density
+    /** The map buttons shown, by name. */
+    private fun buttons(movedByHand: Boolean, case: String): List<Pair<String, Rect>> {
         val eye = one(hasContentDescription(string(R.string.nav_others)))!!.boundsInRoot
         val recenter = one(hasContentDescription(string(R.string.nav_recenter)))?.boundsInRoot
         assertEquals("$case: recenter shows once the map was moved by hand", movedByHand, recenter != null)
+        return listOfNotNull("the eye" to eye, recenter?.let { "recenter" to it })
+    }
+
+    /** Each button a whole 48 x 48 dp target inside the window and clear of its bars, and the two apart. */
+    private fun assertButtonsWhole(case: String, buttons: List<Pair<String, Rect>>, widthDp: Int, heightDp: Int, bars: Bars) {
+        val d = density
+        val safe = Rect(bars.left * d, bars.top * d, (widthDp - bars.right) * d, (heightDp - bars.bottom) * d)
+        for ((name, b) in buttons) {
+            assertTrue("$case: $name is ${b.width / d} x ${b.height / d} dp", b.width >= 48 * d - SLACK && b.height >= 48 * d - SLACK)
+            assertTrue(
+                "$case: $name ($b) is not inside the window and clear of its bars ($safe)",
+                b.left >= safe.left - SLACK && b.top >= safe.top - SLACK && b.right <= safe.right + SLACK && b.bottom <= safe.bottom + SLACK,
+            )
+        }
+        if (buttons.size == 2) assertFalse("$case: the buttons overlap: ${buttons[0].second}, ${buttons[1].second}", buttons[0].second meets buttons[1].second)
+    }
+
+    private fun assertButtonsWholeAndClear(case: String, widthDp: Int, heightDp: Int, bars: Bars, direction: LayoutDirection, card: Boolean, movedByHand: Boolean) {
+        val buttons = buttons(movedByHand, case)
+        assertButtonsWhole(case, buttons, widthDp, heightDp, bars)
         val banner = one(hasTestTag(BannerTag))!!.boundsInRoot
         val bar = one(hasTestTag(BarTag))!!.boundsInRoot
         val rail = one(hasContentDescription(string(R.string.nav_progress)))!!.boundsInRoot
@@ -242,21 +302,115 @@ class WalkMapButtonsTest {
             "the attribution's \"i\"" to icon,
             text?.let { "the attribution" to it },
         )
-        val safe = Rect(bars.left * d, bars.top * d, (widthDp - bars.right) * d, (heightDp - bars.bottom) * d)
-        for ((name, b) in listOfNotNull("the eye" to eye, recenter?.let { "recenter" to it })) {
-            assertTrue("$case: $name is ${b.width / d} x ${b.height / d} dp", b.width >= 48 * d - SLACK && b.height >= 48 * d - SLACK)
-            assertTrue(
-                "$case: $name ($b) is not inside the window and clear of its bars ($safe)",
-                b.left >= safe.left - SLACK && b.top >= safe.top - SLACK && b.right <= safe.right + SLACK && b.bottom <= safe.bottom + SLACK,
-            )
+        for ((name, b) in buttons) {
             for ((other, r) in others) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
         }
-        if (recenter != null) assertFalse("$case: the buttons overlap: $recenter, $eye", recenter meets eye)
         assertTrue("$case: the attribution's \"i\" ($icon) is under the card or the bar (from $roomBottom)", icon.bottom <= roomBottom + SLACK)
+    }
+
+    /**
+     * Too short for the banner, the bar without its line and a row of buttons: the buttons are
+     * whole and apart as everywhere, cover no text of the bar and not its end button, and cover the
+     * banner's text only where less than a row is left between it and the bar's first text.
+     */
+    private fun assertButtonsWholeOverTheRoomsEdges(case: String, widthDp: Int, heightDp: Int, bars: Bars, movedByHand: Boolean) {
+        val buttons = buttons(movedByHand, case)
+        assertButtonsWhole(case, buttons, widthDp, heightDp, bars)
+        val inBar = listOf(
+            "the time left" to one(hasText(timeLeft))!!.boundsInRoot,
+            "the extra time" to one(hasText(extraTime))!!.boundsInRoot,
+            "\"detour\"" to one(hasText(string(R.string.nav_detour)))!!.boundsInRoot,
+            "the end button" to one(hasContentDescription(string(R.string.nav_end)), merged = true)!!.boundsInRoot,
+        )
+        for ((name, b) in buttons) {
+            for ((other, r) in inBar) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
+        }
+        val bannerTexts = compose.onAllNodes(hasAnyAncestor(hasTestTag(BannerTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.boundsInRoot }
+        val between = inBar.minOf { it.second.top } - bannerTexts.maxOf { it.bottom }
+        if (between >= 48 * density - SLACK) {
+            for ((name, b) in buttons) {
+                for (r in bannerTexts) assertFalse("$case: $name ($b) covers the banner's text ($r), with a row's room under it", b meets r)
+            }
+        }
+    }
+
+    /** Shown whole: neither a clip of the bar or the card nor the window's edge cuts it (it is shown as big as it is laid out). */
+    private fun assertNotCut(case: String, name: String, node: SemanticsNode) {
+        val shown = node.boundsInRoot
+        val d = density
+        assertTrue(
+            "$case: $name is cut to ${shown.width / d} x ${shown.height / d} dp of ${node.size.width / d} x ${node.size.height / d} dp",
+            shown.width >= node.size.width - SLACK && shown.height >= node.size.height - SLACK,
+        )
+    }
+
+    private fun layoutOf(node: SemanticsNode): TextLayoutResult =
+        mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+
+    /** A text of the bar, whole: not cut, not over its own box, no line ellipsized, and [oneLine] on one line. */
+    private fun assertTextWhole(case: String, text: String, oneLine: Boolean) {
+        val node = one(hasText(text))!!
+        assertNotCut(case, "'$text'", node)
+        val layout = layoutOf(node)
+        assertFalse("$case: '$text' is cut at the bottom of its box", layout.didOverflowHeight)
+        for (line in 0 until layout.lineCount) {
+            assertFalse("$case: '$text' line $line is ellipsized", layout.isLineEllipsized(line))
+            assertTrue("$case: '$text' line $line is wider than its box", layout.getLineRight(line) <= layout.size.width + 1f)
+        }
+        if (oneLine) assertEquals("$case: '$text' takes one line", 1, layout.lineCount)
+    }
+
+    /**
+     * The bar's distance and arrival line, whether it is placed or left out (then it is measured, not
+     * placed): its parts joined, not one of them alone, nor the time left that says it too.
+     */
+    private fun lineNode(): SemanticsNode {
+        val arrival = string(R.string.nav_arrival, "").trim()
+        val separator = string(DesignR.string.parts_separator)
+        return one(
+            SemanticsMatcher("the distance and arrival line") { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                    it.text.contains(arrival) && it.text.contains(separator) && !it.text.startsWith(timeLeft)
+                }
+            },
+        )!!
+    }
+
+    /** What screen readers get for the time left: the node that says it. */
+    private fun timeNode(): SemanticsNode = one(hasText(timeLeft, substring = true), merged = true)!!
+
+    /**
+     * The bar's time left (on one line), extra time, "detour" and end button are whole, and its
+     * distance and arrival line where it shows it; where the window is too short for all that, the
+     * bar may be cut, only below the banner. It leaves the line out only where it does not fit
+     * whole with a row of buttons, and screen readers say the line after the time left either way.
+     * The card's title is not cut by the card.
+     */
+    private fun assertBarAndTitleWhole(case: String, fit: WalkFit, card: Boolean) {
+        val line = lineNode()
+        val lineText = line.config[SemanticsProperties.Text].single().text
+        val said = timeNode().config[SemanticsProperties.Text].joinToString(" ") { it.text }
+        assertEquals("$case: what screen readers say for the time left", timeLeft + string(DesignR.string.parts_separator) + lineText, said)
+        if (!line.layoutInfo.isPlaced) {
+            assertTrue("$case: the bar leaves out its distance and arrival line though it fits whole ($fit)", fit != WalkFit.Whole && fit != WalkFit.WholeBeside)
+        }
+        if (card) {
+            // A card squeezed to no height has nothing laid out to cut (squeezed below its least: a known issue of 1.0.0).
+            val title = one(hasText(stop.name!!.lowercase()))!!
+            if (title.size.height > 0) assertNotCut(case, "the card's title", title)
+        }
+        if (fit == WalkFit.TooShort) return
+        assertTextWhole(case, timeLeft, oneLine = true)
+        assertTextWhole(case, extraTime, oneLine = false)
+        assertTextWhole(case, string(R.string.nav_detour), oneLine = false)
+        assertNotCut(case, "the end button", one(hasContentDescription(string(R.string.nav_end)), merged = true)!!)
+        if (line.layoutInfo.isPlaced) assertNotCut(case, "the distance and arrival line", line)
     }
 
     private fun sweep(widthDp: Int, heightDp: Int, direction: LayoutDirection = LayoutDirection.Ltr) {
         show(widthDp, heightDp, direction)
+        var tooShortSeen = false
         // The card in an outer loop, so that it slides in and out only now and then.
         for (turn in turns) {
             for (card in listOf(false, true)) {
@@ -269,17 +423,34 @@ class WalkMapButtonsTest {
                             compose.waitForIdle()
                             val case = "$widthDp x $heightDp dp ${direction.name}, '${turn.instruction}', $scale, ${bars.name}, " +
                                 (if (card) "a card" else "no card") + ", " + (if (movedByHand) "map moved by hand" else "following")
-                            assertButtonsWholeAndClear(case, widthDp, heightDp, bars, direction, card, movedByHand)
+                            val fit = fit()
+                            if (fit == WalkFit.TooShort) {
+                                tooShortSeen = true
+                                assertTrue("$case: too short for a row of buttons, which only ${tooShort.joinToString { "${it.first} x ${it.second}" }} are", widthDp to heightDp in tooShort)
+                                assertButtonsWholeOverTheRoomsEdges(case, widthDp, heightDp, bars, movedByHand)
+                            } else {
+                                assertButtonsWholeAndClear(case, widthDp, heightDp, bars, direction, card, movedByHand)
+                            }
+                            assertBarAndTitleWhole("$case [$fit]", fit, card)
                         }
                     }
                 }
             }
         }
+        assertEquals("$widthDp x $heightDp dp is too short for a row of buttons somewhere", widthDp to heightDp in tooShort, tooShortSeen)
     }
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
     fun onASmallPhoneTheMapButtonsAreWholeAndCoverNothing() = sweep(360, 640)
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp")
+    fun onTheSmallestPhoneTheMapButtonsAreWholeAndCoverNothing() = sweep(320, 568)
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h568dp")
+    fun inGermanOnTheSmallestPhoneTheMapButtonsAreWholeAndCoverNothing() = sweep(320, 568)
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
@@ -305,20 +476,38 @@ class WalkMapButtonsTest {
     @Config(qualifiers = "de-w800dp-h360dp")
     fun inGermanOnAShortPhoneOnItsSideTheMapButtonsAreWholeAndCoverNothing() = sweep(800, 360)
 
-    /** Where the buttons are, the map's room, and the inset that keeps the attribution's "i" beside the buttons. */
-    private data class Arrangement(val eye: Rect, val recenter: Rect?, val room: Rect, val attributionInset: Float)
+    @Test
+    @Config(qualifiers = "w640dp-h360dp")
+    fun onASmallPhoneOnItsSideTheMapButtonsAreWholeAndCoverNothing() = sweep(640, 360)
+
+    @Test
+    @Config(qualifiers = "w568dp-h320dp")
+    fun onTheSmallestPhoneOnItsSideTheMapButtonsAreWhole() = sweep(568, 320)
+
+    @Test
+    @Config(qualifiers = "w690dp-h320dp")
+    fun onAShortWidePhoneOnItsSideTheMapButtonsAreWhole() = sweep(690, 320)
+
+    @Test
+    @Config(qualifiers = "w360dp-h320dp")
+    fun inASplitScreenTheMapButtonsAreWhole() = sweep(360, 320)
+
+    /** Where the buttons are, the map's room, the bar, and the inset that keeps the attribution's "i" beside the buttons. */
+    private data class Arrangement(val eye: Rect, val recenter: Rect?, val room: Rect, val bar: Rect, val attributionInset: Float)
 
     private fun arrangement() = Arrangement(
         eye = one(hasContentDescription(string(R.string.nav_others)))!!.boundsInRoot,
         recenter = one(hasContentDescription(string(R.string.nav_recenter)))?.boundsInRoot,
         room = one(hasTestTag(MapRoomTag))!!.boundsInRoot,
+        bar = one(hasTestTag(BarTag))!!.boundsInRoot,
         attributionInset = attributionInset(),
     )
 
     /** The first frame, and no frame after it, already shows the arrangement the screen keeps. */
-    private fun assertFirstFrameIsTheLast(widthDp: Int, heightDp: Int, bars: Bars, card: Boolean): Arrangement {
+    private fun assertFirstFrameIsTheLast(widthDp: Int, heightDp: Int, bars: Bars, card: Boolean, scale: Scale = Scale(1f), turn: Maneuver = turns.last()): Arrangement {
         this.bars = bars
-        state = walking(card, movedByHand = true)
+        this.scale = scale
+        state = walking(card, movedByHand = true, turn)
         // Without frames after the first, what one frame measures and the next one reads would show.
         compose.mainClock.autoAdvance = false
         show(widthDp, heightDp)
@@ -348,6 +537,15 @@ class WalkMapButtonsTest {
         assertEquals("the \"i\" is at the end of the room above the card", 0f, first.attributionInset, 0.5f)
     }
 
+    @Test
+    @Config(qualifiers = "w568dp-h320dp")
+    fun onTheSmallestPhoneOnItsSideAtLargeTextTheFirstFrameHasTheButtonsBesideTheBar() {
+        val first = assertFirstFrameIsTheLast(568, 320, gesture16, card = false, Scale(2f), turns.first())
+        assertTrue("the buttons are after the bar's end: ${first.recenter}, ${first.bar}", first.recenter!!.left >= first.bar.right)
+        assertTrue("the buttons are in the bar's height: ${first.eye}, ${first.bar}", first.eye.top >= first.bar.top && first.eye.bottom <= first.bar.bottom)
+        assertEquals("the \"i\" is at the end of the room above the bar", 0f, first.attributionInset, 0.5f)
+    }
+
     /**
      * A card that comes up moves the buttons: from one above the other to side by side above it,
      * or, on a phone on its side at large text with its bars, from the room to beside the card.
@@ -371,6 +569,117 @@ class WalkMapButtonsTest {
             compose.waitForIdle()
             assertNotEquals("the card moved the eye (${bars.name}, $scale)", before, eye.fetchSemanticsNode().boundsInRoot)
             eye.assertIsFocused()
+        }
+    }
+
+    /**
+     * When the window has less room for the buttons (here its system bars come in), they move
+     * beside the bar, which then ends before them and leaves out its line, and back. The bar is
+     * only measured and placed anew, not made anew, so the keyboard focus on its end button stays.
+     */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp")
+    fun keyboardFocusOnTheEndButtonStaysWhenTheButtonsMoveBesideTheBar() {
+        scale = Scale(2f)
+        state = walking(card = false, movedByHand = true, turns.first())
+        show(568, 320)
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        assertEquals(WalkFit.Whole, fit())
+        val end = compose.onNode(hasContentDescription(string(R.string.nav_end)))
+        end.requestFocus()
+        end.assertIsFocused()
+        for ((bars, expected) in listOf(gesture16 to WalkFit.LeastBeside, noBars to WalkFit.Whole)) {
+            val before = one(hasTestTag(BarTag))!!.boundsInRoot
+            this.bars = bars
+            compose.waitForIdle()
+            assertEquals("the fit with ${bars.name}", expected, fit())
+            assertNotEquals("the bar is as wide as before (${bars.name})", before.width, one(hasTestTag(BarTag))!!.boundsInRoot.width)
+            end.assertIsFocused()
+        }
+    }
+
+    /** What has the keyboard focus, by what screen readers call it: a map button, the card or the end button. */
+    private fun focused(): String? {
+        val node = compose.onAllNodes(isFocused()).fetchSemanticsNodes().singleOrNull() ?: return null
+        val names = listOf(R.string.nav_recenter, R.string.nav_others, R.string.nav_end, R.string.nav_passing).map { string(it) }
+        val said = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        return names.firstOrNull { it in said } ?: said.joinToString()
+    }
+
+    /** The map buttons, the card and the end button, in the order Tab takes the keyboard focus through the screen. */
+    private fun tabOrder(): List<String> {
+        compose.runOnIdle { focusManager.clearFocus(force = true) }
+        val order = mutableListOf<String>()
+        while (order.size < 12) {
+            compose.runOnIdle { focusManager.moveFocus(FocusDirection.Next) }
+            val name = focused() ?: break
+            if (name in order) break
+            order += name
+        }
+        val ours = listOf(R.string.nav_recenter, R.string.nav_others, R.string.nav_passing, R.string.nav_end).map { string(it) }
+        return order.filter { it in ours }
+    }
+
+    /**
+     * The keyboard focus goes through the walk screen in reading order, wherever the map buttons
+     * are: in the room, before the card; beside the card, after it; beside the bar, after the bar.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun keyboardFocusGoesInReadingOrderWhereverTheButtonsAre() {
+        state = walking(card = true, movedByHand = true)
+        show(800, 360)
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val recenter = string(R.string.nav_recenter)
+        val eye = string(R.string.nav_others)
+        val card = string(R.string.nav_passing)
+        val end = string(R.string.nav_end)
+        for ((setting, expected) in listOf(
+            Triple(noBars, Scale(1f), "in the room") to listOf(recenter, eye, card, end),
+            Triple(noBars, Scale(2f), "beside the card") to listOf(card, recenter, eye, end),
+            Triple(gesture16, Scale(2f), "beside the bar") to listOf(card, end, recenter, eye),
+        )) {
+            val (bars, scale, where) = setting
+            this.bars = bars
+            this.scale = scale
+            compose.waitForIdle()
+            val buttons = arrangement()
+            val bar = buttons.bar
+            val cardBox = one(hasText(card), merged = true)!!.boundsInRoot
+            val actual = when {
+                buttons.eye.top >= bar.top - SLACK -> "beside the bar"
+                buttons.eye.left >= cardBox.right - SLACK && buttons.eye.top >= cardBox.top - SLACK -> "beside the card"
+                else -> "in the room"
+            }
+            assertEquals("the buttons with ${bars.name}, $scale", where, actual)
+            assertEquals("the keyboard focus with the buttons $where", expected, tabOrder())
+        }
+    }
+
+    /**
+     * Where the bar leaves out its distance and arrival line, screen readers still say it, after the
+     * time left, and where it shows it they say it once: TalkBack reads no text that is not placed,
+     * so the time left's node says both, and the line's own node is not read.
+     */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp")
+    fun whereTheBarLeavesOutItsLineScreenReadersStillSayIt() {
+        scale = Scale(2f)
+        state = walking(card = false, movedByHand = true, turns.first())
+        show(568, 320)
+        for ((bars, shown) in listOf(noBars to true, gesture16 to false)) {
+            this.bars = bars
+            compose.waitForIdle()
+            val line = lineNode()
+            assertEquals("the line shows with ${bars.name}", shown, line.layoutInfo.isPlaced)
+            val provider = view.accessibilityNodeProvider
+            val info = provider.createAccessibilityNodeInfo(timeNode().id)
+            assertNotNull("TalkBack has the time left with ${bars.name}", info)
+            val lineText = line.config[SemanticsProperties.Text].single().text
+            assertEquals("what TalkBack reads with ${bars.name}", timeLeft + string(DesignR.string.parts_separator) + lineText, info!!.text?.toString())
+            // Asked for a node it does not give TalkBack, Compose answers with nothing or with an empty node.
+            val own = provider.createAccessibilityNodeInfo(line.id)
+            assertTrue("TalkBack reads the line on its own with ${bars.name}: '${own?.text}'", own == null || own.text == null && own.contentDescription == null)
         }
     }
 
