@@ -138,6 +138,20 @@ private fun PassingLargeFontGreyPreview() = NavigatePreview(Palette.Grey, Previe
 @Composable
 private fun ArrivedLargeFontPreview() = NavigatePreview(Palette.Light, PreviewStates.arrived)
 
+// On a short phone on its side at large text the card keeps its least, and the map buttons go beside it.
+
+@Preview(name = "passing, moved by hand, 800x360, font 2.0", showBackground = true, widthDp = 800, heightDp = 360, fontScale = 2f)
+@Composable
+private fun PassingMovedLandscapeLargeFontPreview() = NavigatePreview(Palette.Light, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, night, 800x360, font 2.0, de", showBackground = true, widthDp = 800, heightDp = 360, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedLandscapeLargeFontNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, grey, 800x360, font 2.0, rtl", showBackground = true, widthDp = 800, heightDp = 360, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedLandscapeLargeFontGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
+
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
@@ -207,6 +221,9 @@ private object PreviewStates {
         walked = 0.37f,
         passing = stops[1],
     )
+
+    /** The card up and the map moved by hand: both map buttons show. */
+    val passingMoved = passing.copy(following = false)
 
     /** The places off the route on the map, the map moved by hand: the recenter button shows. */
     val others = walking.copy(

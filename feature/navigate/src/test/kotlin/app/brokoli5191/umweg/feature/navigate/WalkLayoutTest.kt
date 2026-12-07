@@ -229,22 +229,26 @@ class WalkLayoutTest {
     }
 
     /**
-     * The map's room lies between the banner's bottom and the bottom stack's top, and holds the
-     * map's buttons. The stack takes at most half the window, so without a passing card the room
-     * is at least the other half less the banner; the card keeps its least even beyond that cap,
-     * and the room gives way to it.
+     * The map's room lies between the banner's bottom and the top of the card, which sits on the
+     * bar, and holds the map's buttons. The card and the bar take at most half the window, so
+     * without a passing card the room is at least the other half less the banner; the card keeps
+     * its least even beyond that cap, and the room gives way to it.
      */
     private fun assertMapKeepsItsRoom(windowPx: Float, cardShown: Boolean) {
         val banner = compose.onNodeWithTag(BannerTag).fetchSemanticsNode().boundsInRoot
         val room = compose.onNodeWithTag(MapRoomTag).fetchSemanticsNode().boundsInRoot
-        val stack = compose.onNodeWithTag(BottomStackTag).fetchSemanticsNode().boundsInRoot
+        // Without a card its place is empty, and an empty node has no bounds: its position tells where it is.
+        val card = compose.onNodeWithTag(PassingTag).fetchSemanticsNode()
+        val cardTop = card.positionInRoot.y
+        val bar = compose.onNodeWithTag(BarTag).fetchSemanticsNode().boundsInRoot
         assertEquals("the room starts at the banner's bottom", banner.bottom, room.top, 1f)
-        assertEquals("the room ends at the stack's top", stack.top, room.bottom, 1f)
-        assertTrue("the stack is inside the window: ${stack.bottom}", stack.bottom <= windowPx + 1f)
+        assertEquals("the room ends at the card's top", cardTop, room.bottom, 1f)
+        assertEquals("the card sits on the bar", bar.top, cardTop + card.size.height, 1f)
+        assertTrue("the bar is inside the window: ${bar.bottom}", bar.bottom <= windowPx + 1f)
         val eye = compose.onNodeWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the map's button lies in its room", eye.top >= room.top - 1f && eye.bottom <= room.bottom + 1f)
         assertTrue("the room ${room.height} holds a button ${eye.height}", room.height >= eye.height)
-        // The map is what lies above the bottom stack: the buttons end 12 dp above its top.
+        // The map is what lies above the card and the bar: the buttons end 12 dp above them.
         assertTrue("the map keeps room: it ends at ${eye.bottom + 12}", eye.bottom + 12 >= windowPx * 0.45f)
         if (!cardShown) {
             val guaranteed = windowPx * 0.5f - banner.height
