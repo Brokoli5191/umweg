@@ -13,6 +13,11 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -34,9 +39,10 @@ import kotlin.math.cos
 import kotlin.math.min
 
 /**
- * Notable places from Wikipedia's GeoSearch (docs/DATA_SOURCES.md). The wikis are asked one
- * after the other in the order of `languages`; an article whose Wikidata item an earlier wiki
- * already returned is skipped, so each place comes in the best language there is.
+ * Notable places from Wikipedia's GeoSearch (docs/DATA_SOURCES.md). The wikis of `languages`
+ * are asked at once, at most [MAX_CONCURRENT] requests of this source at a time whatever the
+ * boxes, and their answers are read in the order of `languages`: an article whose Wikidata item
+ * an earlier wiki already returned is skipped, so each place comes in the best language there is.
  *
  * Not every geotagged article is about a place. Articles whose coordinate marks an area or an
  * event (a city, a river, a siege) are left out, and so are articles placed exactly on such a
@@ -52,13 +58,22 @@ class WikipediaPoiSource(
 ) : PoiSource {
     override val id = "wikipedia"
 
+    /** Every request of this source, for any box and wiki, waits for one of these. */
+    private val gate = Semaphore(MAX_CONCURRENT)
+
     override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
         val found = LinkedHashMap<String, Poi>()
         val left = mutableSetOf<String>()
         var truncated = false
-        for (language in languages.distinct()) {
-            val body = client.fetch(Request.Builder().url(searchUrl(language, clamp(box))).build()).successBody(SOURCE)
-            val response = readQuery(body, "$SOURCE ($language)")
+        val answers = coroutineScope {
+            languages.distinct().map { language ->
+                async {
+                    val body = gate.withPermit { client.fetch(Request.Builder().url(searchUrl(language, clamp(box))).build()) }.successBody(SOURCE)
+                    language to readQuery(body, "$SOURCE ($language)")
+                }
+            }.awaitAll()
+        }
+        for ((language, response) in answers) {
             val pages = response.query?.pages.orEmpty().sortedBy { it.index }
             truncated = truncated || pages.size >= limit || response.`continue` != null
             val areas = pages.mapNotNull { it.coordinate()?.takeIf(Coordinate::isArea) }
@@ -105,6 +120,12 @@ class WikipediaPoiSource(
 
         /** The most GeoSearch returns at once without a bot flag. */
         const val MAX_LIMIT = 500
+
+        /**
+         * Requests of this source at once. Wikimedia allows three concurrent requests per client
+         * (docs/DATA_SOURCES.md); one is left for the detail sheet.
+         */
+        const val MAX_CONCURRENT = 2
 
         /**
          * GeoSearch answers "toobig" for large boxes; walks never need more than this around
