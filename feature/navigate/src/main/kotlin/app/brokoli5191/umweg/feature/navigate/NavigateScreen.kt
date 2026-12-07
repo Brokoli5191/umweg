@@ -534,7 +534,8 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
             if (next == null) {
                 Text(
                     text = stringResource(if (state.rerouting) R.string.nav_rerouting else R.string.nav_waiting),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    // As wide as the column, for the same reason as the instruction below.
+                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                     // No lone last word on a line at large text, and no hyphens in a short sentence ("neu-" "en Weg").
                     style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading, hyphens = Hyphens.None),
                     color = content,
@@ -548,7 +549,10 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
                 )
                 Text(
                     text = next.maneuver.instruction,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    // As wide as the column, not just as wide as it measures: right to left, a final "." is shaped apart from the
+                    // words before it, without the hand font's kerning ("t."), and the line would no longer fit ("Turn" ".left").
+                    // A line that fills the column to within that kerning still wraps its last word right to left.
+                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyLarge,
                     color = content,
                     maxLines = 3,
