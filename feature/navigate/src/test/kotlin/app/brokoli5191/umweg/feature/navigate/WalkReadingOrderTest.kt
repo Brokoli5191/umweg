@@ -58,10 +58,12 @@ import org.robolectric.annotation.GraphicsMode
  * The order in which TalkBack reads the walk screen, as it asks for it: Compose tells it, node by
  * node, which one comes next, and only while a screen reader is on. It goes by where things are,
  * row by row from the top and each row from the start edge, so it is the same on the screen in
- * either direction: the map, the banner, the map's room, the card and the bar, with the map
- * buttons where they are, in the room, beside the card or beside the bar, or drawn over the
- * room's edges where the window is too short for them ([WalkFit.TooShort]). Each window here has
- * the buttons in the same place in both directions.
+ * either direction: the banner, the map's room, the card and the bar, with the map buttons where
+ * they are, in the room, beside the card or beside the bar, or drawn over the room's edges where
+ * the window is too short for them ([WalkFit.TooShort]). Each window here has the buttons in the
+ * same place in both directions. The map here is the preview's stand-in and comes first; in the
+ * app the map is a traversal group of its own with a later traversal index, so TalkBack reads it
+ * last.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
