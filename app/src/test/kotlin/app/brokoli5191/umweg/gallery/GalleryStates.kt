@@ -117,6 +117,26 @@ internal object GalleryWorld {
         image = picture,
     )
 
+    /**
+     * A memorial with a two-line title and a plaque's inscription: a Hebrew paragraph and then the
+     * German lines as the plaque breaks them (a newline, with a space before it), and a picture.
+     * The tags are those of OpenStreetMap node 9233234967.
+     */
+    val plaque = Poi(
+        id = "gallery:plaque",
+        category = Category.Historic,
+        position = detourPath[36],
+        attribution = osm,
+        name = "Vereinssynagoge Kluckygasse",
+        text = Text(
+            "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des \n" +
+                "Architekten Jakob Gartner \nerbaute Synagoge, \nzerstört in der \"Reichskristallnacht\" \nam 10.November 1938.",
+            inscription = true,
+        ),
+        image = picture,
+        year = 1988,
+    )
+
     val withoutPicture = fountain.copy(id = "gallery:no-picture", image = null, name = "Dreifaltigkeitssäule")
 
     val withoutText = fountain.copy(id = "gallery:no-text", text = null, name = "Quillgate Tower", category = Category.Historic)
@@ -233,6 +253,7 @@ internal object GalleryPlan {
         ),
         "start-picked" to picked.copy(startFieldShown = true, startQuery = w.start.name, start = w.start, position = null, route = ready()),
         "stop-sheet" to many.copy(selected = w.fountain, stops = many.stops + w.fountain),
+        "stop-sheet-inscription" to many.copy(selected = w.plaque, stops = many.stops + w.plaque),
         "stop-sheet-no-picture" to many.copy(selected = w.withoutPicture, stops = many.stops + w.withoutPicture),
         "stop-sheet-no-text" to many.copy(selected = w.withoutText, stops = many.stops + w.withoutText),
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
@@ -332,6 +353,7 @@ internal object GalleryWalk {
         "arrived" to NavigateUiState(route = path, destination = w.there, arrived = true, reachedCount = 4),
         "arrived-no-stops" to NavigateUiState(route = path, destination = w.there, arrived = true, reachedCount = 0),
         "stop-sheet" to walking.copy(selected = stops[1]),
+        "stop-sheet-inscription" to walking.copy(selected = w.plaque),
         "stop-sheet-no-picture" to walking.copy(selected = w.withoutPicture),
         "stop-sheet-no-text" to walking.copy(selected = w.withoutText),
         "stop-sheet-bare" to walking.copy(selected = w.bare),
