@@ -733,6 +733,32 @@ class WalkMapButtonsTest {
     @Config(qualifiers = "w411dp-h891dp")
     fun rightToLeftTheTimeLeftIsAtTheBarsStartAndTheExtraTimeAtItsEnd() = assertTimeLeftAtTheStartAndExtraTimeAtTheEnd(LayoutDirection.Rtl)
 
+    /**
+     * Beside the map buttons the bar ends a margin before them, and they keep clear of a 3-button
+     * bar at the end themselves: the bar leaves out that bar's inset, and its end button ends the
+     * panel's own padding, 12 dp, before the bar's end, not that and the inset. A phone on its side
+     * at large text, under a two-line instruction: the buttons are beside the bar in both directions.
+     */
+    private fun assertBesideTheButtonsTheBarLeavesOutTheEndInset(direction: LayoutDirection) {
+        bars = allBars(onItsSide = true, direction).single { it.name == "a status bar and a 3-button bar at the end" }
+        scale = Scale(2f)
+        state = walking(card = false, movedByHand = true, turns.last())
+        show(640, 320, direction)
+        val fit = fit()
+        val bar = one(hasTestTag(BarTag))!!.boundsInRoot
+        val end = across(bar, endTarget(), direction)
+        assertEquals("${direction.name} [$fit]: where the end button's target ends, of the bar's ${bar.width / density} dp", bar.width / density - 12f, end.endInclusive, SLACK / density)
+        assertTrue("${direction.name}: the buttons are beside the bar [$fit]", fit == WalkFit.WholeBeside || fit == WalkFit.LeastBeside)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp")
+    fun besideTheButtonsTheBarLeavesOutTheInsetOfA3ButtonBarAtTheEnd() = assertBesideTheButtonsTheBarLeavesOutTheEndInset(LayoutDirection.Ltr)
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp")
+    fun rightToLeftBesideTheButtonsTheBarLeavesOutTheInsetOfA3ButtonBarAtTheEnd() = assertBesideTheButtonsTheBarLeavesOutTheEndInset(LayoutDirection.Rtl)
+
     private companion object {
         /** Rounding, in px. */
         const val SLACK = 0.5f
