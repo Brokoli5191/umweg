@@ -11,12 +11,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
@@ -32,12 +45,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.geocode.Place
+import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.route.Route
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -355,6 +373,56 @@ class PlanScreenTest {
         // Two lines of attribution and the gap under them, which the 640 dp window of this test has below.
         assertTrue("the suggestions end at ${list.bottom}", list.bottom <= 640.dp - 64.dp)
     }
+
+    /**
+     * In the column at the side the header scrolls with the suggestions, which end at their last
+     * row, with no room after it. Under a status bar the column scrolls by the bar's height: it
+     * keeps clear of the bar, and the suggestions' room is counted from the window's top. While
+     * any of the last row is out of sight, the column's end fades, with its line; at the very end
+     * it does not.
+     */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun inTheSidewaysColumnTheEndFadesWhileAnyOfTheLastSuggestionIsOutOfSight() {
+        val state = PlanUiState(editing = PlanField.Destination, destinationQuery = "Pl", suggestions = suggestions(12) { "Place number $it" })
+        val density = context.resources.displayMetrics.density
+        val statusBar = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (24 * density).roundToInt(), 0, 0))
+            .build()
+        lateinit var colors: UmwegColors
+        compose.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(statusBar)) {
+                    UmwegTheme {
+                        colors = UmwegTheme.colors
+                        PlanScreen(state, Recorder(), onStart = {}, onSettings = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val column = compose.onNode(
+            hasAnyAncestor(hasTestTag(PlanColumnTag)) and hasAnyDescendant(hasTestTag(SuggestionsTag)) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
+        fun left() = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].let { it.maxValue() - it.value() }
+        // On the column's last row of pixels, in the margin beside the suggestions: paper, or the fade's line over it.
+        fun end() = column.captureToImage().toPixelMap().let { it[(6 * density).roundToInt(), it.height - 1] }
+        val line = colors.hairline.compositeOver(colors.paper)
+        fun near(a: Color, b: Color) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) <= 2f / 255
+        val hidden = 4 * density
+        assertTrue("the column scrolls by more than ${hidden / density} dp: ${left() / density} dp", left() > hidden)
+        column.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, left() - hidden) }
+        compose.waitForIdle()
+        assertEquals("what is left to scroll, in px", hidden, left(), 0.5f)
+        assertTrue("with 4 dp of the last row out of sight, the end is ${hex(end())}, not the line ${hex(line)}", near(end(), line))
+        column.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, hidden) }
+        compose.waitForIdle()
+        assertEquals("what is left to scroll, in px", 0f, left(), 0.5f)
+        assertTrue("at the end, the end is ${hex(end())}, not the paper ${hex(colors.paper)}", near(end(), colors.paper))
+    }
+
+    private fun hex(color: Color) = "#%08X".format(color.toArgb())
 
     // Process death.
 
