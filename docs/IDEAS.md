@@ -151,3 +151,19 @@ the owner decides.
   plan takes 1.9 s. Loading the cells around the position while the destination is typed would
   bring walks that start where one stands close to that, at the cost of a download each time
   the app opens somewhere it has not been in the last seven days.
+- **Parks as part of the walk.** A park is one place among the others, at the centre Overpass
+  gives for it and with the lowest weight (0.7), and the planner picks stops by worth per extra
+  distance. On the places of the recorded walks (`LiveWalksTest`), cut into walks of 1.2 to
+  2.4 km and planned with detours of 15 to 80 %, 2 of 144 plans had a park among their stops,
+  although 143 had a park in their corridor. A via point inside a park near the direct line put
+  10 to 46 % of the walk into the park for 2 to 12 % more length (five walks in Vienna,
+  2026-12-07), far more than the costing options do where a park lies beside the way rather
+  than on it. A park could enter a walk as a tree-lined stretch does, by two waypoints where the
+  walk goes in and out (from its outline, `out geom` or `out bb`, which makes the Overpass answer
+  bigger); a short walk could keep one stop for the best park in reach; or a park's worth could
+  grow with its size. None of these needs another router call.
+- **Parks at night.** Since 1.2.0 walks lean towards footways, and so into parks, also at night,
+  when some parks are closed. Valhalla does not read `opening_hours`; it obeys
+  `access:conditional` and `foot:conditional` only when the request has a `date_time`, and Umweg
+  sends none. Sending the time of the walk would keep a walk out of a park that the data says is
+  closed then.

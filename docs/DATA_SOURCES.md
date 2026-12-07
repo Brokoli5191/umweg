@@ -72,6 +72,25 @@ gets no request from the app until that time has passed (at most an hour;
   Both add no leg and no arrival maneuver, but `through` also forbids a U-turn at the stop,
   so a place at the end of a dead end could only be reached by a loop or not at all. Checked
   against <https://valhalla.github.io/valhalla/api/route/api-reference/> on 2026-12-04.
+- Every walk asks for two options of the `pedestrian` costing (`PedestrianCosting`):
+  `walkway_factor` 0.7 instead of 1, which makes footways cheaper (Valhalla counts
+  `highway=pedestrian` as a footway, but not `highway=path`), and `use_living_streets` 1
+  instead of 0.6, which multiplies the cost of a living street by 0.8 instead of 0.96. The
+  direct walk takes them too, so that the extra minutes of a wander are its stops' alone.
+  Valhalla 3.9.3 has nothing for walkers against a road's class: it weighs a way by its use
+  (footway, sidewalk, living street, alley, track and so on), its sidewalk tags, lighting and
+  slope (`src/sif/pedestriancost.cc`; the options checked against the API reference above on
+  2026-12-07). A sidewalk mapped as its own way (`footway=sidewalk`) counts as a sidewalk, not a
+  footway, and a higher `sidewalk_factor` (1.2) only moved walks onto the main roads' own edges,
+  which are open to walkers too. `use_lit` above 0 makes every way without a `lit` tag cost
+  more, most park paths among them. On 15 walks of 1 to 3 km in Vienna (2026-12-07) the two
+  options took the share inside parks from 2.9 to 7.9 % and the share on the edges of trunk,
+  primary and secondary roads from 17.4 to 7.0 %; the share running alongside such a road,
+  within 30 m, went only from 42.8 to 40.1 %. The walks were 0.8 % shorter on average (at most
+  5.4 % longer) and took 1.4 % more time (at most 10.7 %). A walk through six stops to
+  Schönbrunn went 16 % longer, through the palace gardens. Valhalla answered the short walks
+  as fast as before and long or multi-stop ones 0.05 s slower on average (at most 0.12 s),
+  which adds to a plan since `Throttle` counts its second from the end of the previous answer.
 - The FOSSGIS instance takes at most 10 locations a request and answers more with HTTP 400,
   error 150 ("Exceeded max locations: 10", seen on 2026-12-04). So a walk has at most 8
   waypoints between start and destination (`WanderPlanner.MAX_WAYPOINTS`). A tree-lined
