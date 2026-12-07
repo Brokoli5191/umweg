@@ -7,7 +7,8 @@ import java.text.Normalizer
  * Near-duplicates across sources (docs/SPEC.md, section 5): two places are the same if they
  * share a Wikidata item and lie within [itemRadiusMeters], or have similar names and lie within
  * [nameRadiusMeters]. Two stumbling stones never merge by name: each stands for one person, and
- * stones of people with the same or a similar name at one address stay apart. The one with the higher [score], taken without its article, stays; it
+ * stones of people with the same or a similar name at one address stay apart. A stone is
+ * never merged with a place that is not one (a plaque for the same person). The one with the higher [score], taken without its article, stays; it
  * takes over what it lacks from the others (name, item, picture, text), each with its own
  * credit, and of two articles the one with which it scores higher. A record that is
  * [Poi.enrichOnly] never stays as the base and is dropped unless it merges into a place.
@@ -24,6 +25,8 @@ fun dedupe(
     for (place in ranked) {
         val key = nameKey(place.name)
         val index = kept.indexOfFirst { other ->
+            // A stone in the pavement and a plaque on the wall are different objects.
+            if (place.isStone != other.isStone) return@indexOfFirst false
             val distance = other.position.distanceTo(place.position)
             (place.wikidata != null && place.wikidata == other.wikidata && distance <= itemRadiusMeters) ||
                 (key != null && distance <= nameRadiusMeters && !(place.group != null && other.group != null) && similar(key, nameKey(other.name)))
