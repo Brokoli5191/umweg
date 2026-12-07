@@ -93,6 +93,16 @@ async function render({ spec, style, glyphs }) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size + 2 * margin;
     const g = canvas.getContext('2d');
+    // The start marker's ring, centred at (16.3, 15.9) of its 32-unit grid, is filled with paper
+    // to a radius of 12.5 before the rim and the glyph, so the route that starts under it does
+    // not show inside the ring (OverlayLayers.StartRingCentre, START_RING_FILL_RADIUS).
+    if (name === 'marker_start') {
+      const unit = size / 32;
+      g.fillStyle = spec.colors.paper;
+      g.beginPath();
+      g.arc(margin + 16.3 * unit, margin + 15.9 * unit, 12.5 * unit, 0, 2 * Math.PI);
+      g.fill();
+    }
     const paper = tinted(spec.colors.paper);
     for (let i = 0; i < 8; i++) {
       const angle = (i * Math.PI) / 4;
