@@ -53,11 +53,18 @@ internal fun umwegTypography(font: UiFont): Typography {
         hyphens = hyphens,
     )
 
-    // The hand font's lines are never closer than its own line box, also the large titles, whose
-    // Material line height is tighter (1.12 to 1.22 of the size).
-    fun titleStyle(size: Float, lineHeight: Float): TextStyle {
-        val handLines = if (font.isHand) size * scale * HAND_TEXT_LINE_HEIGHT else 0f
-        return style(size * scale, max(lineHeight * scale, handLines), 0f, LineBreak.Heading, Hyphens.None, FontWeight.Normal)
+    // The hand font's titles: [lowercase] ones (every title is set in lowercase, see HandTitle) lie
+    // HAND_TITLE_LINE_HEIGHT apart, where Material's line height would leave a wide gap between
+    // the small lowercase letters. The rest are never closer than the font's own line box, which
+    // also keeps a capital's marks off the line above; also the large titles, whose Material line
+    // height is tighter (1.12 to 1.22 of the size).
+    fun titleStyle(size: Float, lineHeight: Float, lowercase: Boolean = true): TextStyle {
+        val lines = when {
+            !font.isHand -> lineHeight * scale
+            lowercase -> size * scale * HAND_TITLE_LINE_HEIGHT
+            else -> max(lineHeight * scale, size * scale * HAND_TEXT_LINE_HEIGHT)
+        }
+        return style(size * scale, lines, 0f, LineBreak.Heading, Hyphens.None, FontWeight.Normal)
     }
 
     // Material's size, line height and tracking; the hand font sets it from handSize.
@@ -83,8 +90,10 @@ internal fun umwegTypography(font: UiFont): Typography {
     val headlineSmall = titleStyle(24f, 32f)
     val titleLarge = titleStyle(22f, 28f)
     val titleMedium = titleStyle(16f, 24f)
-    val titleSmall = titleStyle(14f, 20f)
-    val labelLarge = titleStyle(14f, 20f)
+    // Not tightened: titleSmall heads the license pages, in the case the license writes it, and
+    // labelLarge sets controls (buttons, choices) whose height and touch target it gives.
+    val titleSmall = titleStyle(14f, 20f, lowercase = false)
+    val labelLarge = titleStyle(14f, 20f, lowercase = false)
     val labelMedium = labelStyle(12f, 16f, handSize = 13f)
     val labelSmall = labelStyle(11f, 16f, handSize = 12f)
     val bodyLarge = bodyStyle(16f, 24f, 0.5f)
@@ -137,6 +146,18 @@ internal fun umwegTypography(font: UiFont): Typography {
  * take 1.206. UmwegTypographyTest checks it against the font file.
  */
 internal const val HAND_TEXT_LINE_HEIGHT: Float = 1.225f
+
+/**
+ * The distance between the lines of a hand-font title in its size, for the roles whose text is
+ * always lowercase (HandTitle lowercases it): display, headline, titleLarge and titleMedium.
+ * Their lowercase letters are small (x-height 0.335, ascenders 0.531), so the 1.25 to 1.5 of
+ * Material's line heights leaves a wide gap between two lines. The lowercase text a title can
+ * hold (a to z, Latin-1 and Latin Extended-A, digits and punctuation) reaches 0.791 above the
+ * baseline (ĥ, $) and 0.302 below it (g, ĝ): 1.093 em. This adds 0.027 em, about a pixel at the
+ * sheet's title size. UmwegTypographyTest checks it against the font file. Roles that are not
+ * always lowercase keep [HAND_TEXT_LINE_HEIGHT], which clears a capital's marks too.
+ */
+internal const val HAND_TITLE_LINE_HEIGHT: Float = 1.12f
 
 /**
  * The texts that are not set in the hand font (docs/SPEC.md, section 2, "Typography"), in the

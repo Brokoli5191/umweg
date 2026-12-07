@@ -3,12 +3,15 @@ package app.brokoli5191.umweg.core.design.font
 import java.io.File
 import java.nio.ByteBuffer
 
-/** Reads the Unicode code points a TrueType font maps to a real glyph (cmap formats 4 and 12). */
+/** Reads the Unicode code points a TrueType font maps to a real glyph, and which glyph (cmap formats 4 and 12). */
 internal object TrueTypeCmap {
-    fun read(file: File): Set<Int> {
+    fun read(file: File): Set<Int> = glyphs(file).keys
+
+    /** Each mapped code point with its glyph's index. */
+    fun glyphs(file: File): Map<Int, Int> {
         val buf = ByteBuffer.wrap(file.readBytes())
         val cmap = tableOffset(buf, "cmap")
-        val result = sortedSetOf<Int>()
+        val result = sortedMapOf<Int, Int>()
         for (i in 0 until buf.u16(cmap + 2)) {
             val record = cmap + 4 + 8 * i
             val platform = buf.u16(record)
@@ -33,7 +36,7 @@ internal object TrueTypeCmap {
         error("font has no $tag table")
     }
 
-    private fun readFormat4(buf: ByteBuffer, table: Int, into: MutableSet<Int>) {
+    private fun readFormat4(buf: ByteBuffer, table: Int, into: MutableMap<Int, Int>) {
         val segCountX2 = buf.u16(table + 6)
         val ends = table + 14
         val starts = ends + segCountX2 + 2
@@ -53,19 +56,19 @@ internal object TrueTypeCmap {
                     val g = buf.u16(rangeOffsetPos + rangeOffset + 2 * (c - start))
                     if (g == 0) 0 else (g + delta) and 0xFFFF
                 }
-                if (glyph != 0) into += c
+                if (glyph != 0) into[c] = glyph
             }
         }
     }
 
-    private fun readFormat12(buf: ByteBuffer, table: Int, into: MutableSet<Int>) {
+    private fun readFormat12(buf: ByteBuffer, table: Int, into: MutableMap<Int, Int>) {
         val groups = buf.getInt(table + 12)
         for (i in 0 until groups) {
             val group = table + 16 + 12 * i
             val start = buf.getInt(group)
             val end = buf.getInt(group + 4)
             val startGlyph = buf.getInt(group + 8)
-            for (c in start..end) if (startGlyph + (c - start) != 0) into += c
+            for (c in start..end) if (startGlyph + (c - start) != 0) into[c] = startGlyph + (c - start)
         }
     }
 
