@@ -162,8 +162,9 @@ the owner decides.
   walk goes in and out (from its outline, `out geom` or `out bb`, which makes the Overpass answer
   bigger); a short walk could keep one stop for the best park in reach; or a park's worth could
   grow with its size. None of these needs another router call.
-- **Parks at night.** Since 1.2.0 walks lean towards footways, and so into parks, also at night,
-  when some parks are closed. Valhalla does not read `opening_hours`; it obeys
-  `access:conditional` and `foot:conditional` only when the request has a `date_time`, and Umweg
-  sends none. Sending the time of the walk would keep a walk out of a park that the data says is
-  closed then.
+- **Parks at night.** Since 1.2.0 walks lean towards footways, and so into parks, also when a
+  park is closed. Valhalla does not read `opening_hours`, and it obeys `access:conditional` only
+  for a request with a `date_time`: asked for 23:30, it still sent a walk 46 % through the
+  Augarten (2026-12-07), which its `opening_hours` in OSM close at 17:30 from November to
+  February. The places query already brings a park's tags; with its outline (`out geom`), a park
+  closed at the time of the walk could go to Valhalla as an `exclude_polygons` ring.

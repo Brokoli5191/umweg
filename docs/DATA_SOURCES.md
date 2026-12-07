@@ -91,6 +91,8 @@ gets no request from the app until that time has passed (at most an hour;
   Schönbrunn went 16 % longer, through the palace gardens. Valhalla answered the short walks
   as fast as before and long or multi-stop ones 0.05 s slower on average (at most 0.12 s),
   which adds to a plan since `Throttle` counts its second from the end of the previous answer.
+  Valhalla does not read `opening_hours`, so a walk can lead through a park that is closed at
+  the time (docs/IDEAS.md, "Parks at night").
 - The FOSSGIS instance takes at most 10 locations a request and answers more with HTTP 400,
   error 150 ("Exceeded max locations: 10", seen on 2026-12-04). So a walk has at most 8
   waypoints between start and destination (`WanderPlanner.MAX_WAYPOINTS`). A tree-lined
