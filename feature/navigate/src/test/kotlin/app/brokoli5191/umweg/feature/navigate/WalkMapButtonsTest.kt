@@ -288,8 +288,8 @@ class WalkMapButtonsTest {
         val banner = one(hasTestTag(BannerTag))!!.boundsInRoot
         val bar = one(hasTestTag(BarTag))!!.boundsInRoot
         val rail = one(hasContentDescription(string(R.string.nav_progress)))!!.boundsInRoot
-        // The card as it is drawn: inside its place, which keeps the end bar's inset beside it.
-        val cardBox = one(hasText(string(R.string.nav_passing)), merged = true)?.boundsInRoot
+        // The card as it is drawn: inside its place, which keeps the end bar's inset beside it. It says its label first.
+        val cardBox = one(hasText(string(R.string.nav_passing), substring = true), merged = true)?.boundsInRoot
         assertEquals("$case: the card shows", card, cardBox != null)
         // The map's room ends where the card's place starts (the bar's top without a card; an empty place has no bounds).
         val roomBottom = one(hasTestTag(PassingTag))!!.positionInRoot.y
@@ -530,7 +530,7 @@ class WalkMapButtonsTest {
     @Config(qualifiers = "w800dp-h360dp")
     fun onAShortPhoneOnItsSideTheFirstFrameHasTheButtonsBesideTheCard() {
         val first = assertFirstFrameIsTheLast(800, 360, gesture16, card = true)
-        val card = one(hasText(string(R.string.nav_passing)), merged = true)!!.boundsInRoot
+        val card = one(hasText(string(R.string.nav_passing), substring = true), merged = true)!!.boundsInRoot
         val place = one(hasTestTag(PassingTag))!!.boundsInRoot
         assertTrue("the buttons are after the card's end: ${first.recenter}, $card", first.recenter!!.left >= card.right)
         assertTrue("the buttons are in the card's height: ${first.eye}, $place", first.eye.top >= place.top && first.eye.bottom <= place.bottom)
@@ -603,7 +603,8 @@ class WalkMapButtonsTest {
         val node = compose.onAllNodes(isFocused()).fetchSemanticsNodes().singleOrNull() ?: return null
         val names = listOf(R.string.nav_recenter, R.string.nav_others, R.string.nav_end, R.string.nav_passing).map { string(it) }
         val said = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
-        return names.firstOrNull { it in said } ?: said.joinToString()
+        // The card says its label first, then its title and category.
+        return names.firstOrNull { name -> said.any { it.startsWith(name) } } ?: said.joinToString()
     }
 
     /** The map buttons, the card and the end button, in the order Tab takes the keyboard focus through the screen. */
@@ -645,7 +646,7 @@ class WalkMapButtonsTest {
             compose.waitForIdle()
             val buttons = arrangement()
             val bar = buttons.bar
-            val cardBox = one(hasText(card), merged = true)!!.boundsInRoot
+            val cardBox = one(hasText(card, substring = true), merged = true)!!.boundsInRoot
             val actual = when {
                 buttons.eye.top >= bar.top - SLACK -> "beside the bar"
                 buttons.eye.left >= cardBox.right - SLACK && buttons.eye.top >= cardBox.top - SLACK -> "beside the card"

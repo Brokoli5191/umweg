@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,6 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import app.brokoli5191.umweg.core.design.R as DesignR
 
 /**
  * The walk screen at large text and on a phone on its side: the bottom bar never cuts, splits or
@@ -189,12 +191,13 @@ class WalkLayoutTest {
         val time = compose.onNodeWithText(timeLeft, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the title is above the bar: ${title.boundsInRoot.bottom} > ${time.top}", title.boundsInRoot.bottom <= time.top)
         assertTrue("the title is inside the window", title.boundsInRoot.top >= 0f && title.boundsInRoot.bottom <= heightDp)
-        // What the card leaves out at large text it still says.
+        // What the card leaves out at large text it still says, as one text.
         val label = RuntimeEnvironment.getApplication().getString(R.string.nav_passing)
-        val said = compose.onNodeWithText(label).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        val separator = RuntimeEnvironment.getApplication().getString(DesignR.string.parts_separator)
+        val said = compose.onNode(hasText(label, substring = true)).fetchSemanticsNode().config[SemanticsProperties.Text].single().text.split(separator)
         assertEquals("the label, the title and the category: $said", 3, said.size)
         assertEquals(label, said[0])
-        assertEquals(name.lowercase(), said[1])
+        assertEquals(name, said[1])
     }
 
     private fun checkPassingAt2(locale: Locale) {

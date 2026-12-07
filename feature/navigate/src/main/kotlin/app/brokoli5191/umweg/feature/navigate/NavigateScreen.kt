@@ -650,13 +650,17 @@ private fun OthersToggle(shown: Boolean, onChange: (Boolean) -> Unit) {
 /**
  * "You're passing": picture, title and category of the stop within reach; opens its sheet. With
  * little room (large text) the card gives up its label first, then the category, then the
- * title's second line ([PassingTexts]).
+ * title's second line ([PassingTexts]). Screen readers get the label, the whole title and the
+ * category all the same.
  */
 @Composable
 private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
+    val title = stop.title()
     val category = stop.category.displayLabel()
     val label = stringResource(R.string.nav_passing)
+    // Said as one text, in this order, whatever the card shows of it: a text that is not placed is not said.
+    val said = listOfNotNull(label, title, category.takeIf { stop.hasOwnTitle }).joinToString(stringResource(DesignR.string.parts_separator))
     val shape = MaterialTheme.shapes.large
     Row(
         modifier
@@ -666,20 +670,20 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
-            .semantics {
-                liveRegion = LiveRegionMode.Polite
-                // The label is said first, shown or not (a text that is not placed is said last).
-                text = AnnotatedString(label)
-            }
             .clickable(onClickLabel = stringResource(R.string.nav_open_stop), role = Role.Button, onClick = onClick)
+            // Inside the click: it clears only what lies inside, the texts' own semantics, not the click's action, label and role.
+            .clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
+                text = AnnotatedString(said)
+            }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Thumbnail(stop)
         Spacer(Modifier.width(14.dp))
         PassingTexts(Modifier.weight(1f)) {
-            Text(label, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
-            HandTitle(stop.title(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
+            HandTitle(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
             if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
@@ -691,9 +695,9 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
  * The label, the title and the category of the passing card, one under the other, in the height
  * the card has. When they do not all fit, the label is left out first, then the category; the
  * title keeps what is left, at least one line (ellipsized). A text left out is still measured,
- * only not placed: it stays part of what the card says to a screen reader (the label is said by
- * the card itself). The least height, one line of the title, is the [WalkLayout]'s measure of
- * how small the card may get.
+ * only not placed, and so not said by a screen reader: the card says all three itself
+ * ([PassingCard]). The least height, one line of the title, is the [WalkLayout]'s measure of how
+ * small the card may get.
  */
 @Composable
 private fun PassingTexts(modifier: Modifier, content: @Composable () -> Unit) {
