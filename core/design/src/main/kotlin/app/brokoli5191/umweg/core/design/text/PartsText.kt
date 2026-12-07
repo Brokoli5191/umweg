@@ -101,7 +101,8 @@ private class PartsPolicy(private val partCount: Int) : MeasurePolicy {
         measurables.sumOf { it.maxIntrinsicWidth(height) }
 
     // The parts broken into lines as the measure does, each as tall as its tallest part at the width it gets.
-    // Baselines are not known to intrinsics, so a line mixing fonts may measure a little taller.
+    // Baselines are not known to intrinsics, so a line mixing fonts can measure a little shorter here than it is laid out:
+    // the laid-out line is the largest ascent plus the largest descent, which is at least the tallest part's height.
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
         linesHeight(measurables, width)
 
