@@ -1,12 +1,23 @@
 package app.brokoli5191.umweg.core.design.text
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -103,6 +114,73 @@ class PartsTextTest {
     fun theZeroWidthSpaceGoesOnlyAfterAHyphenBetweenLetters() {
         assertEquals("Nussbaum-\u200BWeitzenegger", "Nussbaum-Weitzenegger".breakableAtHyphens())
         assertEquals("1-2 -x a- b", "1-2 -x a- b".breakableAtHyphens())
+    }
+
+    private fun showParts(parts: List<String>, widthDp: Int = 360) {
+        compose.setContent {
+            UmwegTheme {
+                Box(Modifier.width(widthDp.dp)) {
+                    PartsText(parts, MaterialTheme.typography.labelMedium, UmwegTheme.colors.ink, Modifier.testTag("parts"))
+                }
+            }
+        }
+    }
+
+    private fun textNodes() = compose.onAllNodes(SemanticsMatcher("a text") { it.config.getOrNull(SemanticsProperties.Text) != null }, useUnmergedTree = true)
+        .fetchSemanticsNodes().drop(1)
+
+    @Test
+    fun partsInDifferentFontsShareTheirBaselineWithTheSeparator() {
+        showParts(listOf("Bild von 山田太郎", "CC BY-SA 4.0", "3,4 km"))
+        val baselines = textNodes().filter { it.layoutInfo.isPlaced }.map { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            node.boundsInRoot.top + layouts.single().getLineBaseline(0)
+        }
+        assertEquals("three parts and two separators", 5, baselines.size)
+        for (b in baselines) assertTrue("baselines $baselines", kotlin.math.abs(b - baselines.first()) < 1f)
+    }
+
+    @Test
+    fun blankPartsAreLeftOutWithTheirSeparatorForTheEyeAndForTalkBack() {
+        val separator = context.getString(R.string.parts_separator)
+        var shown by androidx.compose.runtime.mutableStateOf(listOf("x"))
+        compose.setContent { UmwegTheme { PartsText(shown, MaterialTheme.typography.labelMedium, UmwegTheme.colors.ink, Modifier.testTag("parts")) } }
+        for (parts in listOf(listOf("Picture by Ana", ""), listOf("", "CC BY-SA 4.0"), listOf("Picture by Ana", " ", "CC BY-SA 4.0"))) {
+            shown = parts
+            compose.waitForIdle()
+            val kept = parts.filter { it.isNotBlank() }
+            assertEquals(kept.joinToString(separator), compose.onNodeWithTag("parts").fetchSemanticsNode().config[SemanticsProperties.Text].single().text)
+            assertEquals(kept.size, textNodes().filter { it.config[SemanticsProperties.Text].single().text != separator }.size)
+            assertEquals("a separator only between kept parts", kept.size - 1, textNodes().count { it.config[SemanticsProperties.Text].single().text == separator })
+        }
+    }
+
+    @Test
+    fun noPartsLeftDrawNothingAndSayNothing() {
+        showParts(listOf("", "  "))
+        val node = compose.onNodeWithTag("parts").fetchSemanticsNode()
+        assertEquals(null, node.config.getOrNull(SemanticsProperties.Text))
+        assertEquals(0, node.size.height)
+        assertEquals(0, textNodes().size)
+    }
+
+    @Test
+    fun aRowAsTallAsItsContentHoldsPartsThatWrapToTwoLines() {
+        compose.setContent {
+            UmwegTheme {
+                Box(Modifier.width(150.dp)) {
+                    Row(Modifier.height(IntrinsicSize.Min).testTag("row")) {
+                        PartsText(listOf("Picture by Ana Roth", "CC BY-SA 4.0"), MaterialTheme.typography.labelMedium, UmwegTheme.colors.ink, Modifier.testTag("parts"))
+                    }
+                }
+            }
+        }
+        val row = compose.onNodeWithTag("row").getBoundsInRoot()
+        assertTrue("the parts take two lines", textNodes().map { it.boundsInRoot.top }.distinct().size == 2)
+        // The parts' own box is cut to the row's height, so look at where the second line ends.
+        val lowest = textNodes().maxOf { it.boundsInRoot.bottom }
+        assertTrue("the row ${row.bottom} holds the second line down to $lowest px", lowest <= row.bottom.value * compose.density.density + 1)
     }
 
     private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 1.5f
