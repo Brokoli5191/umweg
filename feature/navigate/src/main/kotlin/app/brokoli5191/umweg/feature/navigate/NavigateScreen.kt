@@ -81,6 +81,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -201,7 +202,8 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
     WalkLayout(
         arrived = state.arrived,
         walkWidth = walkWidth,
-        modifier = modifier.fillMaxSize().background(colors.paper),
+        // A traversal group, so that screen readers read it in its own direction (see WalkLayout).
+        modifier = modifier.fillMaxSize().background(colors.paper).semantics { isTraversalGroup = true },
         map = { contentPadding, attributionEndInset, fit ->
             UmwegMap(
                 Modifier.fillMaxSize().semantics {
@@ -304,7 +306,11 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  * the bar composed again for it: beside the buttons it leaves out the end inset by the width it
  * is given ([WalkWidth]). Everything is placed in reading order, which is the order of keyboard
  * focus: the buttons before the card in the room, after the card beside it, after the bar beside
- * that. The map is composed last, with the padding the banner and the card and bar leave it.
+ * that. Screen readers follow the order Compose gives them, by where things are: row by row from
+ * the top, each row from the start edge. At the window's root Compose takes the left edge for the
+ * start, whatever the language, so the screen is one traversal group, which it sorts in the
+ * screen's own direction. The map is composed last, with the padding the banner and the card and
+ * bar leave it.
  */
 @Composable
 private fun WalkLayout(
