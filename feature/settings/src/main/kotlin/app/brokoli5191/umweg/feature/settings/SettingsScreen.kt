@@ -406,6 +406,8 @@ private fun <T> InkChoices(options: List<T>, selected: T, label: @Composable (T)
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = PageMargin - ChoicePadding).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        // A choice's focus ring reaches past its bounds: wrapped lines keep the same gap as the choices of one line.
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { index, option ->
             val chosen = option == selected
