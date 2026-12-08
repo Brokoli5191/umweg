@@ -1,14 +1,19 @@
 package app.brokoli5191.umweg.feature.plan
 
 import android.content.Context
+import android.view.View
+import android.view.WindowInsetsAnimation
+import android.view.animation.LinearInterpolator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
@@ -67,6 +72,9 @@ class SidewaysSuggestionsTest {
 
     private var state by mutableStateOf(PlanUiState())
     private var keyboard by mutableIntStateOf(0)
+
+    /** The view the screen is in, under the insets override: the window's keyboard animations reach it. */
+    private lateinit var view: View
 
     private class Actions : PlanActions {
         override fun onQueryChange(field: PlanField, text: String) = Unit
@@ -129,10 +137,39 @@ class SidewaysSuggestionsTest {
                 DeviceConfigurationOverride.WindowInsets(insets(keyboardDp)) then DeviceConfigurationOverride.FontScale(fontScale),
             ) {
                 CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    val root = LocalView.current
+                    SideEffect { view = root }
                     UmwegTheme { PlanScreen(shown, Actions(), onStart = {}, onSettings = {}) }
                 }
             }
         }
+    }
+
+    /**
+     * Slides the keyboard to [toDp] as a phone does from API 30: the window says where the keyboard
+     * goes, then draws it at each of [frames] on its way there, then ends the animation. [eachFrame]
+     * looks at the screen after each frame.
+     */
+    private fun slideKeyboard(toDp: Int, frames: List<Int>, eachFrame: (Int) -> Unit = {}) {
+        val tallest = (maxOf(keyboard, toDp) * density).roundToInt()
+        val animation = WindowInsetsAnimation(android.view.WindowInsets.Type.ime(), LinearInterpolator(), 250)
+        compose.runOnIdle { view.dispatchWindowInsetsAnimationPrepare(animation) }
+        keyboard = toDp
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val bounds = WindowInsetsAnimation.Bounds(android.graphics.Insets.NONE, android.graphics.Insets.of(0, 0, 0, tallest))
+            view.dispatchWindowInsetsAnimationStart(animation, bounds)
+        }
+        frames.forEachIndexed { i, frame ->
+            compose.runOnIdle {
+                animation.fraction = (i + 1f) / frames.size
+                view.dispatchWindowInsetsAnimationProgress(insets(frame).toWindowInsets()!!, listOf(animation))
+            }
+            compose.waitForIdle()
+            eachFrame(frame)
+        }
+        compose.runOnIdle { view.dispatchWindowInsetsAnimationEnd(animation) }
+        compose.waitForIdle()
     }
 
     /** The part of the column that scrolls: the header and the suggestions, not the list in their card. */
@@ -310,6 +347,16 @@ class SidewaysSuggestionsTest {
         restoration.emulateSavedInstanceStateRestore()
         assertTrue("the panel's column scrolls: ${canScroll()}", canScroll() > 0.dp)
         assertAt("how far the column is scrolled", 0.dp, scrolled())
+    }
+
+    /** While the keyboard slides in, the column waits: once it is up, the field and the suggestions come into view. */
+    @Test
+    fun theSuggestionsComeIntoViewOnceTheKeyboardIsUpNotWhileItSlides() {
+        show(typing.copy(suggestions = places(12)), keyboardDp = 0)
+        slideKeyboard(200, frames = listOf(50, 100, 150, 200)) { frame ->
+            if (frame < 200) assertAt("how far the column is scrolled, with the keyboard at $frame dp", 0.dp, scrolled())
+        }
+        assertFieldAndSuggestionsInView()
     }
 
     private companion object {
