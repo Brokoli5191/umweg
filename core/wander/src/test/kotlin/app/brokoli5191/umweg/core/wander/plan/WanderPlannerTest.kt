@@ -119,6 +119,24 @@ class WanderPlannerTest {
     }
 
     /**
+     * A kept park the router reaches only by a long way round (a walled park with one gate): the
+     * other stops go first and then the park, and the walk is chosen again without it instead of
+     * falling back to the direct walk.
+     */
+    @Test
+    fun aKeptParkTheRouterCannotFitMakesWayForTheOtherPlaces() = runTest {
+        val places = (1..8).map { place("p$it", it * 100.0 + 50.0, 80.0, score = 2.0) }
+        val garden = park("park", 450.0 to 100.0, 550.0 to 100.0, 550.0 to 200.0, 450.0 to 200.0)
+        val deepest = checkNotNull(Parks.deepest(checkNotNull(garden.poi.park).rings)).position
+        router.extraMeters = { waypoints -> if (waypoints.any { it.position.distanceTo(deepest) < 5.0 }) 2_000.0 else 0.0 }
+        val plan = plan(0.3, *(places + garden).toTypedArray())
+        assertEquals(places.map { it.poi.id }, plan.stops.map { it.poi.id })
+        assertTrue(plan.isDetour)
+        // Two rounds with the park, then one without it.
+        assertEquals(listOf(10, 3, 10), router.requests.map { it.size })
+    }
+
+    /**
      * A park whose place lies in the corridor but whose deepest point does not (a square beyond
      * it, joined to the way by a strip 20 m wide that holds the middle of its bounding box) is
      * visited where its place is, as before parks had their ground.

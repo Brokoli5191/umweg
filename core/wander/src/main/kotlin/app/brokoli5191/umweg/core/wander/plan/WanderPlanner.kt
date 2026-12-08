@@ -76,6 +76,14 @@ class WanderPlanner(private val router: Router) {
         val chosen = order(select(inside, estimator, budgetMeters, score, MAX_STOPS, MAX_WAYPOINTS, first = park), start, end, estimator)
         val dropped = mutableSetOf<Candidate>()
         var (route, visits) = fit(start, end, chosen, budgetSeconds, budgetMeters, estimator, score, dropped, kept = park)
+            ?: park?.let {
+                // The router found no walk to the kept park that fits (a park with few gates, or one
+                // across a railway): the other stops went first, so the walk is chosen again without it.
+                dropped.clear()
+                dropped += it
+                val again = order(select(inside - it, estimator, budgetMeters, score, MAX_STOPS, MAX_WAYPOINTS), start, end, estimator)
+                fit(start, end, again, budgetSeconds, budgetMeters, estimator, score, dropped)
+            }
             ?: return onTheWay(baseline, candidates, score, start, end)
 
         // Much shorter than allowed: one more stop, if one fits what is left.
