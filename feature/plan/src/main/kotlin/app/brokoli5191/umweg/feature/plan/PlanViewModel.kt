@@ -532,7 +532,7 @@ class PlanViewModel(
         val candidates = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
             // Merged first: the category of a place two sources know is the merged one's. Then the
-            // stones of one address become one stop, so they do not take the walk's stops.
+            // stones of one address become one place (they are never stops, see the planner).
             val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }.map { Candidate(it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
             places + stretches

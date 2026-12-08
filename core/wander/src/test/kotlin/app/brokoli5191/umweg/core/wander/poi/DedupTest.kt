@@ -152,12 +152,12 @@ class DedupTest {
     }
 
     @Test
-    fun aStumblingStoneStillMergesWithAPlaceThatIsNoStone() {
+    fun aStumblingStoneNeverMergesWithAPlaceThatIsNoStone() {
         val stone = place("osm:node/1", "Meta Wagner").copy(group = "stolperstein")
         val other = place("wikipedia:de:1", "Meta Wagner", at = north(5.0), source = SourceKind.Wikipedia, article = Article("de", "Meta Wagner"))
-        val kept = dedupe(listOf(stone, other), scores("osm:node/1", "wikipedia:de:1")).single()
-        assertEquals("osm:node/1", kept.id)
-        assertEquals(Article("de", "Meta Wagner"), kept.article)
+        for (ranking in listOf(arrayOf("osm:node/1", "wikipedia:de:1"), arrayOf("wikipedia:de:1", "osm:node/1"))) {
+            assertEquals(setOf("osm:node/1", "wikipedia:de:1"), dedupe(listOf(stone, other), scores(*ranking)).map { it.id }.toSet())
+        }
     }
 
     @Test
@@ -196,5 +196,21 @@ class DedupTest {
         val everyPair = dedupe(places, score, NAME_RADIUS_METERS, ITEM_RADIUS_METERS, byGrid = false)
         assertTrue(everyPair.size in 100 until places.size)
         assertEquals(everyPair, dedupe(places, score))
+    }
+
+    @Test
+    fun aStoneAndAPlaqueForTheSamePersonStayTwoPlacesInEveryLanguage() {
+        val stone = place("osm:node/100", "Dr. Egon Ball", text = Text("deportiert und ermordet", inscription = true), source = SourceKind.OpenStreetMap)
+            .copy(image = Image("https://commons.example/x.jpg", file = "x.jpg"), group = "stolperstein|spiegelgasse|3")
+        val plaque = place("kunstwerke:200", "Gedenktafel für Dr. Egon Ball", at = north(8.0), source = SourceKind.CityData, text = Text("Gedenktafel", "de"))
+        val sameItem = plaque.copy(id = "kunstwerke:201", wikidata = "Q1").let { it to stone.copy(wikidata = "Q1") }
+        for (language in listOf("de", "en")) {
+            val scoring = Scoring(language = language)
+            val kept = dedupe(listOf(stone, plaque), scoring::score)
+            assertEquals(language, setOf("osm:node/100", "kunstwerke:200"), kept.map { it.id }.toSet())
+            assertEquals(language, "stolperstein|spiegelgasse|3", kept.single { it.id == "osm:node/100" }.group)
+            assertNull(language, kept.single { it.id == "kunstwerke:200" }.image)
+            assertEquals(language, 2, dedupe(listOf(sameItem.first, sameItem.second), scoring::score).size)
+        }
     }
 }

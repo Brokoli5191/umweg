@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -41,7 +42,7 @@ class NavigateViewModelTest {
     /** A session with a walk started, and its screen's view model, collected as the screen does. */
     private fun TestScope.walking(walk: Walk = TestWalk.walk()): Pair<NavigationSession, NavigateViewModel> {
         val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime }, compute = StandardTestDispatcher(testScheduler))
-        val vm = NavigateViewModel(session, places, wallClock = { NOON })
+        val vm = NavigateViewModel(session, places, wallClock = { NOON }, compute = StandardTestDispatcher(testScheduler))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         session.start(walk)
         runCurrent()
@@ -245,16 +246,43 @@ class NavigateViewModelTest {
     }
 
     @Test
-    fun theEyeShowsOnlyTheStonesTheRoutePasses() = runTest(dispatcher) {
+    fun theStonesOnTheRouteAreAlwaysOnTheMapAndTheEyeAddsNoStoneOffIt() = runTest(dispatcher) {
         fun stone(id: String, y: Double) = TestWalk.bench.copy(id = id, name = null, group = "stolperstein|gasse|$id", position = TestWalk.at(500.0, y))
         val onRoute = stone("on", 8.0)
         val off = stone("off", 60.0)
         val walk = TestWalk.walk().let { Walk(it.plan, it.end, it.detour, it.score, others = it.others + listOf(onRoute, off), languages = it.languages) }
         val (_, vm) = walking(walk)
+
+        // The eye is off: the stone on the route is drawn, the bench and the stone off the route are not.
+        assertEquals(listOf("on"), vm.state.value.others.map { it.id })
+        vm.onStopClick("on")
+        runCurrent()
+        assertEquals("on", vm.state.value.selected?.id)
+
         vm.onShowOthersChange(true)
         runCurrent()
+        assertEquals(setOf("on", "bench"), vm.state.value.others.map { it.id }.toSet())
+        vm.onShowOthersChange(false)
+        runCurrent()
+        assertEquals(listOf("on"), vm.state.value.others.map { it.id })
+    }
 
-        assertEquals(listOf("bench", "on"), vm.state.value.others.map { it.id })
+    @Test
+    fun theStonesAreFoundOffTheMainThreadAndOncePerRoute() = runTest(dispatcher) {
+        val onRoute = TestWalk.bench.copy(id = "on", name = null, group = "stolperstein|gasse|on", position = TestWalk.at(500.0, 8.0))
+        val walk = TestWalk.walk().let { Walk(it.plan, it.end, it.detour, it.score, others = it.others + onRoute, languages = it.languages) }
+        val workerScheduler = TestCoroutineScheduler()
+        val worker = StandardTestDispatcher(workerScheduler, "worker")
+        val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime }, compute = StandardTestDispatcher(testScheduler))
+        val vm = NavigateViewModel(session, places, wallClock = { NOON }, compute = worker)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        session.start(walk)
+        runCurrent()
+        // The main thread does not look for them: until the worker runs, there are none.
+        assertTrue(vm.state.value.others.isEmpty())
+        workerScheduler.runCurrent()
+        runCurrent()
+        assertEquals(listOf("on"), vm.state.value.others.map { it.id })
     }
 
     @Test

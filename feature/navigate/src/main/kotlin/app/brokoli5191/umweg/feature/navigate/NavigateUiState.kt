@@ -18,7 +18,8 @@ data class RailStop(val poi: Poi, val fraction: Float, val reached: Boolean)
  * @property arrivalMillis when the walk ends at this pace, as wall-clock time.
  * @property extra what the detours still ahead add.
  * @property passing the stop within reach, for the card; as complete as its details are.
- * @property others the places off the route, shown while [showOthers].
+ * @property others the places drawn besides the stops: the stumbling stones on the route, always,
+ *   and the other places off the route while [showOthers] (never a stone off the route).
  * @property following the map keeps the walker in the middle.
  * @property selected the stop whose sheet is open.
  * @property selectedLoading the details of [selected] are still being looked up.

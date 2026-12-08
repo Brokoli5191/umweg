@@ -7,15 +7,20 @@ import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.nav.shownOn
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Poi
-import app.brokoli5191.umweg.core.wander.poi.alongRoute
+import app.brokoli5191.umweg.core.wander.poi.isStone
+import app.brokoli5191.umweg.core.wander.poi.stonesOnRoute
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -27,11 +32,13 @@ import kotlinx.coroutines.launch
  * fills in the details of the stop being passed, so the card has its picture.
  *
  * @param wallClock the time of day, for the arrival time.
+ * @param compute runs the work that takes a while: finding the stumbling stones on the route.
  */
 class NavigateViewModel(
     private val session: NavigationSession,
     private val places: PlaceCatalog,
     private val wallClock: () -> Long = System::currentTimeMillis,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), NavigateActions {
     private data class Local(
         val showOthers: Boolean = false,
@@ -49,8 +56,18 @@ class NavigateViewModel(
     /** Counts the details lookups, so one that was replaced does not end the loading of the next. */
     private var detailsRequest = 0
 
-    val state: StateFlow<NavigateUiState> = combine(session.state, local, ::uiState)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), uiState(session.state.value, local.value))
+    /**
+     * The stumbling stones on the route, found once per route (a re-route is another one) off the
+     * main thread; they are always on the map, whether the eye is on or not.
+     */
+    private val stones: Flow<List<Poi>> = session.state
+        .map { (it as? NavigationState.Walking)?.let { walking -> walking.walk.others to walking.route.path } }
+        .distinctUntilChanged { a, b -> a?.first === b?.first && a?.second === b?.second }
+        .map { found -> found?.let { (others, route) -> stonesOnRoute(others, route) }.orEmpty() }
+        .flowOn(compute)
+
+    val state: StateFlow<NavigateUiState> = combine(session.state, local, stones, ::uiState)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), uiState(session.state.value, local.value, emptyList()))
 
     init {
         // A new walk starts with a clean screen.
@@ -118,15 +135,7 @@ class NavigateViewModel(
         }
     }
 
-    private var shownFor: Triple<List<Poi>, List<LatLon>, List<Poi>>? = null
-
-    /** [others] with the stumbling stones off [route] left out; remembered, as the screen asks at every fix. */
-    private fun shown(others: List<Poi>, route: List<LatLon>): List<Poi> {
-        shownFor?.let { (o, r, result) -> if (o === others && r === route) return result }
-        return alongRoute(others, route).also { shownFor = Triple(others, route, it) }
-    }
-
-    private fun uiState(navigation: NavigationState, local: Local): NavigateUiState = when (navigation) {
+    private fun uiState(navigation: NavigationState, local: Local, stonesOnRoute: List<Poi>): NavigateUiState = when (navigation) {
         NavigationState.Idle -> NavigateUiState(selected = local.selected, selectedLoading = local.selectedLoading)
         is NavigationState.Arrived -> NavigateUiState(
             route = navigation.walk.plan.route.path,
@@ -165,7 +174,9 @@ class NavigateViewModel(
                     else -> ExtraTime.Direct
                 },
                 passing = navigation.near.firstOrNull()?.poi?.let { local.complete[it.id] ?: it },
-                others = if (local.showOthers) shown(navigation.walk.others, navigation.route.path).filter { it.id !in onRoute } else emptyList(),
+                // The stones on the route are always drawn; the eye adds the other places, never a stone off the route.
+                others = (stonesOnRoute + if (local.showOthers) navigation.walk.others.filter { !it.isStone } else emptyList())
+                    .filter { it.id !in onRoute },
                 showOthers = local.showOthers,
                 following = local.following,
                 selected = local.selected,
