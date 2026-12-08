@@ -148,6 +148,12 @@ class WalkMapButtonsTest {
      */
     private val tooShort = setOf(360 to 320)
 
+    /**
+     * The windows of the sweeps where, at some font scales and bars, the banner leaves out lines of
+     * its instruction so that the buttons cover none of its text: those 320 dp tall.
+     */
+    private val bannerGivesWay = setOf(360 to 320, 568 to 320, 690 to 320)
+
     /** A long name: the card's title takes two lines where it can. */
     private val stop = Poi("p", Category.Historic, TestWalk.start, Attribution(SourceKind.OpenStreetMap), name = "Memorial to the Fallen of the Parishes of Elmwyn and Quillgate")
 
@@ -429,6 +435,16 @@ class WalkMapButtonsTest {
         assertAttributionLeadsTheButtons(case, widthDp, heightDp, bars, direction, buttons, overTheEdges = true)
     }
 
+    /**
+     * Whether the banner leaves out lines of [instruction] for the buttons: it shows fewer lines
+     * than its three and ends the last with an ellipsis. At three, that is the instruction's own
+     * limit, not the walk's.
+     */
+    private fun bannerLeavesOutLines(instruction: String): Boolean {
+        val layout = layoutOf(instructionNode(instruction))
+        return layout.lineCount < 3 && layout.isLineEllipsized(layout.lineCount - 1)
+    }
+
     /** The banner's instruction: the node that draws it, inside the banner. */
     private fun instructionNode(instruction: String): SemanticsNode =
         compose.onNode(hasText(instruction) and hasAnyAncestor(hasTestTag(BannerTag)), useUnmergedTree = true).fetchSemanticsNode()
@@ -524,6 +540,7 @@ class WalkMapButtonsTest {
     private fun sweep(widthDp: Int, heightDp: Int, direction: LayoutDirection = LayoutDirection.Ltr) {
         show(widthDp, heightDp, direction)
         var tooShortSeen = false
+        var bannerGaveWay = false
         // The card in an outer loop, so that it slides in and out only now and then.
         for (turn in turns) {
             for (card in listOf(false, true)) {
@@ -547,12 +564,20 @@ class WalkMapButtonsTest {
                             assertCardAtItsLeastOrNotAtAll("$case [$fit]", card)
                             assertBarAndTitleWhole("$case [$fit]", fit, card)
                             assertRailReadOnlyWhereDrawn("$case [$fit]")
+                            if (bannerLeavesOutLines(turn.instruction)) {
+                                bannerGaveWay = true
+                                assertTrue(
+                                    "$case [$fit]: the banner leaves out lines of its instruction, which it does only in ${bannerGivesWay.joinToString { "${it.first} x ${it.second}" }}",
+                                    widthDp to heightDp in bannerGivesWay,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
         assertEquals("$widthDp x $heightDp dp is too short for a row of buttons somewhere", widthDp to heightDp in tooShort, tooShortSeen)
+        assertEquals("the banner leaves out lines of its instruction somewhere at $widthDp x $heightDp dp", widthDp to heightDp in bannerGivesWay, bannerGaveWay)
     }
 
     @Test
