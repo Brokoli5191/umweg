@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.TextDirectionHeuristics
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -132,12 +133,12 @@ internal class NavigationNotifications(private val context: Context, private val
         val progress = state?.progress
         val next = if (state == null) null else progress?.shownOn(state.route)
         val sub = progress?.let {
-            localized.getString(R.string.nav_notification_left, Formats.duration(it.remainingSeconds, locale), Formats.distance(it.remainingMeters, locale, units))
+            localized.getString(R.string.nav_notification_left, isolated(Formats.duration(it.remainingSeconds, locale)), isolated(Formats.distance(it.remainingMeters, locale, units)))
         }
         return when {
             state?.rerouting == true -> Content(localized.getString(R.string.nav_rerouting), null, sub)
             next == null -> Content(localized.getString(R.string.nav_waiting), null, sub)
-            else -> Content(next.maneuver.instruction, localized.getString(R.string.nav_in, Formats.distance(next.distanceMeters, locale, units)), sub)
+            else -> Content(next.maneuver.instruction, localized.getString(R.string.nav_in, isolated(Formats.distance(next.distanceMeters, locale, units))), sub)
         }
     }
 
@@ -191,3 +192,18 @@ internal class NavigationNotifications(private val context: Context, private val
         }
     }
 }
+
+/**
+ * [value], a time or a distance, between a first-strong isolate and its end (U+2068, U+2069), so
+ * that it stays whole and reads as it does on its own, whatever the direction of the line it is
+ * filled into (docs/TRANSLATING.md, item 5).
+ *
+ * A value that runs right to left also starts with a right-to-left and a left-to-right mark
+ * (U+200F, U+200E) inside. Android 9 to 14, and 15 unless its ICU bidi flag is on, order the runs
+ * of a line in AndroidBidi.directions, which, after it turns one right-to-left stretch around,
+ * steps over the first run of the next one: a second value would keep its first part, its number
+ * or its first word, on the wrong side. The right-to-left mark is that first run and has no
+ * width; the left-to-right mark keeps it a run of its own, whatever the value starts with.
+ */
+internal fun isolated(value: String): String =
+    if (TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(value, 0, value.length)) "\u2068\u200F\u200E$value\u2069" else "\u2068$value\u2069"
