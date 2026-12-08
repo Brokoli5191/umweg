@@ -376,7 +376,7 @@ private object PreviewStates {
                 position = detourPath[34],
                 attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
                 group = "stolperstein",
-                members = List(3) { i -> Member("preview:stone:$i", "Preview Stone $i") },
+                members = listOf("Ada Venmore", "Bram Hollin", "Cora Lindqvar").mapIndexed { i, name -> Member("preview:stone:$i", name) },
             ),
             Poi(
                 id = "preview:stone",
