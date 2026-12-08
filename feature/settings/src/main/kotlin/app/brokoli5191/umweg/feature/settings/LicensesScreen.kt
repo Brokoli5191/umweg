@@ -126,7 +126,8 @@ private fun LicenseParagraphText(paragraph: LicenseParagraph) {
         )
         is LicenseParagraph.Body -> Text(
             paragraph.text,
-            modifier = Modifier.padding(horizontal = PageMargin, vertical = 6.dp),
+            // As wide as the page: a paragraph of one line stands at its own start too.
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 6.dp),
             style = SystemSans.licenseText,
             color = colors.ink,
         )
