@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.wander.poi
 
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -36,6 +37,8 @@ enum class Category {
  *   place that is never bundled. See [bundle].
  * @property members the places a bundle stands for, in the order [bundle] sorts them; empty
  *   for a place that is just itself.
+ * @property park the ground of a park, whatever category the place has (a park in a list of
+ *   monuments is historic); null for a place that is no park, or a park mapped as a point.
  */
 @Serializable
 data class Poi(
@@ -53,9 +56,24 @@ data class Poi(
     val enrichOnly: Boolean = false,
     val group: String? = null,
     val members: List<Member> = emptyList(),
+    val park: ParkArea? = null,
 ) {
     /** Several places shown as one stop (see [bundle]). */
     val isBundle: Boolean get() = members.size >= 2
+}
+
+/**
+ * The ground of a park: its outer edge, which a walk crosses (see `ParkCrossing`), and its hours.
+ *
+ * @property outline the outer edge as an encoded polyline with 6 digits ([Polyline]), its last
+ *   point its first; of a park in several parts, the largest.
+ * @property openingHours the park's `opening_hours` in OpenStreetMap's syntax (see
+ *   [OpeningHours]); null for a park that has none.
+ */
+@Serializable
+data class ParkArea(val outline: String, val openingHours: String? = null) {
+    /** [outline] decoded. */
+    val ring: List<LatLon> by lazy { Polyline.decode(outline) }
 }
 
 /** One of the places a bundle stands for: its id (see [Poi.id]) and the name it had, if any. */

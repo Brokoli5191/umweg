@@ -9,15 +9,19 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * A place the walk may visit: a point, or a stretch (a tree-lined street) that the walk
- * follows from one end to the other. A stretch's [Poi.position] is its midpoint.
+ * A place the walk may visit: a point, or a stretch that the walk follows from one end to the
+ * other, a tree-lined street (its [Poi.position] is its midpoint) or a way through a park (see
+ * [ParkCrossing]).
  */
 data class Candidate(val poi: Poi, val ends: Pair<LatLon, LatLon>? = null) {
-    /** The length of the stretch, walked along the street; zero for a point. */
+    /** The straight length from one end of the stretch to the other; zero for a point. */
     val lengthMeters: Double = ends?.let { it.first.distanceTo(it.second) } ?: 0.0
 
     /** The waypoints the walk needs for it: a stretch has two, its ends. */
     val waypoints: Int get() = if (ends == null) 1 else 2
+
+    /** A way through a park: its paths wind as streets do, where a tree-lined street runs straight. */
+    val isCrossing: Boolean get() = ends != null && poi.park != null
 }
 
 /** A candidate in the walk: a stretch is entered at [entry] and left at [exit]. */
@@ -30,8 +34,9 @@ internal data class Visit(val candidate: Candidate, val reversed: Boolean = fals
 
 /**
  * Estimates walk lengths (docs/SPEC.md, section 5): the real baseline length plus the detour
- * the visits add, the detour taken as the straight-line distances times [circuity]. A stretch
- * is a straight street, walked at its own length.
+ * the visits add, the detour taken as the straight-line distances times [circuity]. A tree-lined
+ * stretch is a straight street, walked at its own length; a way through a park winds like the
+ * streets.
  */
 internal class Estimator(
     private val start: LatLon,
@@ -62,7 +67,7 @@ internal class Estimator(
         var at = start
         for (visit in visits) {
             connectors += at.distanceTo(visit.entry)
-            walked += visit.candidate.lengthMeters
+            walked += walked(visit.candidate)
             at = visit.exit
         }
         connectors += at.distanceTo(end)
@@ -71,7 +76,10 @@ internal class Estimator(
 
     /** What putting [visit] between [before] and [after] adds to the walk. */
     fun added(before: LatLon, visit: Visit, after: LatLon): Double =
-        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + visit.candidate.lengthMeters
+        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + walked(visit.candidate)
+
+    /** How far the walk goes from one end of [candidate] to the other. */
+    private fun walked(candidate: Candidate): Double = if (candidate.isCrossing) circuity * candidate.lengthMeters else candidate.lengthMeters
 
     /** The cheapest place and direction to put [candidate] into [visits]. */
     fun cheapestInsertion(visits: List<Visit>, candidate: Candidate): Insertion {
