@@ -89,8 +89,10 @@ gets no request from the app until that time has passed (at most an hour;
   within 30 m, went only from 42.8 to 40.1 %. The walks were 0.8 % shorter on average (at most
   5.4 % longer) and took 1.4 % more time (at most 10.7 %). A walk through six stops to
   Schönbrunn went 16 % longer, through the palace gardens. Valhalla answered the short walks
-  as fast as before and long or multi-stop ones 0.05 s slower on average (at most 0.12 s),
-  which adds to a plan since `Throttle` counts its second from the end of the previous answer.
+  as fast as before and long or multi-stop ones 0.05 s slower on average (at most 0.12 s).
+  As requests are paced from start to start, a slower answer costs a plan time only where the
+  next step waits for that answer rather than for the pacing: the walk through the stops, and
+  the direct walk when the places still have to be loaded.
   Valhalla does not read `opening_hours`, so a walk can lead through a park that is closed at
   the time (docs/IDEAS.md, "Parks at night").
 - The FOSSGIS instance takes at most 10 locations a request and answers more with HTTP 400,
