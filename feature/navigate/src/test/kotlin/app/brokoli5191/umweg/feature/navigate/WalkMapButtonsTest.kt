@@ -75,20 +75,20 @@ import org.robolectric.annotation.GraphicsMode
 import app.brokoli5191.umweg.core.design.R as DesignR
 
 /**
- * The map buttons of the walk, recenter (once the map was moved by hand) and the eye for the
- * places off the route, and the bottom bar: on small and typical phones held upright, on phones
- * on their side and in a split screen, at font scales from 1.0 to 2.0, with and without the
- * passing card, and under no system bars, a status bar with a gesture bar of 16 or 24 dp, or a
- * status bar with a 3-button bar of 48 dp (at the bottom, or at either side with the phone on its
- * side). Each button keeps a whole 48 x 48 dp target inside the window and its bars, and covers
- * nothing: not the banner, the card, the bar, the rail, the other button, the map attribution or
- * its "i". The bar keeps its time left, extra time, "detour" and end button whole, and leaves out
- * its distance and arrival line only where it does not fit whole with a row of buttons; screen
- * readers still say the line. Only where the window is too short for the banner, the bar without
- * that line and a row of buttons ([WalkFit.TooShort], in the windows of [tooShort]) do the buttons
- * cover something, and there no text of the bar. Where everything goes is known from the first
- * frame, moving the buttons keeps the keyboard focus where it is, and the keyboard focus goes
- * through the screen in reading order.
+ * The map buttons of the walk, recenter (once the map was moved by hand) and the eye for the places
+ * off the route, and the bottom bar: on small and typical phones held upright, on phones on their
+ * side and in a split screen, at font scales from 1.0 to 2.0, with and without the passing card,
+ * and under no system bars, a status bar with a gesture bar of 16 or 24 dp, or a status bar with a
+ * 3-button bar of 48 dp (at the bottom, or at either side with the phone on its side). Each button
+ * keeps a whole 48 x 48 dp target inside the window and its bars, and covers nothing: not the
+ * banner, the card, the bar, the rail, the other button, the map attribution or its "i". The bar
+ * keeps its time left, extra time, "detour" and end button whole, and shows its distance and
+ * arrival line where that fits whole with a row of buttons, else the line's arrival part where that
+ * fits, else neither; screen readers still say the whole line. Only where the window is too short
+ * for the banner, the bar without that line and a row of buttons ([WalkFit.TooShort], in the
+ * windows of [tooShort]) do the buttons cover something, and there no text of the bar. Where
+ * everything goes is known from the first frame, moving the buttons keeps the keyboard focus where
+ * it is, and the keyboard focus goes through the screen in reading order.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -405,24 +405,40 @@ class WalkMapButtonsTest {
         )!!
     }
 
+    /**
+     * The line's arrival part alone, whether it is placed or left out: the arrival without the distance
+     * and the separator, said by the parts as one text (not one of the texts it is drawn with).
+     */
+    private fun partNode(): SemanticsNode {
+        val arrival = string(R.string.nav_arrival, "").trim()
+        val separator = string(DesignR.string.parts_separator)
+        return one(
+            SemanticsMatcher("the arrival part") { node ->
+                SemanticsActions.GetTextLayoutResult !in node.config &&
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.contains(arrival) && !it.text.contains(separator) }
+            },
+        )!!
+    }
+
     /** What screen readers get for the time left: the node that says it. */
     private fun timeNode(): SemanticsNode = one(hasText(timeLeft, substring = true), merged = true)!!
 
     /**
      * The bar's time left (on one line), extra time, "detour" and end button are whole, and its
-     * distance and arrival line where it shows it; where the window is too short for all that, the
-     * bar may be cut, only below the banner. It leaves the line out only where it does not fit
-     * whole with a row of buttons, and screen readers say the line after the time left either way.
-     * The card's title is not cut by the card.
+     * distance and arrival line, or its arrival part, where it shows it; where the window is too
+     * short for all that, the bar may be cut, only below the banner. It shows the whole line where
+     * that fits with a row of buttons, else the arrival part where that does, else neither, and
+     * screen readers say the whole line after the time left either way. The card's title is not cut
+     * by the card.
      */
     private fun assertBarAndTitleWhole(case: String, fit: WalkFit, card: Boolean) {
         val line = lineNode()
         val lineText = line.config[SemanticsProperties.Text].single().text
         val said = timeNode().config[SemanticsProperties.Text].joinToString(" ") { it.text }
         assertEquals("$case: what screen readers say for the time left", timeLeft + string(DesignR.string.parts_separator) + lineText, said)
-        if (!line.layoutInfo.isPlaced) {
-            assertTrue("$case: the bar leaves out its distance and arrival line though it fits whole ($fit)", fit != WalkFit.Whole && fit != WalkFit.WholeBeside)
-        }
+        val part = partNode()
+        assertEquals("$case: the bar shows its whole line ($fit)", fit == WalkFit.Whole || fit == WalkFit.WholeBeside, line.layoutInfo.isPlaced)
+        assertEquals("$case: the bar shows only the arrival part ($fit)", fit == WalkFit.Part || fit == WalkFit.PartBeside, part.layoutInfo.isPlaced)
         if (card && shownCard() != null) {
             val title = one(hasText(stop.name!!.lowercase()))!!
             assertTrue("$case: the card's title has no height", title.size.height > 0)
@@ -434,6 +450,7 @@ class WalkMapButtonsTest {
         assertTextWhole(case, string(R.string.nav_detour), oneLine = false)
         assertNotCut(case, "the end button", one(hasContentDescription(string(R.string.nav_end)), merged = true)!!)
         if (line.layoutInfo.isPlaced) assertNotCut(case, "the distance and arrival line", line)
+        if (part.layoutInfo.isPlaced) assertNotCut(case, "the arrival part", part)
     }
 
     private fun sweep(widthDp: Int, heightDp: Int, direction: LayoutDirection = LayoutDirection.Ltr) {
@@ -603,8 +620,9 @@ class WalkMapButtonsTest {
 
     /**
      * When the window has less room for the buttons (here its system bars come in), they move
-     * beside the bar, which then ends before them and leaves out its line, and back. The bar is
-     * only measured and placed anew, not made anew, so the keyboard focus on its end button stays.
+     * beside the bar, which then ends before them and keeps only the arrival part of its line, and
+     * back. The bar is only measured and placed anew, not made anew, so the keyboard focus on its end
+     * button stays.
      */
     @Test
     @Config(qualifiers = "w568dp-h320dp")
@@ -617,7 +635,7 @@ class WalkMapButtonsTest {
         val end = compose.onNode(hasContentDescription(string(R.string.nav_end)))
         end.requestFocus()
         end.assertIsFocused()
-        for ((bars, expected) in listOf(gesture16 to WalkFit.LeastBeside, noBars to WalkFit.Whole)) {
+        for ((bars, expected) in listOf(gesture16 to WalkFit.PartBeside, noBars to WalkFit.Whole)) {
             val before = one(hasTestTag(BarTag))!!.boundsInRoot
             this.bars = bars
             compose.waitForIdle()
@@ -715,6 +733,32 @@ class WalkMapButtonsTest {
         }
     }
 
+    /**
+     * In German on the smallest phone at the largest text, under a long instruction and over a
+     * 3-button bar, the bar's whole line takes two lines and does not fit with a row of buttons: the
+     * bar leaves out the distance and keeps the arrival time, and screen readers still say the whole
+     * line after the time left, the arrival part on its own not at all.
+     */
+    @Test
+    @Config(qualifiers = "de-w320dp-h568dp")
+    fun whereTheWholeLineDoesNotFitTheBarKeepsTheArrivalTime() {
+        scale = Scale(2f)
+        bars = Bars("a status bar and a 3-button bar at the bottom", top = 24, bottom = 48)
+        state = walking(card = false, movedByHand = true, turns.last())
+        show(320, 568)
+        assertEquals(WalkFit.Part, fit())
+        val line = lineNode()
+        val part = partNode()
+        assertFalse("the whole line shows", line.layoutInfo.isPlaced)
+        assertTrue("the arrival part shows", part.layoutInfo.isPlaced)
+        assertNotCut("the arrival part", "the arrival part", part)
+        val provider = view.accessibilityNodeProvider
+        val lineText = line.config[SemanticsProperties.Text].single().text
+        assertEquals("what TalkBack reads", timeLeft + string(DesignR.string.parts_separator) + lineText, provider.createAccessibilityNodeInfo(timeNode().id)?.text?.toString())
+        val own = provider.createAccessibilityNodeInfo(part.id)
+        assertTrue("TalkBack reads the arrival part on its own: '${own?.text}'", own == null || own.text == null && own.contentDescription == null)
+    }
+
     /** The end button's 48 dp target: the button grown to 48 dp wide round its middle, as its minimum touch target is. */
     private fun endTarget(): Rect {
         val button = one(hasContentDescription(string(R.string.nav_end)), merged = true)!!.boundsInRoot
@@ -779,7 +823,7 @@ class WalkMapButtonsTest {
         val bar = one(hasTestTag(BarTag))!!.boundsInRoot
         val end = across(bar, endTarget(), direction)
         assertEquals("${direction.name} [$fit]: where the end button's target ends, of the bar's ${bar.width / density} dp", bar.width / density - 12f, end.endInclusive, SLACK / density)
-        assertTrue("${direction.name}: the buttons are beside the bar [$fit]", fit == WalkFit.WholeBeside || fit == WalkFit.LeastBeside)
+        assertTrue("${direction.name}: the buttons are beside the bar [$fit]", fit == WalkFit.WholeBeside || fit == WalkFit.PartBeside || fit == WalkFit.LeastBeside)
     }
 
     @Test

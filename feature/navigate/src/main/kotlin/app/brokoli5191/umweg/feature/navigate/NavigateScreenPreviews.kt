@@ -194,6 +194,20 @@ private fun LongNamePassingNoRoomNightPreview() = NavigatePreview(Palette.Dark, 
 @Composable
 private fun LongNamePassingNoRoomGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNamePassingMoved)
 
+// Where the bar's whole distance and arrival line does not fit, it keeps the arrival time: a split screen at large text.
+
+@Preview(name = "walking, 360x420, font 2.0", showBackground = true, widthDp = 360, heightDp = 420, fontScale = 2f)
+@Composable
+private fun WalkingArrivalOnlyPreview() = NavigatePreview(Palette.Light, PreviewStates.walking)
+
+@Preview(name = "walking, night, 360x420, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 420, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingArrivalOnlyNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.walking)
+
+@Preview(name = "walking, grey, 360x420, font 2.0, rtl", showBackground = true, widthDp = 360, heightDp = 420, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingArrivalOnlyGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
+
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)

@@ -198,10 +198,10 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
         snapshotFlow { mapState.gestureMoves }.drop(1).collect { currentActions.onFollowChange(false) }
     }
 
-    val walkWidth = remember { WalkWidth() }
+    val walkBar = remember { WalkBar() }
     WalkLayout(
         arrived = state.arrived,
-        walkWidth = walkWidth,
+        walkBar = walkBar,
         // A traversal group, so that screen readers read it in its own direction (see WalkLayout).
         modifier = modifier.fillMaxSize().background(colors.paper).semantics { isTraversalGroup = true },
         map = { contentPadding, attributionEndInset, fit ->
@@ -253,7 +253,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
             if (state.arrived) {
                 ArrivedPanel(state.reachedCount, onDone = actions::onEnd, modifier = Modifier.testTag(BarTag))
             } else {
-                BottomBar(state, onEnd = actions::onEnd, walkWidth = walkWidth, modifier = Modifier.testTag(BarTag))
+                BottomBar(state, onEnd = actions::onEnd, walkBar = walkBar, modifier = Modifier.testTag(BarTag))
             }
         },
     )
@@ -268,8 +268,8 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  *
  * What gives way to what, the first the last to give way: the map buttons (whole 48 dp targets
  * inside the safe area, covering nothing and not each other), the banner, the bar's time left,
- * extra time and end button (whole, no value split), the bar's distance and arrival line, the card,
- * the map's room. The bar may take everything below the banner and is never cut while it fits
+ * extra time and end button (whole, no value split), the bar's arrival time, its distance, the
+ * card, the map's room. The bar may take everything below the banner and is never cut while it fits
  * there. The card and the bar take at most [BottomShare] of the window together, so the bar is
  * never cut for the card. The card shows at its least (its picture and one line of its title) or
  * not at all: below it, it would show neither, and as a button lower than a touch target, which
@@ -277,8 +277,9 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  * way. Not placed, it is neither drawn nor read nor focused, and the buttons sit as without it; a
  * screen reader still opens the stop through the map's actions, and the card shows once there is
  * room for it. Asked for its height at a width, the bar says how tall it is whole (its maximum
- * intrinsic height) and without its line (its minimum, its least; see [TimeAndExtraPolicy]). The
- * first of these that holds is taken ([WalkFit]):
+ * intrinsic height), with only the arrival part of its distance and arrival line (its maximum while
+ * [WalkBar.part] is set) and without the line (its minimum, its least; see [TimeAndExtraPolicy]).
+ * The first of these that holds is taken ([WalkFit]):
  * - [WalkFit.Whole]: the whole bar, as wide as the window, leaves a bare row of buttons between
  *   it and the banner. The buttons sit at the bottom end of the room, [MapButtonMargin] above the
  *   card or the bar, one above the other where the room holds both, else side by side (the eye
@@ -289,8 +290,11 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  * - [WalkFit.WholeBeside]: the bar is narrower and the buttons sit side by side beside it, where
  *   it holds every value whole there and is no taller than at the window's width, so nothing in
  *   it wraps more.
- * - [WalkFit.Least], [WalkFit.LeastBeside]: the same with the bar's least: it leaves out its
- *   distance and arrival line, which screen readers still say.
+ * - [WalkFit.Part], [WalkFit.PartBeside]: the same with only the line's arrival part: the bar
+ *   leaves out the distance, which the time left already gives as a walker counts it, and keeps
+ *   the arrival time ([TimeBlockPolicy]).
+ * - [WalkFit.Least], [WalkFit.LeastBeside]: the same with the bar's least: it leaves out the
+ *   line. Screen readers say the whole line after the time left, whatever the bar shows of it.
  * - [WalkFit.TooShort]: the window is too short for the banner, the bar's least and a row of
  *   buttons. The bar keeps its least, as wide as the window, and is cut only where even that does
  *   not fit below the banner. The buttons stay whole at the bottom end of the room and are drawn
@@ -308,7 +312,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  * arrangement, the buttons do not change places while the card slides in or out, and as they are
  * only placed elsewhere, never composed again, keyboard focus on them stays where it was. Nor is
  * the bar composed again for it: beside the buttons it leaves out the end inset by the width it
- * is given ([WalkWidth]). Everything is placed in reading order, which is the order of keyboard
+ * is given ([WalkBar.width]). Everything is placed in reading order, which is the order of keyboard
  * focus: the buttons before the card in the room, after the card beside it, after the bar beside
  * that. Screen readers follow the order Compose gives them, by where things are: row by row from
  * the top, each row from the start edge. At the window's root Compose takes the left edge for the
@@ -319,7 +323,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
 @Composable
 private fun WalkLayout(
     arrived: Boolean,
-    walkWidth: WalkWidth,
+    walkBar: WalkBar,
     modifier: Modifier,
     map: @Composable (contentPadding: PaddingValues, attributionEndInset: Dp, fit: WalkFit?) -> Unit,
     banner: @Composable () -> Unit,
@@ -333,7 +337,7 @@ private fun WalkLayout(
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         // Before the bar is asked anything: given less than this, it ends before the buttons and leaves out the end inset.
-        walkWidth.px = width
+        walkBar.width = width
         // Composed in a fixed order, whatever the arrangement, so that nothing is composed again when it changes.
         val bannerMeasurable = if (arrived) null else subcompose(WalkSlot.Banner, banner).firstOrNull()
         val roomMeasurable = if (arrived) null else subcompose(WalkSlot.Room, room).firstOrNull()
@@ -364,30 +368,45 @@ private fun WalkLayout(
         // Beside the buttons the bar ends a margin before them.
         val narrow = (groupEnd - rowWidth - margin).coerceAtLeast(0)
 
+        // The bar's heights at a width: whole, with only its line's arrival part, and its least (see TimeAndExtraPolicy).
+        fun whole(at: Int) = barMeasurable.maxIntrinsicHeight(at)
+        fun part(at: Int) = walkBar.asPart { barMeasurable.maxIntrinsicHeight(at) }
+        fun least(at: Int) = barMeasurable.minIntrinsicHeight(at)
+        // Each asked at most once: a height at another width lays out the bar's texts anew.
+        val wholeWide = lazy(LazyThreadSafetyMode.NONE) { whole(width) }
+        val partWide = lazy(LazyThreadSafetyMode.NONE) { part(width) }
+        val leastWide = lazy(LazyThreadSafetyMode.NONE) { least(width) }
+        val wholeNarrow = lazy(LazyThreadSafetyMode.NONE) { whole(narrow) }
+        val partNarrow = lazy(LazyThreadSafetyMode.NONE) { part(narrow) }
+        val leastNarrow = lazy(LazyThreadSafetyMode.NONE) { least(narrow) }
         val fit = if (buttonPlaceables.isEmpty()) null else {
-            val whole = barMeasurable.maxIntrinsicHeight(width)
-            val least = barMeasurable.minIntrinsicHeight(width)
             // Beside the buttons it must hold its values whole: its least width, less the end inset it leaves out there.
             val holdsValues = narrow >= barMeasurable.minIntrinsicWidth(Constraints.Infinity) - endInset
+            // And be no taller than as wide as the window, so that nothing in it wraps more.
+            fun beside(narrowHeight: Lazy<Int>, wideHeight: Lazy<Int>) = holdsValues && narrowHeight.value <= wideHeight.value && narrowHeight.value <= avail
             when {
-                whole <= avail - rowHeight -> WalkFit.Whole
-                holdsValues && barMeasurable.maxIntrinsicHeight(narrow).let { it <= whole && it <= avail } -> WalkFit.WholeBeside
-                least <= avail - rowHeight -> WalkFit.Least
-                holdsValues && barMeasurable.minIntrinsicHeight(narrow).let { it <= least && it <= avail } -> WalkFit.LeastBeside
+                wholeWide.value <= avail - rowHeight -> WalkFit.Whole
+                beside(wholeNarrow, wholeWide) -> WalkFit.WholeBeside
+                partWide.value <= avail - rowHeight -> WalkFit.Part
+                beside(partNarrow, partWide) -> WalkFit.PartBeside
+                leastWide.value <= avail - rowHeight -> WalkFit.Least
+                beside(leastNarrow, leastWide) -> WalkFit.LeastBeside
                 else -> WalkFit.TooShort
             }
         }
-        val besideBar = fit == WalkFit.WholeBeside || fit == WalkFit.LeastBeside
+        val besideBar = fit == WalkFit.WholeBeside || fit == WalkFit.PartBeside || fit == WalkFit.LeastBeside
         val barPlaceable = barMeasurable.measure(
             when (fit) {
                 // At the destination, as ever.
                 null -> Constraints(maxWidth = width, maxHeight = most)
                 WalkFit.Whole -> Constraints(minWidth = width, maxWidth = width, maxHeight = avail)
-                WalkFit.Least -> Constraints(minWidth = width, maxWidth = width, maxHeight = barMeasurable.minIntrinsicHeight(width))
-                WalkFit.TooShort -> Constraints(minWidth = width, maxWidth = width, maxHeight = min(barMeasurable.minIntrinsicHeight(width), avail))
+                WalkFit.Part -> Constraints(minWidth = width, maxWidth = width, maxHeight = partWide.value)
+                WalkFit.Least -> Constraints(minWidth = width, maxWidth = width, maxHeight = leastWide.value)
+                WalkFit.TooShort -> Constraints(minWidth = width, maxWidth = width, maxHeight = min(leastWide.value, avail))
                 // No minimum width: so the constraints differ from those of a window that is as wide, and the bar is measured anew.
                 WalkFit.WholeBeside -> Constraints(maxWidth = narrow, maxHeight = avail)
-                WalkFit.LeastBeside -> Constraints(maxWidth = narrow, maxHeight = barMeasurable.minIntrinsicHeight(narrow))
+                WalkFit.PartBeside -> Constraints(maxWidth = narrow, maxHeight = partNarrow.value)
+                WalkFit.LeastBeside -> Constraints(maxWidth = narrow, maxHeight = leastNarrow.value)
             },
         )
         val barTop = height - barPlaceable.height
@@ -399,7 +418,7 @@ private fun WalkLayout(
         // button lower than a touch target, read out of turn, it would only be in the way (see the KDoc above).
         val cardShown = cardLeast > 0 && free >= cardLeast
         // No bare row of buttons fits above the card at its least: they go beside the card.
-        val besideCard = cardShown && (fit == WalkFit.Whole || fit == WalkFit.Least) && free - cardLeast < rowHeight
+        val besideCard = cardShown && (fit == WalkFit.Whole || fit == WalkFit.Part || fit == WalkFit.Least) && free - cardLeast < rowHeight
         val inRoom = fit != null && !besideBar && !besideCard
         // The card keeps the system bars outside its paper, so this leaves a margin before the buttons whatever they are.
         val cardWidth = if (besideCard) (width - rowWidth - margin).coerceAtLeast(0) else width
@@ -478,6 +497,12 @@ internal enum class WalkFit {
     /** The whole bar, narrower; the buttons beside it. */
     WholeBeside,
 
+    /** The bar with only the arrival part of its distance and arrival line, as wide as the window; the buttons in the room, or beside the card. */
+    Part,
+
+    /** The bar with only the arrival part of its line, narrower; the buttons beside it. */
+    PartBeside,
+
     /** The bar without its distance and arrival line, as wide as the window; the buttons in the room, or beside the card. */
     Least,
 
@@ -489,14 +514,36 @@ internal enum class WalkFit {
 }
 
 /**
- * The walk screen's width, as [WalkLayout] last measured it. The bottom bar given less ends a
- * margin before the map buttons, which sit inside the safe area, so it leaves out the end inset of
- * the system bars ([panelInsets]). Not state: it is written and read only while measuring and
- * changes nothing that is composed, so the bar is not composed again when the buttons move.
+ * What [WalkLayout] tells the bottom bar while measuring. Not state: it is written and read only
+ * while measuring and changes nothing that is composed, so the bar is not composed again when the
+ * buttons move or it leaves out some of its line.
  */
-private class WalkWidth {
-    /** 0 until the walk screen is measured: then no bar is narrower, and each keeps its end inset. */
-    var px = 0
+private class WalkBar {
+    /**
+     * The walk screen's width, as [WalkLayout] last measured it. The bar given less ends a margin
+     * before the map buttons, which sit inside the safe area, so it leaves out the end inset of the
+     * system bars ([panelInsets]). 0 until the walk screen is measured: then no bar is narrower, and
+     * each keeps its end inset.
+     */
+    var width = 0
+
+    /**
+     * While set, the bar asked for its maximum intrinsic height says how tall it is with only the
+     * arrival part of its distance and arrival line ([TimeBlockPolicy]): a third height, between
+     * its maximum and its minimum, which intrinsics have no name for. Set only by [asPart].
+     */
+    var part = false
+
+    /** [block], with [part] set while it runs. */
+    fun <T> asPart(block: () -> T): T {
+        val before = part
+        part = true
+        try {
+            return block()
+        } finally {
+            part = before
+        }
+    }
 }
 
 private enum class WalkSlot { Map, Banner, Room, Buttons, Card, Bar }
@@ -794,10 +841,11 @@ private fun Thumbnail(stop: Poi) {
  * Time and distance left, the arrival time, the extra time of the detours ahead, and the end button.
  * Every value is joined by no-break spaces and has no hyphens, so a value is never split: when the
  * extra time does not fit whole beside the time left, it moves under it, at the end, and where the
- * bar's room is short it leaves out the distance and arrival line ([TimeAndExtraPolicy]).
+ * bar's room is short it leaves out the distance and keeps the arrival time, then leaves out the
+ * arrival time too ([TimeAndExtraPolicy]).
  */
 @Composable
-private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkWidth: WalkWidth, modifier: Modifier = Modifier) {
+private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkBar: WalkBar, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val system = rememberSystemLocale()
@@ -805,13 +853,14 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkWidth: Walk
     val type = MaterialTheme.typography
     fun numbers(style: TextStyle) = style.copy(fontFeatureSettings = TABULAR, hyphens = Hyphens.None)
     val timeLeft = Formats.duration(state.remainingSeconds, locale)
-    val line = listOf(Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), stringResource(R.string.nav_arrival, arrival))
-    // Said as one text, as the line's parts are, whether the line is shown or left out: a text that is not placed is not said.
+    val arrivalPart = stringResource(R.string.nav_arrival, arrival)
+    val line = listOf(Formats.distance(state.remainingMeters, locale, UnitSystem.forDevice(locale, system)), arrivalPart)
+    // Said as one text, as the line's parts are, whether the line is shown whole, in part or not: a text that is not placed is not said.
     val said = (listOf(timeLeft) + line).filter { it.isNotBlank() }.joinToString(stringResource(DesignR.string.parts_separator))
-    Panel(modifier, walkWidth) {
+    Panel(modifier, walkBar) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TimeAndExtra(Modifier.weight(1f)) {
-                TimeBlock(Modifier.clearAndSetSemantics { text = AnnotatedString(said) }) {
+            TimeAndExtra(walkBar, Modifier.weight(1f)) {
+                TimeBlock(walkBar, Modifier.clearAndSetSemantics { text = AnnotatedString(said) }) {
                     Text(
                         text = timeLeft,
                         style = numbers(type.titleLarge).copy(fontWeight = FontWeight.Medium),
@@ -820,6 +869,14 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkWidth: Walk
                     )
                     PartsText(
                         parts = line,
+                        style = numbers(type.bodyMedium),
+                        color = colors.inkMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // The line's arrival part alone, for where the whole line does not fit.
+                    PartsText(
+                        parts = listOf(arrivalPart),
                         style = numbers(type.bodyMedium),
                         color = colors.inkMuted,
                         maxLines = 2,
@@ -852,98 +909,119 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkWidth: Walk
 }
 
 /**
- * The time left with the distance and arrival line under it, or the time left alone where the
- * height it is given is short of both: the line is still measured, only not placed. Its least
- * height and width are those of the time left alone, which is never split ([TimeBlockPolicy]).
+ * The time left with the distance and arrival line under it; where the height it is given is short
+ * of that, with the line's arrival part alone; short of that too, the time left alone. What is left
+ * out is still measured, only not placed. Its least height and width are those of the time left
+ * alone, which is never split ([TimeBlockPolicy]).
  */
 @Composable
-private fun TimeBlock(modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier, TimeBlockPolicy)
+private fun TimeBlock(walkBar: WalkBar, modifier: Modifier, content: @Composable () -> Unit) {
+    val policy = remember(walkBar) { TimeBlockPolicy(walkBar) }
+    Layout(content, modifier, policy)
 }
 
-private object TimeBlockPolicy : MeasurePolicy {
+/**
+ * Of the line, the arrival part is kept the longest: the time left already says how far there is
+ * to go, as a walker counts it, while the arrival time answers what the time left does not without
+ * the clock and a sum: whether the walk ends in time for what comes after it. Asked for its maximum
+ * height while [WalkBar.part] is set, it says how tall it is with the arrival part alone, or with
+ * the whole line where that is no taller.
+ */
+private class TimeBlockPolicy(private val walkBar: WalkBar) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val loose = Constraints(maxWidth = constraints.maxWidth)
         val time = measurables[0].measure(loose)
         val line = measurables[1].measure(loose)
-        val withLine = !constraints.hasBoundedHeight || time.height + line.height <= constraints.maxHeight
-        val width = max(time.width, if (withLine) line.width else 0)
-        val height = time.height + if (withLine) line.height else 0
+        val arrival = measurables[2].measure(loose)
+        val room = if (constraints.hasBoundedHeight) constraints.maxHeight - time.height else Constraints.Infinity
+        val under = listOf(line, arrival).firstOrNull { it.height <= room }
+        val width = max(time.width, under?.width ?: 0)
+        val height = time.height + (under?.height ?: 0)
         return layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
             time.placeRelative(0, 0)
-            if (withLine) line.placeRelative(0, time.height)
+            under?.placeRelative(0, time.height)
         }
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
         measurables[0].minIntrinsicHeight(width)
 
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        measurables[0].maxIntrinsicHeight(width) + measurables[1].maxIntrinsicHeight(width)
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int {
+        val line = measurables[1].maxIntrinsicHeight(width)
+        val under = if (walkBar.part) min(line, measurables[2].maxIntrinsicHeight(width)) else line
+        return measurables[0].maxIntrinsicHeight(width) + under
+    }
 
     /** The time left on its one line: narrower, it would be cut. The line can wrap, or be left out. */
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
         measurables[0].maxIntrinsicWidth(height)
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        max(measurables[0].maxIntrinsicWidth(height), measurables[1].maxIntrinsicWidth(height))
+        max(measurables[0].maxIntrinsicWidth(height), measurables[if (walkBar.part) 2 else 1].maxIntrinsicWidth(height))
 }
 
 /**
  * Two blocks, the time left ([TimeBlock]) and the extra time, in the first of these that fits the
  * height the bar is given: whole, side by side (the extra one at the end) where both fit whole in
- * the width; whole, the extra one under the time left, at the end; then the same two without the
- * distance and arrival line. Where none fits, the least of them, and the bar is cut. So no value
- * is ever squeezed, split or cut to make them share a line. (A FlowRow does not do this, and a
- * text's minimum intrinsic width breaks at no-break spaces, so it cannot tell what fits.)
+ * the width; whole, the extra one under the time left, at the end; then the same two with only the
+ * line's arrival part, then without the line. Where none fits, the least of them, and the bar is
+ * cut. So no value is ever squeezed, split or cut to make them share a line. (A FlowRow does not do
+ * this, and a text's minimum intrinsic width breaks at no-break spaces, so it cannot tell what
+ * fits.)
  */
 @Composable
-private fun TimeAndExtra(modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier, TimeAndExtraPolicy)
+private fun TimeAndExtra(walkBar: WalkBar, modifier: Modifier, content: @Composable () -> Unit) {
+    val policy = remember(walkBar) { TimeAndExtraPolicy(walkBar) }
+    Layout(content, modifier, policy)
 }
 
 /**
  * The bar's heights come from here: its maximum intrinsic height at a width is the first whole
- * arrangement, its minimum the first without the line, its least. Its minimum intrinsic width
- * holds the time left and the extra time whole, one under the other; its maximum, everything side
- * by side.
+ * arrangement (asked while [WalkBar.part] is set, the first with the arrival part), its minimum the
+ * first without the line, its least. Its minimum intrinsic width holds the time left and the extra
+ * time whole, one under the other; its maximum, everything side by side.
  */
-private object TimeAndExtraPolicy : MeasurePolicy {
-    /** How the two blocks lie: [whole] with the line, [beside] each other, the time block [timeWidth] wide; [height] in all. */
-    private class Arrangement(val whole: Boolean, val beside: Boolean, val timeWidth: Int, val height: Int)
+private class TimeAndExtraPolicy(private val walkBar: WalkBar) : MeasurePolicy {
+    /** How much of the time block's line shows: all of it, its arrival part, none. */
+    private enum class Level { Whole, Part, Least }
 
-    /** In the order they are tried. */
-    private fun arrangements(time: IntrinsicMeasurable, extraWidth: Int, extraHeight: Int, width: Int): List<Arrangement> {
+    /** How the two blocks lie: at a [level], [beside] each other, the time block [timeWidth] wide; [height] in all. */
+    private class Arrangement(val level: Level, val beside: Boolean, val timeWidth: Int, val height: Int)
+
+    /** Those of a [level], in the order they are tried. */
+    private fun arrangements(time: IntrinsicMeasurable, extraWidth: Int, extraHeight: Int, width: Int, level: Level): List<Arrangement> {
+        // The time block answers for the arrival part while it is asked so: Whole asked then is the arrival part.
+        if (level == Level.Part && !walkBar.part) return walkBar.asPart { arrangements(time, extraWidth, extraHeight, width, level) }
+        val least = level == Level.Least
         // Asked at an unbounded width (how tall it is given all the width it wants), it has that width beside the extra time.
         val besideWidth = if (width == Constraints.Infinity) width else width - extraWidth
-        val wholeBeside = time.maxIntrinsicWidth(Constraints.Infinity) <= besideWidth
-        val leastBeside = time.minIntrinsicWidth(Constraints.Infinity) <= besideWidth
+        val fitsBeside = (if (least) time.minIntrinsicWidth(Constraints.Infinity) else time.maxIntrinsicWidth(Constraints.Infinity)) <= besideWidth
+        fun timeHeight(at: Int) = if (least) time.minIntrinsicHeight(at) else time.maxIntrinsicHeight(at)
         return listOfNotNull(
-            if (wholeBeside) Arrangement(true, true, besideWidth, max(time.maxIntrinsicHeight(besideWidth), extraHeight)) else null,
-            Arrangement(true, false, width, time.maxIntrinsicHeight(width) + extraHeight),
-            if (leastBeside) Arrangement(false, true, besideWidth, max(time.minIntrinsicHeight(besideWidth), extraHeight)) else null,
-            Arrangement(false, false, width, time.minIntrinsicHeight(width) + extraHeight),
+            if (fitsBeside) Arrangement(level, true, besideWidth, max(timeHeight(besideWidth), extraHeight)) else null,
+            Arrangement(level, false, width, timeHeight(width) + extraHeight),
         )
     }
 
     private fun IntrinsicMeasurable.wholeWidth(width: Int) = min(maxIntrinsicWidth(Constraints.Infinity), width)
 
-    private fun arrangements(measurables: List<IntrinsicMeasurable>, width: Int): List<Arrangement> {
+    private fun arrangements(measurables: List<IntrinsicMeasurable>, width: Int, level: Level): List<Arrangement> {
         val (time, extra) = measurables
         val extraWidth = extra.wholeWidth(width)
-        return arrangements(time, extraWidth, extra.maxIntrinsicHeight(extraWidth), width)
+        return arrangements(time, extraWidth, extra.maxIntrinsicHeight(extraWidth), width, level)
     }
 
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val (time, extra) = measurables
         val width = constraints.maxWidth
-        val all = arrangements(measurables, width)
-        val chosen = all.firstOrNull { it.height <= constraints.maxHeight } ?: all.first { !it.whole }
+        val all = Level.entries.flatMap { arrangements(measurables, width, it) }
+        val chosen = all.firstOrNull { it.height <= constraints.maxHeight } ?: all.first { it.level == Level.Least }
         val extraWidth = extra.wholeWidth(width)
         val extraPlaceable = extra.measure(Constraints(maxWidth = extraWidth))
-        // Whole, the time block keeps its line where it fits; else it is given its least, and leaves the line out.
+        // Whole, the time block keeps its line where it fits; else it is given the height of what it keeps, and leaves the rest out.
         val timeRoom = when {
-            !chosen.whole -> time.minIntrinsicHeight(chosen.timeWidth)
+            chosen.level == Level.Least -> time.minIntrinsicHeight(chosen.timeWidth)
+            chosen.level == Level.Part -> walkBar.asPart { time.maxIntrinsicHeight(chosen.timeWidth) }
             !constraints.hasBoundedHeight -> Constraints.Infinity
             chosen.beside -> constraints.maxHeight
             else -> (constraints.maxHeight - extraPlaceable.height).coerceAtLeast(0)
@@ -963,10 +1041,10 @@ private object TimeAndExtraPolicy : MeasurePolicy {
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        arrangements(measurables, width).first { it.whole }.height
+        arrangements(measurables, width, Level.Whole).first().height
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        arrangements(measurables, width).first { !it.whole }.height
+        arrangements(measurables, width, Level.Least).first().height
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
         max(measurables[0].minIntrinsicWidth(height), measurables[1].maxIntrinsicWidth(height))
@@ -1006,11 +1084,11 @@ private fun ArrivedPanel(reachedCount: Int, onDone: () -> Unit, modifier: Modifi
 
 /**
  * The bottom panel: raised paper with a 28 dp top radius and an ink hairline instead of a shadow,
- * reaching under the system bars at the bottom and the sides. With [walkWidth] (the walk's bar), a
+ * reaching under the system bars at the bottom and the sides. With [walkBar] (the walk's bar), a
  * panel given less than the walk screen's width leaves out the end inset ([panelInsets]).
  */
 @Composable
-private fun Panel(modifier: Modifier = Modifier, walkWidth: WalkWidth? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun Panel(modifier: Modifier = Modifier, walkBar: WalkBar? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = PanelRadius, topEnd = PanelRadius)
     val insets = WindowInsets.safeDrawing
@@ -1021,10 +1099,10 @@ private fun Panel(modifier: Modifier = Modifier, walkWidth: WalkWidth? = null, c
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
             .then(
-                if (walkWidth == null) {
+                if (walkBar == null) {
                     Modifier.windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 } else {
-                    Modifier.panelInsets(insets, walkWidth)
+                    Modifier.panelInsets(insets, walkBar)
                 },
             )
             .padding(start = 20.dp, end = 12.dp, top = PanelTopPadding, bottom = 10.dp),
@@ -1033,21 +1111,21 @@ private fun Panel(modifier: Modifier = Modifier, walkWidth: WalkWidth? = null, c
 }
 
 /**
- * The [insets] at the bottom, the start and the end as padding, but not the end where the panel
- * is given less than the walk screen's width ([WalkWidth]): there it ends a margin before the map
+ * The [insets] at the bottom, the start and the end as padding, but not the end where the panel is
+ * given less than the walk screen's width ([WalkBar.width]): there it ends a margin before the map
  * buttons, which sit inside the safe area, and the inset would only take room from its text. The
  * width it is given is that of the panel, as nothing before this changes it. It is decided while
  * measuring, by the constraints alone, so the panel is not composed again when the buttons move,
  * and keyboard focus on its end button stays; asked for its height at a width, it follows the same
  * rule, and asked for its width, it counts the end inset.
  */
-private fun Modifier.panelInsets(insets: WindowInsets, walkWidth: WalkWidth) = layout { measurable, constraints ->
+private fun Modifier.panelInsets(insets: WindowInsets, walkBar: WalkBar) = layout { measurable, constraints ->
     val ltr = layoutDirection == LayoutDirection.Ltr
     val left = insets.getLeft(this, layoutDirection)
     val right = insets.getRight(this, layoutDirection)
     val start = if (ltr) left else right
     val end = when {
-        constraints.maxWidth < walkWidth.px -> 0
+        constraints.maxWidth < walkBar.width -> 0
         ltr -> right
         else -> left
     }
