@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.core.design.text
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +26,7 @@ import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.HandFont
+import app.brokoli5191.umweg.core.design.theme.HAND_TITLE_LINE_HEIGHT
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import java.util.Locale
 
@@ -63,6 +66,9 @@ fun HandTitle(
 ) {
     val locale = rememberUiLocale()
     val lowercase = text.lowercase(locale)
+    val resources = LocalContext.current.resources
+    // The lines of a title lie closer than Material's only where the hand font draws every letter.
+    val lines = remember(lowercase, style) { style.titleLines(HandFont.covers(lowercase, resources)) }
     // The width (px) at which hyphens are on; null while a layout has not found them needed.
     var hyphenatedAt by remember(lowercase) { mutableStateOf<Int?>(null) }
     val hyphenate = hyphenatedAt != null
@@ -70,7 +76,7 @@ fun HandTitle(
     Text(
         text = lowercase,
         modifier = modifier.semantics { heading() },
-        style = style.copy(
+        style = lines.copy(
             hyphens = if (hyphenate) Hyphens.Auto else Hyphens.None,
             // Only the high-quality strategies hyphenate; the simple one is the greedy one.
             lineBreak = if (limited && !hyphenate) LineBreak.Simple else if (hyphenate && limited) LineBreak.Paragraph else style.lineBreak,
@@ -88,6 +94,26 @@ fun HandTitle(
             }
         },
     )
+}
+
+/**
+ * [this] title style for a title whose letters are, or are not, all [covered] by the hand font.
+ * The hand font's title roles set their lines HAND_TITLE_LINE_HEIGHT apart, which clears its own
+ * lowercase letters and no others: a letter it lacks (Thai, Devanagari, Vietnamese letters with
+ * stacked marks) comes from the system's fallback font, whose marks reach further, and lines
+ * that close would touch. Such a title takes Material's line height for its role, as set for the
+ * hand font's size. Any other style (a fallback font's, or one that is not a lowercase title
+ * role) is as it is.
+ */
+internal fun TextStyle.titleLines(covered: Boolean): TextStyle {
+    if (covered || fontFamily != HandFont.family || kotlin.math.abs(lineHeight.value - fontSize.value * HAND_TITLE_LINE_HEIGHT) > 0.01f) return this
+    val role = MaterialTitles.firstOrNull { kotlin.math.abs(it.fontSize.value * HandFont.SIZE_SCALE - fontSize.value) < 0.01f } ?: return this
+    return copy(lineHeight = (role.lineHeight.value * HandFont.SIZE_SCALE).sp)
+}
+
+/** The roles that are lowercase titles in the hand font, as Material sets them. */
+private val MaterialTitles = Typography().let {
+    listOf(it.displayLarge, it.displayMedium, it.displaySmall, it.headlineLarge, it.headlineMedium, it.headlineSmall, it.titleLarge, it.titleMedium)
 }
 
 /**

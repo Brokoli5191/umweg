@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.design.font
 
+import android.content.res.Resources
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -47,6 +48,36 @@ object HandFont {
      * per line. Its capitals and digits are as tall as the sans', so they come out larger.
      */
     const val SIZE_SCALE: Float = 1.45f
+
+    @Volatile
+    private var drawn: Set<Int>? = null
+
+    /**
+     * The code points the hand font has a glyph for, read once from the font resource itself, so
+     * that it cannot differ from what is drawn. Empty if the resource cannot be read, which makes
+     * every text count as not covered.
+     */
+    fun codePoints(resources: Resources): Set<Int> {
+        drawn?.let { return it }
+        val read = try {
+            resources.openRawResource(R.font.hand_regular).use { TrueTypeCmap.read(it.readBytes()) }
+        } catch (_: Exception) {
+            emptySet()
+        }
+        if (read.isNotEmpty()) drawn = read
+        return read
+    }
+
+    /**
+     * Whether the hand font draws every character of [text] itself, none of it from the system's
+     * fallback font (which a place's name in Thai, Devanagari or with stacked Vietnamese marks
+     * gets). Characters that draw nothing (control and format characters) do not count.
+     */
+    fun covers(text: String, resources: Resources): Boolean = covers(text, codePoints(resources))
+
+    internal fun covers(text: String, codePoints: Set<Int>): Boolean = text.codePoints().allMatch {
+        it in codePoints || Character.getType(it).let { type -> type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() }
+    }
 
     fun forScript(script: String): UiFont = when (script) {
         in coveredScripts -> UiFont(family, isHand = true)

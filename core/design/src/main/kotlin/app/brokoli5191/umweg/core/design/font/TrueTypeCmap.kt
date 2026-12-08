@@ -7,9 +7,14 @@ import java.nio.ByteBuffer
 internal object TrueTypeCmap {
     fun read(file: File): Set<Int> = glyphs(file).keys
 
+    /** The code points of the font in [bytes] (a font resource's contents). */
+    fun read(bytes: ByteArray): Set<Int> = glyphs(bytes).keys
+
     /** Each mapped code point with its glyph's index. */
-    fun glyphs(file: File): Map<Int, Int> {
-        val buf = ByteBuffer.wrap(file.readBytes())
+    fun glyphs(file: File): Map<Int, Int> = glyphs(file.readBytes())
+
+    fun glyphs(bytes: ByteArray): Map<Int, Int> {
+        val buf = ByteBuffer.wrap(bytes)
         val cmap = tableOffset(buf, "cmap")
         val result = sortedMapOf<Int, Int>()
         for (i in 0 until buf.u16(cmap + 2)) {
