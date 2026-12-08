@@ -151,3 +151,9 @@ the owner decides.
   plan takes 1.9 s. Loading the cells around the position while the destination is typed would
   bring walks that start where one stands close to that, at the cost of a download each time
   the app opens somewhere it has not been in the last seven days.
+- **More suggestions over the keyboard on a phone on its side.** While the destination is typed
+  with the keyboard open on a phone on its side, the plan screen scrolls its header away and keeps
+  the field, the "from here" link and the suggestions above the keyboard. With a 200 dp keyboard on
+  a 411 dp high phone that is room for one suggestion at 100 % text and for part of one at 200 %.
+  Leaving the link out while the keyboard is open there would give its 57 dp to the suggestions,
+  most of a second one.
