@@ -23,9 +23,12 @@ import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.STOPS_MARGIN_SECONDS
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
+import app.brokoli5191.umweg.core.wander.plan.around
 import app.brokoli5191.umweg.core.wander.plan.closedParks
+import app.brokoli5191.umweg.core.wander.plan.ringsToAvoid
 import app.brokoli5191.umweg.core.wander.plan.withoutClosedParks
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.bundle
 import app.brokoli5191.umweg.core.wander.poi.dedupe
@@ -483,8 +486,9 @@ class PlanViewModel(
      * The places the [detour] can reach, merged across sources, with the tree-lined stretches
      * among the street trees, less the categories switched off and what lies in a park that may
      * be closed while the walk takes at its longest, and the planner's walk through the best of
-     * them, with what planning again on the way needs. Without places, the direct walk, and for a
-     * detour the note that says why.
+     * them, with what planning again on the way needs. Both the direct walk and the walk through
+     * the stops keep out of such parks where the router finds a way around. Without places, the
+     * direct walk, and for a detour the note that says why.
      */
     private suspend fun wanderWalk(planned: Planned, detour: Double): Wandered {
         val hidden = hiddenCategories.first()
@@ -539,24 +543,30 @@ class PlanViewModel(
             RecentVisits(emptySet())
         }
         val scoring = Scoring(weights, language = found.languages.first(), visited = { it in recent })
-        val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
         // The walk at its longest, and the time at its stops, on the clocks of where it starts.
         val zone = found.packs.firstOrNull { planned.start in it.area }?.let { zoneOf(it.timezone) } ?: clock.zone
         val from = ZonedDateTime.now(clock).withZoneSameInstant(zone)
         val until = from.plusSeconds((baseline.durationSeconds * (1 + detour)).toLong() + STOPS_MARGIN_SECONDS)
+        // Every park found counts, also one whose place lies outside the corridor.
+        val closed = withContext(compute) { closedParks(found.batch.places, from, until) }
+        val grounds = closed.mapNotNull { it.park }.distinct()
+        val directRoute = directWalk(planned, grounds)
+        val corridor = Corridor.forBudget(planned.start, planned.end, directRoute.lengthMeters * (1 + detour), circuity)
+        val onTheWay = if (directRoute === baseline) near else directRoute.path.boundsWidenedBy(WanderPlanner.ON_THE_WAY_METERS)
         val candidates = withContext(compute) {
-            val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
+            val reachable = found.batch.places.filter { it.position in corridor || (onTheWay != null && it.position in onTheWay) }
             // Merged first: the category of a place two sources know is the merged one's. Then the
             // stones of one address become one stop, so they do not take the walk's stops. With
             // parks switched off, no walk is led into a park for being one.
             val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }
                 .map { Candidate(if (Category.Park in hidden) it.copy(park = null) else it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
-            // Every park found counts, also one whose place lies outside the corridor.
-            withoutClosedParks(places + stretches, closedParks(found.batch.places, from, until))
+            withoutClosedParks(places + stretches, closed)
         }
         // Measuring every place against the whole walk takes a while on a long one.
-        val plan = withContext(compute) { planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity) }
+        val plan = withContext(compute) {
+            planner.plan(planned.start, planned.end, directRoute, detour, candidates, scoring::score, circuity, closed = grounds)
+        }
         val note = when {
             plan.stops.isNotEmpty() || detour <= 0.0 -> null
             found.failed.isNotEmpty() -> RouteNote.PlacesFailed
@@ -570,11 +580,31 @@ class PlanViewModel(
             circuity = circuity,
             others = candidates.map { it.poi },
             languages = found.languages,
+            closed = grounds,
         )
         return Wandered(walk, note)
     }
 
-    private class Planned(val start: LatLon, val end: LatLon, val baseline: Route)
+    /**
+     * The direct walk of [planned], or where it runs through one of the [closed] parks, the
+     * router's walk around them ([ringsToAvoid]). That walk is asked once for each set of parks
+     * it keeps out of, so moving the slider asks no more; where the router finds none, the
+     * direct walk stays.
+     */
+    private suspend fun directWalk(planned: Planned, closed: List<ParkArea>): Route {
+        val direct = listOf(Waypoint(planned.start), Waypoint(planned.end))
+        val rings = withContext(compute) { ringsToAvoid(planned.baseline, closed, direct) }
+        if (rings.isEmpty()) return planned.baseline
+        planned.around[rings]?.let { return it }
+        val around = router.around(direct, rings) ?: planned.baseline
+        planned.around[rings] = around
+        return around
+    }
+
+    private class Planned(val start: LatLon, val end: LatLon, val baseline: Route) {
+        /** The direct walk around the rings it would run through, by those rings ([directWalk]). */
+        val around = mutableMapOf<List<List<LatLon>>, Route>()
+    }
 
     /** A [walk] and, if it has no stops although a detour was asked for, why. */
     private class Wandered(val walk: Walk, val note: RouteNote?)

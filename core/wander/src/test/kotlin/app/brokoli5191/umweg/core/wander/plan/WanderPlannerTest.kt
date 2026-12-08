@@ -439,22 +439,93 @@ class WanderPlannerTest {
         assertTrue(plan.stops.isEmpty())
     }
 
+    /** The ground of a park closed for the walk, a ring through points in meters. */
+    private fun closedGround(vararg ring: Pair<Double, Double>) =
+        ParkArea(listOf(Polyline.encode((ring.toList() + ring.first()).map { (x, y) -> at(x, y) })), "closed")
+
+    /** On the way to the stop the walk runs 108 m through a closed park: it is asked once more, around it. */
+    @Test
+    fun aWalkThroughAClosedParkIsAskedForAgainAroundIt() = runTest {
+        val stop = place("stop", 500.0, 200.0)
+        val ground = closedGround(200.0 to 40.0, 300.0 to 40.0, 300.0 to 140.0, 200.0 to 140.0)
+        val plan = planner.plan(start, end, baseline, 0.3, listOf(stop), score, closed = listOf(ground))
+
+        assertEquals(2, router.requests.size)
+        assertEquals(router.requests[0], router.requests[1])
+        assertEquals(listOf(emptyList(), ground.rings), router.avoided)
+        assertEquals(listOf("stop"), plan.stops.map { it.poi.id })
+        // The walk around it.
+        assertEquals(FakeRouter.AROUND * 1.25 * plan.route.path.lengthMeters(), plan.route.lengthMeters, 1e-6)
+        assertSame(baseline, plan.baseline)
+    }
+
+    /** By day, and on a walk past the park, nothing more is asked. */
+    @Test
+    fun aWalkPastClosedParksOrWithoutThemIsAskedForOnce() = runTest {
+        val stop = place("stop", 500.0, 200.0)
+        planner.plan(start, end, baseline, 0.3, listOf(stop), score)
+        val past = closedGround(200.0 to -40.0, 300.0 to -40.0, 300.0 to -140.0, 200.0 to -140.0)
+        planner.plan(start, end, baseline, 0.3, listOf(stop), score, closed = listOf(past))
+        assertEquals(2, router.requests.size)
+        assertTrue(router.avoided.all { it.isEmpty() })
+    }
+
+    /** Where the router finds no way around the park, or fails, the walk through it stays. */
+    @Test
+    fun aWalkTheRouterCannotTakeAroundAClosedParkStays() = runTest {
+        val stop = place("stop", 500.0, 200.0)
+        val ground = closedGround(200.0 to 40.0, 300.0 to 40.0, 300.0 to 140.0, 200.0 to 140.0)
+        for (reason in RoutingException.Reason.entries) {
+            router.aroundFailure = RoutingException(reason, "no way around")
+            val plan = planner.plan(start, end, baseline, 0.3, listOf(stop), score, closed = listOf(ground))
+            assertEquals(1.25 * plan.route.path.lengthMeters(), plan.route.lengthMeters, 1e-6)
+            assertEquals(listOf("stop"), plan.stops.map { it.poi.id })
+        }
+    }
+
+    /** Planned again on the way, the direct walk and the walk through the stops keep out of the plan's closed parks. */
+    @Test
+    fun aRerouteKeepsOutOfTheClosedParksToo() = runTest {
+        val ahead = place("ahead", 700.0, 60.0)
+        // South of the way, where the direct walk from the walker runs.
+        val ground = closedGround(600.0 to -120.0, 700.0 to -120.0, 700.0 to -60.0, 600.0 to -60.0)
+        val plan = planner.reroute(strayed, end, listOf(ahead), detour = 0.3, score = score, closed = listOf(ground))
+
+        assertEquals(listOf(listOf(strayed, end), listOf(strayed, end), listOf(strayed, ahead.poi.position, end)), router.requests.map { r -> r.map { it.position } })
+        assertEquals(listOf(emptyList(), ground.rings, emptyList()), router.avoided)
+        assertEquals(FakeRouter.AROUND * 1.25 * strayed.distanceTo(end), plan.baseline.lengthMeters, 1e-6)
+        assertEquals(listOf("ahead"), plan.stops.map { it.poi.id })
+    }
+
     private class FakeRouter : Router {
         var factor = 1.25
         var extraMeters: (List<Waypoint>) -> Double = { 0.0 }
         var failure: (List<Waypoint>) -> RoutingException? = { null }
         val requests = mutableListOf<List<Waypoint>>()
 
-        override suspend fun route(waypoints: List<Waypoint>): Route {
+        /** The rings each request kept out of, in step with [requests]. */
+        val avoided = mutableListOf<List<List<LatLon>>>()
+
+        /** The failure of a request that keeps out of rings. */
+        var aroundFailure: RoutingException? = null
+
+        override suspend fun route(waypoints: List<Waypoint>): Route = route(waypoints, emptyList())
+
+        override suspend fun route(waypoints: List<Waypoint>, avoid: List<List<LatLon>>): Route {
             requests += waypoints
+            avoided.add(avoid)
             failure(waypoints)?.let { throw it }
+            if (avoid.isNotEmpty()) aroundFailure?.let { throw it }
             val path = waypoints.map { it.position }
-            val length = factor * path.lengthMeters() + extraMeters(waypoints)
+            val length = (factor * path.lengthMeters() + extraMeters(waypoints)) * (if (avoid.isEmpty()) 1.0 else AROUND)
             return Route(path, length, length / SPEED, emptyList())
         }
 
         companion object {
             const val SPEED = 1.25
+
+            /** How much longer the walk around a park is than the one through it. */
+            const val AROUND = 1.1
         }
     }
 }

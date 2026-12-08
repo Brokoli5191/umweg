@@ -49,14 +49,23 @@ internal class FakeGeocoder : Geocoder {
 internal class FakeRouter : Router {
     val requests = mutableListOf<List<Waypoint>>()
 
+    /** The rings each request kept out of, in step with [requests]: empty for a plain one. */
+    val avoided = mutableListOf<List<List<LatLon>>>()
+
     /** The dispatcher each request came in on, in step with [requests]. */
     val dispatchers = mutableListOf<ContinuationInterceptor?>()
     var answer: (List<Waypoint>) -> Route = { waypoints -> route(waypoints.map { it.position }) }
 
-    override suspend fun route(waypoints: List<Waypoint>): Route {
+    /** The answer to a request that keeps out of rings: by default the one [answer] gives. */
+    var around: (List<Waypoint>, List<List<LatLon>>) -> Route = { waypoints, _ -> answer(waypoints) }
+
+    override suspend fun route(waypoints: List<Waypoint>): Route = route(waypoints, emptyList())
+
+    override suspend fun route(waypoints: List<Waypoint>, avoid: List<List<LatLon>>): Route {
         requests += waypoints
+        avoided.add(avoid)
         dispatchers += currentCoroutineContext()[ContinuationInterceptor]
-        return answer(waypoints)
+        return if (avoid.isEmpty()) answer(waypoints) else around(waypoints, avoid)
     }
 }
 
