@@ -182,6 +182,16 @@ class DataTextTest {
             "Ufer № 5 {Nord} ± 2 km²",
             "48°12′30″ N, 16°22′ O",
             "Halle™ Saal® ‰ ¥ ₹ ₽ $ €",
+            // Spaces, marks and isolates the hand font lacks, and the punctuation after them.
+            "Bienvenue\u202F! Oui\u202F? Non\u202F: a\u202F; b",
+            "Kelmarin\u00A0! 12\u00A0km",
+            "12\u2009345 m, 5\u2007km, a\u200Ab, c\u2002d, e\u3000f",
+            "\u2068שלום\u2069, 5 km",
+            "שלום\u200F, 5 km",
+            "שלום\u00A0, 5 km",
+            "Οδός\u202F: 5",
+            "\u200E12\u200E km \u2066Kelmarin\u2069 \u2067שלום\u2069.",
+            "Kel\u200Dmar\u200Bin\u00ADhof\u2060. Ufer\u200B! Weg\u200C, Hof\u2060? Platz\u00AD: Tor\uFEFF; Bach\u034F.",
         )
         val outside = mutableListOf<String>()
         for (text in texts) {

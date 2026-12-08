@@ -35,14 +35,19 @@ import app.brokoli5191.umweg.core.design.font.HandFont
 /**
  * The runs of [text] (start inclusive, end exclusive, in chars) to set at the fallback font's
  * size, in the order of the text:
- * - each grapheme cluster with a character the hand font lacks, other than one that draws nothing:
- *   the fallback font draws the whole cluster ("e" with a combining accent the hand font lacks is
- *   the fallback's, "e" included; a text-style selector, U+FE0E, leaves its base to the hand
- *   font). That holds for a sign as for a letter: a pound sign, a bullet or an emoji is set as
- *   the fallback font sets it where it is the UI's font;
+ * - each grapheme cluster with a character the hand font lacks that the text stack draws from a
+ *   font: the fallback font draws the whole cluster ("e" with a combining accent the hand font
+ *   lacks is the fallback's, "e" included; a text-style selector, U+FE0E, leaves its base to the
+ *   hand font). That holds for a sign as for a letter: a pound sign, a bullet or an emoji is set
+ *   as the fallback font sets it where it is the UI's font. A space is drawn from a font too, if
+ *   without ink: a narrow no-break or thin space the hand font lacks is the fallback's, and so is
+ *   a zero-width space. Bidi marks and isolates, joiners and a soft hyphen need no font, and
+ *   other control and format characters (a word joiner, a tab) are in no font of the system's,
+ *   which leaves them to the hand font: none of these makes a run;
  * - what the text stack draws on in the same fallback font after such a cluster when that font
- *   has it: the punctuation `! , - . : ; ?` and the hyphens U+2010 and U+2011 that follow it
- *   directly (a Greek comma is Roboto's, not the hand font's);
+ *   has it: the punctuation `! , - . : ; ?`, the hyphens U+2010 and U+2011 and the no-break
+ *   spaces that follow it, directly or after a bidi mark or joiner (a Greek comma is Roboto's,
+ *   not the hand font's, and so is the exclamation mark after a narrow no-break space);
  * - a stretch without letters (digits, punctuation, signs, spaces, bidi marks, joiners) whose
  *   nearest letters, before and after it in its paragraph, are letters the hand font lacks, or
  *   one is and the paragraph starts or ends on the other side: the space between two Hebrew
@@ -88,7 +93,7 @@ internal fun fallbackRuns(text: String, coverage: HandCoverage): List<TextRange>
     for (k in 0 until count) {
         if (kinds[k] != OTHER_LETTER && kinds[k] != OTHER_SIGN) continue
         var next = k + 1
-        while (next < count && kinds[next] == STICKY) inRun[next++] = true
+        while (next < count && (kinds[next] == STICKY || kinds[next] == CARRIED)) inRun[next++] = true
     }
     val runs = mutableListOf<TextRange>()
     var start = -1
@@ -105,22 +110,25 @@ internal fun fallbackRuns(text: String, coverage: HandCoverage): List<TextRange>
 
 // What a cluster is, for fallbackRuns.
 private const val OTHER_LETTER: Byte = 0 // a letter, with a character the hand font lacks
-private const val OTHER_SIGN: Byte = 1 // no letter, with a character the hand font lacks: a sign, another script's digit, an emoji
+private const val OTHER_SIGN: Byte = 1 // no letter, with a character the hand font lacks: a sign, another script's digit, an emoji, a thin space
 private const val LETTER: Byte = 2 // the hand font's, with a letter
-private const val STICKY: Byte = 3 // the hand font's, punctuation the text stack keeps in the font before it
-private const val SIGN: Byte = 4 // the hand font's, without a letter: digits, punctuation, signs
-private const val NOTHING: Byte = 5 // draws nothing: a space, a bidi mark, a joiner
-private const val BREAK: Byte = 6 // ends a line or paragraph
+private const val STICKY: Byte = 3 // the hand font's, punctuation or a no-break space the text stack keeps in the font before it
+private const val SIGN: Byte = 4 // the hand font's, without a letter: digits, punctuation, signs, a space
+private const val CARRIED: Byte = 5 // in no font, drawn on in the font before it: a bidi mark or isolate, a joiner
+private const val NOTHING: Byte = 6 // in no font of the system's, so the hand font's, without ink: a word joiner, a tab
+private const val BREAK: Byte = 7 // ends a line or paragraph
 
 /**
- * The punctuation that Android's text stack (Minikin) draws in the font of the character before it
- * when that font has it, instead of in the first font that has it.
+ * What Android's text stack (Minikin) draws in the font of the character before it when that font
+ * has it, instead of in the first font that has it: its sticky allow-list, the punctuation and
+ * no-break spaces of it that a hand font could have.
  */
-private const val STICKY_PUNCTUATION = "!,-.:;?\u2010\u2011"
+private const val STICKY_PUNCTUATION = "!,-.:;?\u00A0\u2010\u2011\u202F"
 
 /** What the cluster from [start] to [end] is: see the constants above. */
 private fun kind(text: String, start: Int, end: Int, coverage: HandCoverage): Byte {
     var drawn = false
+    var carried = false
     var lacking = false
     var letter = false
     var i = start
@@ -130,7 +138,8 @@ private fun kind(text: String, start: Int, end: Int, coverage: HandCoverage): By
         when {
             isBreak(point) -> return BREAK
             // A text-style selector asks for the base's own font, which draws the base as it is.
-            point == TEXT_STYLE || HandFont.drawsNothing(point) -> Unit
+            point == TEXT_STYLE || carriesOn(point) -> carried = true
+            inNoFont(point) -> Unit
             else -> {
                 drawn = true
                 if (!coverage.has(point)) lacking = true
@@ -140,7 +149,7 @@ private fun kind(text: String, start: Int, end: Int, coverage: HandCoverage): By
     }
     return when {
         lacking -> if (letter) OTHER_LETTER else OTHER_SIGN
-        !drawn -> NOTHING
+        !drawn -> if (carried) CARRIED else NOTHING
         letter -> LETTER
         end - start == 1 && text[start] in STICKY_PUNCTUATION -> STICKY
         else -> SIGN
@@ -149,17 +158,40 @@ private fun kind(text: String, start: Int, end: Int, coverage: HandCoverage): By
 
 private const val TEXT_STYLE = 0xFE0E
 
+/**
+ * What the text stack needs no font for and draws on in the font before it (Minikin's
+ * doesNotNeedFontSupport, but for the variation selectors, which go with their base): a soft
+ * hyphen, a grapheme joiner, the joiners, the bidi marks, embeddings and isolates, a byte order
+ * mark.
+ */
+private fun carriesOn(point: Int): Boolean = when (point) {
+    0x00AD, 0x034F, 0x061C, 0xFEFF, in 0x200C..0x200F, in 0x202A..0x202E, in 0x2066..0x2069 -> true
+    else -> false
+}
+
+/**
+ * Any other control or format character, which no font of the system's has (a word joiner, a
+ * tab): the text stack draws it in the first font, the hand font, without ink. Not the zero-width
+ * space, which the system's sans has, as it has the spaces the hand font lacks.
+ */
+private fun inNoFont(point: Int): Boolean = point != ZERO_WIDTH_SPACE && when (Character.getType(point)) {
+    Character.CONTROL.toInt(), Character.FORMAT.toInt() -> true
+    else -> false
+}
+
+private const val ZERO_WIDTH_SPACE = 0x200B
+
 private fun isBreak(point: Int): Boolean = when (point) {
     '\n'.code, '\r'.code, 0x0B, 0x0C, 0x85, 0x2028, 0x2029 -> true
     else -> false
 }
 
-/** Whether the hand font lacks a character of [text] that draws something: one look per character. */
+/** Whether the hand font lacks a character of [text] that is drawn from a font: one look per character. */
 private fun lacksAny(text: String, coverage: HandCoverage): Boolean {
     var i = 0
     while (i < text.length) {
         val point = text.codePointAt(i)
-        if (!coverage.has(point) && point != TEXT_STYLE && !HandFont.drawsNothing(point) && !isBreak(point)) return true
+        if (!coverage.has(point) && point != TEXT_STYLE && !carriesOn(point) && !inNoFont(point) && !isBreak(point)) return true
         i += Character.charCount(point)
     }
     return false
