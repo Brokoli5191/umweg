@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.core.wander.plan
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
 import app.brokoli5191.umweg.core.wander.geo.Vec
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import java.util.PriorityQueue
 import kotlin.math.hypot
 import kotlin.math.min
@@ -57,6 +58,27 @@ internal object Parks {
             for (dx in listOf(-half, half)) for (dy in listOf(-half, half)) cells += Cell(cell.x + dx, cell.y + dy, half, polygon)
         }
         return if (best.depth > 0.0) DeepestPoint(frame.latLon(Vec(best.x, best.y)), best.depth) else null
+    }
+
+    /**
+     * [deepest] of [park]'s ground, remembered for the last [REMEMBERED] parks by their outlines:
+     * every plan and every move of the slider asks for the same parks again, each time read
+     * anew from the cache.
+     */
+    fun deepest(park: ParkArea): DeepestPoint? {
+        synchronized(remembered) { remembered[park.outlines] }?.let { return it.point }
+        val point = deepest(park.rings)
+        synchronized(remembered) { remembered[park.outlines] = Remembered(point) }
+        return point
+    }
+
+    /** How many parks' deepest points [deepest] keeps. */
+    const val REMEMBERED = 1024
+
+    private class Remembered(val point: DeepestPoint?)
+
+    private val remembered = object : LinkedHashMap<List<String>, Remembered>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<String>, Remembered>) = size > REMEMBERED
     }
 
     /** Whether [point] lies in the park. */

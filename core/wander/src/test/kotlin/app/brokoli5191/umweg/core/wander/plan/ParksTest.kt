@@ -2,11 +2,14 @@ package app.brokoli5191.umweg.core.wander.plan
 
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sqrt
@@ -21,6 +24,16 @@ class ParksTest {
     private fun park(vararg xy: Pair<Double, Double>): List<List<LatLon>> = listOf(ring(*xy))
 
     private fun at(x: Double, y: Double) = frame.latLon(Vec(x, y))
+
+    /** Each plan and each move of the slider read the parks anew from the cache: the search runs once a park. */
+    @Test
+    fun theDeepestPointOfAParkIsRememberedByItsOutlines() {
+        val area = ParkArea(listOf(Polyline.encode(ring(0.0 to 0.0, 80.0 to 0.0, 80.0 to 60.0, 0.0 to 60.0))), "Mo-Su 06:00-21:00")
+        val first = checkNotNull(Parks.deepest(area))
+        // The same ground read again: equal outlines in new strings, the hours changed meanwhile.
+        assertSame(first, Parks.deepest(ParkArea(area.outlines.map { String(it.toCharArray()) }, null)))
+        assertEquals(30.0, first.depthMeters, Parks.PRECISION_METERS)
+    }
 
     @Test
     fun theDeepestPointOfASquareIsItsMiddle() {

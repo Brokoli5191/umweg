@@ -191,7 +191,7 @@ class WanderPlanner(private val router: Router) {
     private fun intoPark(candidate: Candidate, corridor: Corridor, depths: MutableMap<String, Double>): Candidate {
         val park = candidate.poi.park
         if (park == null || candidate.ends != null || candidate.poi.position !in corridor) return candidate
-        val deepest = Parks.deepest(park.rings) ?: return candidate
+        val deepest = Parks.deepest(park) ?: return candidate
         depths[candidate.poi.id] = deepest.depthMeters
         return Candidate(candidate.poi.copy(position = deepest.position))
     }
