@@ -127,6 +127,7 @@ import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.design.R as DesignR
+import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import kotlin.math.max
@@ -181,18 +182,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
         stops = mapStops,
     )
 
-    // The whole walk until the first position, then the walker, until the map is moved by
-    // hand; at the destination, the whole walk again.
-    LaunchedEffect(Unit) {
-        if (state.position == null && state.route.isNotEmpty()) mapState.showAll(state.route)
-    }
-    val position = state.position?.position
-    LaunchedEffect(state.following, position) {
-        if (state.following && position != null) mapState.center(position, FOLLOW_ZOOM)
-    }
-    LaunchedEffect(state.arrived) {
-        if (state.arrived && state.route.isNotEmpty()) mapState.showAll(state.route)
-    }
+    WalkCamera(state, showAll = mapState::showAll, center = mapState::center)
     val currentActions by rememberUpdatedState(actions)
     LaunchedEffect(mapState) {
         snapshotFlow { mapState.gestureMoves }.drop(1).collect { currentActions.onFollowChange(false) }
@@ -258,6 +248,27 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
         },
     )
     state.selected?.let { StopSheet(it, onDismiss = actions::onStopDismiss, loading = state.selectedLoading) }
+}
+
+/**
+ * The walk's camera: the whole walk until the first position, then the walker, until the map is
+ * moved by hand; at the destination, the whole walk again. The whole walk is shown once the state
+ * has it, not only if the first state does: the first state a screen gets is the view model's
+ * last, from before the walk began when no screen was collecting it, without a route.
+ */
+@Composable
+internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit, center: (LatLon, Double) -> Unit) {
+    // Once per walk: its destination is null until the walk is known, and stays through re-routing.
+    LaunchedEffect(state.destination) {
+        if (state.destination != null && state.position == null && state.route.isNotEmpty()) showAll(state.route)
+    }
+    val position = state.position?.position
+    LaunchedEffect(state.following, position) {
+        if (state.following && position != null) center(position, FOLLOW_ZOOM)
+    }
+    LaunchedEffect(state.arrived) {
+        if (state.arrived && state.route.isNotEmpty()) showAll(state.route)
+    }
 }
 
 /**
