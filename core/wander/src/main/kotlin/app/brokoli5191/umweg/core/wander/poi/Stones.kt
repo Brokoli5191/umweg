@@ -28,9 +28,10 @@ val Poi.isStone: Boolean get() = group.isStone()
 /**
  * The stumbling stones among [places] that lie on [route], within [STONE_ON_ROUTE_METERS] of its
  * line, in the order of [places]; places that are no stones are not in the result. A bundle is on
- * the route if one of its stones is (the nearest member counts, so an address on a corner that
- * the route passes along one street is found); a bundle without the positions of its stones
- * (stored before 1.2.0) counts by its own.
+ * the route if one of its stones is (so an address on a corner that the route passes along one
+ * street is found), and the place returned for it stands at that stone, the one nearest to the
+ * route, not at the centre of all its stones, which can lie well beyond the limit. A bundle
+ * without the positions of its stones (only a made-up one, as in a preview) counts by its own.
  *
  * Meant to run once per route, off the main thread: the stones go into a grid, and each segment
  * of the route looks only at the cells its box touches.
@@ -42,15 +43,16 @@ fun stonesOnRoute(places: List<Poi>, route: List<LatLon>): List<Poi> {
     val frame = LocalFrame(LatLon((box.south + box.north) / 2, (box.west + box.east) / 2))
     val points = route.map(frame::point)
     // Each stone, or each of a bundle's stones, as a point in a cell of a grid as coarse as the limit.
-    val cells = HashMap<Long, MutableList<Pair<Int, Vec>>>()
+    val cells = HashMap<Long, MutableList<Entry>>()
     for ((index, stone) in stones.withIndex()) {
         val positions = stone.members.mapNotNull { it.position }.ifEmpty { listOf(stone.position) }
         for (position in positions) {
             val point = frame.point(position)
-            cells.getOrPut(key(cell(point.x), cell(point.y))) { mutableListOf() } += index to point
+            cells.getOrPut(key(cell(point.x), cell(point.y))) { mutableListOf() } += Entry(index, point, position)
         }
     }
-    val found = BooleanArray(stones.size)
+    val nearest = DoubleArray(stones.size) { Double.POSITIVE_INFINITY }
+    val nearestAt = arrayOfNulls<LatLon>(stones.size)
     for (i in 0 until points.lastIndex) {
         val a = points[i]
         val b = points[i + 1]
@@ -59,13 +61,19 @@ fun stonesOnRoute(places: List<Poi>, route: List<LatLon>): List<Poi> {
         val y0 = cell(min(a.y, b.y) - STONE_ON_ROUTE_METERS)
         val y1 = cell(max(a.y, b.y) + STONE_ON_ROUTE_METERS)
         for (x in x0..x1) for (y in y0..y1) {
-            for ((index, point) in cells[key(x, y)].orEmpty()) {
-                if (!found[index] && distance(point, a, b) <= STONE_ON_ROUTE_METERS) found[index] = true
+            for (entry in cells[key(x, y)].orEmpty()) {
+                val d = distance(entry.point, a, b)
+                if (d <= STONE_ON_ROUTE_METERS && d < nearest[entry.index]) {
+                    nearest[entry.index] = d
+                    nearestAt[entry.index] = entry.position
+                }
             }
         }
     }
-    return stones.filterIndexed { index, _ -> found[index] }
+    return stones.mapIndexedNotNull { index, stone -> nearestAt[index]?.let { stone.copy(position = it) } }
 }
+
+private class Entry(val index: Int, val point: Vec, val position: LatLon)
 
 private fun cell(meters: Double): Int = floor(meters / STONE_ON_ROUTE_METERS).toInt()
 

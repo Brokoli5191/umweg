@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.core.wander.poi
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
 import app.brokoli5191.umweg.core.wander.geo.Vec
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,12 +51,16 @@ class StonesTest {
         // A corner address: stones along two streets, the centroid between them is 18.5 m off.
         val corner = poi("corner", 27.5, 18.5, "$STONE_GROUP|eckgasse|1").copy(
             members = listOf(
-                Member("m1", "A", at(5.0, 6.0)), Member("m2", "B", at(10.0, 6.0)), Member("m3", "C", at(15.0, 6.0)),
+                Member("m1", "A", at(5.0, 6.0)), Member("m2", "B", at(10.0, 3.0)), Member("m3", "C", at(15.0, 6.0)),
                 Member("m4", "D", at(45.0, 31.0)), Member("m5", "E", at(50.0, 31.0)), Member("m6", "F", at(55.0, 31.0)),
             ),
         )
         assertEquals(listOf("corner"), onRoute(corner))
-        // Stored before 1.2.0, without the positions of its stones: by its own.
+        // It stands at its stone nearest to the route, not at the centre of them all, so it is drawn on the route.
+        val drawn = stonesOnRoute(listOf(corner), route).single().position
+        assertEquals(0.0, drawn.distanceTo(at(10.0, 3.0)), 0.01)
+        assertTrue(route.distanceTo(drawn) <= STONE_ON_ROUTE_METERS)
+        // Without the positions of its stones (a made-up bundle, as in a preview): by its own.
         assertEquals(emptyList<String>(), onRoute(corner.copy(members = corner.members.map { it.copy(position = null) })))
         // None of the stones near.
         assertEquals(emptyList<String>(), onRoute(corner.copy(members = corner.members.map { it.copy(position = at(250.0, 60.0)) })))
