@@ -1,0 +1,239 @@
+package app.brokoli5191.umweg.core.design.text
+
+import android.icu.text.BreakIterator
+import android.icu.util.ULocale
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.em
+import app.brokoli5191.umweg.core.design.font.HandCoverage
+import app.brokoli5191.umweg.core.design.font.HandFont
+
+/*
+ * Data text in the hand font: a place's name, a description or inscription, an address, a street
+ * in a walking instruction, what a person types. It can hold letters the hand font lacks (Hebrew,
+ * Greek, Thai, an emoji), which the system's fallback font draws. The hand font is set larger than
+ * Material's sizes, its letters being small for their size (HandFont.SIZE_SCALE); a fallback font
+ * set that large comes out about half as large again as the handwriting around it. So each run the
+ * fallback font draws is set at its own size: the size it has where it is the UI's font
+ * (HandFont.forScript), Material's. App strings in the UI's language are in a script the hand
+ * font covers and need none of this; they find no run and get no span.
+ */
+
+/**
+ * The runs of [text] (start inclusive, end exclusive, in chars) to set at the fallback font's
+ * size, in the order of the text:
+ * - each grapheme cluster with a character the hand font lacks, other than one that draws nothing:
+ *   the fallback font draws the whole cluster ("e" with a combining accent the hand font lacks is
+ *   the fallback's, "e" included; a text-style selector, U+FE0E, leaves its base to the hand font);
+ * - what the text stack draws on in the same fallback font after such a cluster when that font
+ *   has it: the punctuation `! , - . : ; ?` and the hyphens U+2010 and U+2011 that follow it
+ *   directly (a Greek comma is Roboto's, not the hand font's);
+ * - a stretch without a letter of the hand font's (digits, punctuation, signs, spaces, bidi marks,
+ *   joiners) between two such runs, or between one and the start or end of its paragraph: the
+ *   space between two Hebrew words, the year in a Hebrew sentence, the number after a Greek
+ *   street. The hand font draws its digits there, at the size of the letters around them, where
+ *   its own size would stand them half as tall again as those letters.
+ *
+ * Next to the hand font's letters, digits and punctuation keep its size. Empty where the hand font
+ * draws all of the text, which is found without looking at clusters.
+ */
+internal fun fallbackRuns(text: String, coverage: HandCoverage): List<TextRange> {
+    if (!lacksAny(text, coverage)) return emptyList()
+    // The grapheme clusters: cluster i runs from bounds[i] to bounds[i + 1].
+    val bounds = IntArray(text.length + 1)
+    val kinds = ByteArray(text.length)
+    var count = 0
+    val clusters = BreakIterator.getCharacterInstance(ULocale.ROOT)
+    clusters.setText(text)
+    var end = clusters.next()
+    while (end != BreakIterator.DONE) {
+        kinds[count] = kind(text, bounds[count], end, coverage)
+        bounds[++count] = end
+        end = clusters.next()
+    }
+    val inRun = BooleanArray(count) { kinds[it] == FALLBACK }
+    var i = 0
+    while (i < count) {
+        if (kinds[i] == FALLBACK || kinds[i] == BREAK) {
+            i++
+            continue
+        }
+        // A stretch of the hand font's clusters, from i to j.
+        var j = i
+        var letters = false
+        while (j < count && kinds[j] != FALLBACK && kinds[j] != BREAK) {
+            if (kinds[j] == LETTER) letters = true
+            j++
+        }
+        val afterRun = i > 0 && kinds[i - 1] == FALLBACK
+        val beforeRun = j < count && kinds[j] == FALLBACK
+        if (!letters && (afterRun || beforeRun)) {
+            for (k in i until j) inRun[k] = true
+        } else if (afterRun) {
+            var k = i
+            while (k < j && kinds[k] == STICKY) inRun[k++] = true
+        }
+        i = j
+    }
+    val runs = mutableListOf<TextRange>()
+    var start = -1
+    for (k in 0..count) {
+        val on = k < count && inRun[k]
+        if (on && start < 0) start = bounds[k]
+        if (!on && start >= 0) {
+            runs += TextRange(start, bounds[k])
+            start = -1
+        }
+    }
+    return runs
+}
+
+// What a cluster is, for fallbackRuns.
+private const val FALLBACK: Byte = 0 // has a character the hand font lacks
+private const val LETTER: Byte = 1 // the hand font's, with a letter
+private const val STICKY: Byte = 2 // the hand font's, punctuation the text stack keeps in the font before it
+private const val SIGN: Byte = 3 // the hand font's, without a letter: digits, punctuation, signs
+private const val NOTHING: Byte = 4 // draws nothing: a space, a bidi mark, a joiner
+private const val BREAK: Byte = 5 // ends a line or paragraph
+
+/**
+ * The punctuation that Android's text stack (Minikin) draws in the font of the character before it
+ * when that font has it, instead of in the first font that has it.
+ */
+private const val STICKY_PUNCTUATION = "!,-.:;?‐‑"
+
+/** What the cluster from [start] to [end] is: see the constants above. */
+private fun kind(text: String, start: Int, end: Int, coverage: HandCoverage): Byte {
+    var drawn = false
+    var letter = false
+    var i = start
+    while (i < end) {
+        val point = text.codePointAt(i)
+        i += Character.charCount(point)
+        when {
+            isBreak(point) -> return BREAK
+            // A text-style selector asks for the base's own font, which draws the base as it is.
+            point == TEXT_STYLE || HandFont.drawsNothing(point) -> Unit
+            !coverage.has(point) -> return FALLBACK
+            else -> {
+                drawn = true
+                if (Character.isLetter(point)) letter = true
+            }
+        }
+    }
+    return when {
+        !drawn -> NOTHING
+        letter -> LETTER
+        end - start == 1 && text[start] in STICKY_PUNCTUATION -> STICKY
+        else -> SIGN
+    }
+}
+
+private const val TEXT_STYLE = 0xFE0E
+
+private fun isBreak(point: Int): Boolean = when (point) {
+    '\n'.code, '\r'.code, 0x0B, 0x0C, 0x85, 0x2028, 0x2029 -> true
+    else -> false
+}
+
+/** Whether the hand font lacks a character of [text] that draws something: one look per character. */
+private fun lacksAny(text: String, coverage: HandCoverage): Boolean {
+    var i = 0
+    while (i < text.length) {
+        val point = text.codePointAt(i)
+        if (!coverage.has(point) && point != TEXT_STYLE && !HandFont.drawsNothing(point) && !isBreak(point)) return true
+        i += Character.charCount(point)
+    }
+    return false
+}
+
+/**
+ * [text] with each run the hand font does not draw ([fallbackRuns]) set at [scale] times the
+ * text's size, as a span (an em size): the text, its other spans (a language, say) and its
+ * semantics stay as they are. [text] itself where there is no such run, or where [coverage] is
+ * unknown (null): then nothing changes.
+ */
+internal fun fallbackSized(text: AnnotatedString, coverage: HandCoverage?, scale: Float): AnnotatedString {
+    if (coverage == null) return text
+    val runs = fallbackRuns(text.text, coverage)
+    if (runs.isEmpty()) return text
+    val size = SpanStyle(fontSize = scale.em)
+    return buildAnnotatedString {
+        append(text)
+        for (run in runs) addStyle(size, run.start, run.end)
+    }
+}
+
+/**
+ * How large the fallback font is set in [this] style, as a share of the style's size: Material's
+ * size for the role ([HandFont.SIZE_SCALE] times smaller than the hand font's). Null for a style
+ * that is not the hand font's: an override font or the system sans is set at Material's sizes
+ * already, and so is what falls back from it.
+ */
+internal fun TextStyle.fallbackScale(): Float? = if (fontFamily == HandFont.family) 1f / HandFont.SIZE_SCALE else null
+
+/** The hand font's coverage, read once for the app ([HandFont.coverage]); null while it is unknown. */
+@Composable
+internal fun rememberHandCoverage(): HandCoverage? {
+    val resources = LocalResources.current
+    return remember(resources) { HandFont.coverage(resources) }
+}
+
+/** [text] as [DataText] sets it in [style], made once per text and style. */
+@Composable
+fun rememberDataText(text: String, style: TextStyle): AnnotatedString {
+    val coverage = rememberHandCoverage()
+    val scale = style.fallbackScale()
+    return remember(text, coverage, scale) { fallbackSized(AnnotatedString(text), coverage.takeIf { scale != null }, scale ?: 1f) }
+}
+
+/** [text] (with its spans) as [DataText] sets it in [style], made once per text and style. */
+@Composable
+fun rememberDataText(text: AnnotatedString, style: TextStyle): AnnotatedString {
+    val coverage = rememberHandCoverage()
+    val scale = style.fallbackScale()
+    return remember(text, coverage, scale) { fallbackSized(text, coverage.takeIf { scale != null }, scale ?: 1f) }
+}
+
+/**
+ * Text from the data in the hand font, as [Text] draws it, with each run of letters the hand font
+ * lacks at the fallback font's own size ([fallbackRuns], [fallbackScale]); see the top of this file.
+ */
+@Composable
+fun DataText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+) {
+    Text(rememberDataText(text, style), modifier, color = color, overflow = overflow, maxLines = maxLines, onTextLayout = onTextLayout, style = style)
+}
+
+/** [DataText] for a text with spans of its own, such as the language it is written in. */
+@Composable
+fun DataText(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+) {
+    Text(rememberDataText(text, style), modifier, color = color, overflow = overflow, maxLines = maxLines, onTextLayout = onTextLayout, style = style)
+}

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.brokoli5191.umweg.core.design.R
 import java.io.InputStream
+import java.util.BitSet
 
 /**
  * The family all of the app's text is set in for the UI's script: titles, body text, numbers and
@@ -60,23 +61,36 @@ object HandFont {
      * that it cannot differ from what is drawn. Null when the resource could not be read: that is
      * unknown, not "nothing is covered" (the failure is logged once and not tried again).
      */
+    fun codePoints(resources: Resources): Set<Int>? = fontCoverage(resources).codePoints()
+
+    /**
+     * [codePoints] as a lookup for text that is drawn, one character at a time: made once, with
+     * the one read. Null when the font could not be read (unknown).
+     */
+    fun coverage(resources: Resources): HandCoverage? = fontCoverage(resources).lookup()
+
     // A font resource is a file like a drawable's, and opens as a stream; lint expects R.raw for it.
     @SuppressLint("ResourceType")
-    fun codePoints(resources: Resources): Set<Int>? =
-        (coverage ?: FontCoverage { resources.openRawResource(R.font.hand_regular) }.also { coverage = it }).codePoints()
+    private fun fontCoverage(resources: Resources): FontCoverage =
+        coverage ?: FontCoverage { resources.openRawResource(R.font.hand_regular) }.also { coverage = it }
 
     /**
      * Whether the hand font draws every character of [text] itself, none of it from the system's
      * fallback font (which a place's name in Thai, Devanagari or with stacked Vietnamese marks
-     * gets). Characters that draw nothing (control, format and space characters) do not count.
+     * gets). Characters that [draw nothing][drawsNothing] do not count.
      * Not known (the font could not be read) counts as not covered: the safe answer.
      */
     fun covers(text: String, resources: Resources): Boolean = codePoints(resources)?.let { covers(text, it) } == true
 
-    internal fun covers(text: String, codePoints: Set<Int>): Boolean = text.codePoints().allMatch {
-        it in codePoints || Character.getType(it).let { type ->
-            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() || type == Character.SPACE_SEPARATOR.toInt()
-        }
+    internal fun covers(text: String, codePoints: Set<Int>): Boolean = text.codePoints().allMatch { it in codePoints || drawsNothing(it) }
+
+    /**
+     * Whether [codePoint] draws nothing of its own, so that no font needs a glyph for it: control,
+     * format and space characters (a newline, a bidi mark, a joiner, a no-break space).
+     */
+    fun drawsNothing(codePoint: Int): Boolean = when (Character.getType(codePoint)) {
+        Character.CONTROL.toInt(), Character.FORMAT.toInt(), Character.SPACE_SEPARATOR.toInt() -> true
+        else -> false
     }
 
     fun forScript(script: String): UiFont = when (script) {
@@ -93,6 +107,7 @@ object HandFont {
 internal class FontCoverage(private val open: () -> InputStream) {
     private var read = false
     private var points: Set<Int>? = null
+    private var lookup: HandCoverage? = null
 
     @Synchronized
     fun codePoints(): Set<Int>? {
@@ -100,11 +115,31 @@ internal class FontCoverage(private val open: () -> InputStream) {
             points = try {
                 open().use { TrueTypeCmap.read(it.readBytes()) }
             } catch (e: Exception) {
-                Log.w("HandFont", "cannot read the hand font's code points; titles keep Material's line height", e)
+                Log.w("HandFont", "cannot read the hand font's code points; titles keep Material's line height, other scripts its size", e)
                 null
             }
+            lookup = points?.let(::HandCoverage)
             read = true
         }
         return points
     }
+
+    /** [codePoints] as a [HandCoverage], made once with them. */
+    @Synchronized
+    fun lookup(): HandCoverage? {
+        codePoints()
+        return lookup
+    }
+}
+
+/**
+ * Which characters the hand font draws itself, one bit per code point: a lookup that boxes
+ * nothing, for text that is drawn character by character (see
+ * [app.brokoli5191.umweg.core.design.text.fallbackRuns]). [HandFont.coverage] makes it once.
+ */
+class HandCoverage(codePoints: Iterable<Int>) {
+    private val bits = BitSet().apply { for (point in codePoints) if (point >= 0) set(point) }
+
+    /** Whether the hand font has a glyph for [codePoint]. */
+    fun has(codePoint: Int): Boolean = codePoint >= 0 && bits.get(codePoint)
 }
