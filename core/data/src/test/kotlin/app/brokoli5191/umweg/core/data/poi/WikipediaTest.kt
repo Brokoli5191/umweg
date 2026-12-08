@@ -437,10 +437,10 @@ class WikipediaTest {
         assertEquals(null, url.fragment)
     }
 
-    /** Answers each wiki with its own body, by the language in the path, after [millis]; notes how many requests run at once. */
     /**
-     * Answers each wiki with its body after [millis], [later] adding to that for some, or with
-     * the status [codes] has for it; notes how many requests run at once.
+     * Answers each wiki, by the language in the path, with its body after [millis], [later]
+     * adding to that for some, or with the status [codes] has for it; notes how many requests
+     * run at once.
      */
     private class WikiDispatcher(
         private val bodies: Map<String, String>,

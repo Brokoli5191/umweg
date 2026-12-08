@@ -366,7 +366,7 @@ class PoiRepositoryTest {
 
     /**
      * A source whose requests take [millis] of virtual time and that notes how many run at once.
-     * [failOn] makes that request (counted from 1) fail, after [failAfterMillis] by [now].
+     * [failOn] makes that request (counted from 1) fail with what [failure] gives.
      */
     private class SlowSource(val millis: Long = 100) : PoiSource {
         override val id = "slow"
