@@ -140,6 +140,20 @@ internal object GalleryWorld {
         year = 1988,
     )
 
+    /** A memorial whose inscription is a list of names, one per row: the flow cannot tell it from a sentence (made up). */
+    val nameList = plaque.copy(
+        id = "gallery:names",
+        name = "Mahnmal für die Opfer der Gemeinde Oberhaching-Deisenhofen",
+        text = Text(
+            "Zum Gedenken an die Opfer\n1938 – 1945\nAdele Brunnhuber\nBertold Eisenreich\nClara Feuchtwanger\nDavid Grünspan\nEmma Kornfeld\n" +
+                "Friedrich Löwensohn\nGisela Morgenthau\n\nSie wurden aus ihren Häusern geholt, und wir vergessen sie nicht.",
+            language = "de",
+            inscription = true,
+        ),
+        image = null,
+        year = null,
+    )
+
     val withoutPicture = fountain.copy(id = "gallery:no-picture", image = null, name = "Dreifaltigkeitssäule")
 
     val withoutText = fountain.copy(id = "gallery:no-text", text = null, name = "Quillgate Tower", category = Category.Historic)
@@ -257,6 +271,7 @@ internal object GalleryPlan {
         "start-picked" to picked.copy(startFieldShown = true, startQuery = w.start.name, start = w.start, position = null, route = ready()),
         "stop-sheet" to many.copy(selected = w.fountain, stops = many.stops + w.fountain),
         "stop-sheet-inscription" to many.copy(selected = w.plaque, stops = many.stops + w.plaque),
+        "stop-sheet-inscription-names" to many.copy(selected = w.nameList, stops = many.stops + w.nameList),
         "stop-sheet-no-picture" to many.copy(selected = w.withoutPicture, stops = many.stops + w.withoutPicture),
         "stop-sheet-no-text" to many.copy(selected = w.withoutText, stops = many.stops + w.withoutText),
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
