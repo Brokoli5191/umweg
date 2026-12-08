@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -220,7 +221,10 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
 
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.paper)) {
+    // A traversal group: screen readers go by where things are, each row from the start edge, but at
+    // the window's root Compose takes the left edge for the start, whatever the language. A group it
+    // sorts in the screen's own direction.
+    BoxWithConstraints(modifier.fillMaxSize().background(colors.paper).semantics { isTraversalGroup = true }) {
         // A window on its side is too short for the header and the panel one above the other:
         // they stand in one column at the start side, and the map keeps the rest.
         val compact = maxWidth > maxHeight && maxHeight < CompactHeight
