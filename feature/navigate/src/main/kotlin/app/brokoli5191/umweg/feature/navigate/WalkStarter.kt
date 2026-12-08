@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -208,7 +210,9 @@ internal fun LocationReadiness.refusal(): StartDialog? = when (this) {
 }
 
 /**
- * A line and one or two ink buttons on raised paper. Tapping outside cancels.
+ * A line and one or two ink buttons on raised paper. Tapping outside cancels. Screen readers read
+ * it in its own direction: the dialog's window has a root of its own, laid out left to right in
+ * any language, so its content is a traversal group, ordered by the direction it is laid out in.
  *
  * @param isError the line says why the walk cannot start: a failure, in red ink (docs/SPEC.md,
  *   section 2). A question is in ink.
@@ -235,7 +239,7 @@ private fun StartDialogBox(
         },
         // The dialog does not scroll its text: at a large font on a small phone it would be cut.
         text = { Text(stringResource(text), Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyLarge) },
-        modifier = Modifier.border(1.dp, colors.hairline, shape),
+        modifier = Modifier.border(1.dp, colors.hairline, shape).semantics { isTraversalGroup = true },
         shape = shape,
         containerColor = colors.paperRaised,
         textContentColor = if (isError) colors.error else colors.ink,
