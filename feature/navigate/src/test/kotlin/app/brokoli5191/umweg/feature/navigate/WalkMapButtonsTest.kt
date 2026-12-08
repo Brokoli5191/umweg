@@ -607,12 +607,13 @@ class WalkMapButtonsTest {
     @Config(qualifiers = "w360dp-h320dp")
     fun inASplitScreenTheMapButtonsAreWhole() = sweep(360, 320)
 
-    /** Where the buttons are, the map's room, the bar, and the target of the attribution's "i", which leads the buttons. */
-    private data class Arrangement(val eye: Rect, val recenter: Rect?, val room: Rect, val bar: Rect, val attribution: Rect)
+    /** Where the buttons are, the banner, the map's room, the bar, and the target of the attribution's "i", which leads the buttons. */
+    private data class Arrangement(val eye: Rect, val recenter: Rect?, val banner: Rect, val room: Rect, val bar: Rect, val attribution: Rect)
 
     private fun arrangement(widthDp: Int, heightDp: Int) = Arrangement(
         eye = one(hasContentDescription(string(R.string.nav_others)))!!.boundsInRoot,
         recenter = one(hasContentDescription(string(R.string.nav_recenter)))?.boundsInRoot,
+        banner = one(hasTestTag(BannerTag))!!.boundsInRoot,
         room = one(hasTestTag(MapRoomTag))!!.boundsInRoot,
         bar = one(hasTestTag(BarTag))!!.boundsInRoot,
         attribution = attributionTarget(widthDp, heightDp, LayoutDirection.Ltr),
@@ -667,6 +668,47 @@ class WalkMapButtonsTest {
         assertTrue("the buttons are in the bar's height: ${first.eye}, ${first.bar}", first.eye.top >= first.bar.top && first.eye.bottom <= first.bar.bottom)
         assertTrue("the \"i\" is after the bar's end: ${first.attribution}, ${first.bar}", first.attribution.left >= first.bar.right)
         assertAttributionBefore(first.recenter!!, first.attribution, "recenter, the first button")
+    }
+
+    /**
+     * In a split screen at the largest text the buttons go over the room's edges, under a banner
+     * that keeps one line of its instruction: so from the first frame on.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h320dp")
+    fun inASplitScreenAtLargeTextTheFirstFrameHasTheButtonsOverTheRoomsEdges() {
+        val first = assertFirstFrameIsTheLast(360, 320, gesture16, card = false, Scale(2f))
+        assertEquals(WalkFit.TooShort, fit())
+        assertTrue("the buttons are below the banner's text: ${first.eye}, ${bannerTexts()}", first.eye.top >= bannerTexts().maxOf { it.second.bottom } - SLACK)
+        assertTrue("the buttons are above the bar's text: ${first.eye}, ${barTexts()}", first.eye.bottom <= barTexts().minOf { it.second.top } + SLACK)
+        assertAttributionBefore(first.recenter!!, first.attribution, "recenter, the first button")
+    }
+
+    /**
+     * As the banner leaves out lines of its instruction for the buttons and takes them back (here
+     * as a gesture bar comes and goes), it is only measured and placed anew, and so are the
+     * buttons: the keyboard focus on the eye stays.
+     */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp")
+    fun keyboardFocusOnTheEyeStaysWhenTheBannerLeavesOutLines() {
+        scale = Scale(2f)
+        bars = gesture16
+        state = walking(card = false, movedByHand = true, turns.last())
+        show(568, 320)
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        assertEquals(WalkFit.LeastBeside, fit())
+        val eye = compose.onNode(hasContentDescription(string(R.string.nav_others)))
+        eye.requestFocus()
+        eye.assertIsFocused()
+        for ((bars, expected) in listOf(noBars to WalkFit.PartBeside, gesture16 to WalkFit.LeastBeside)) {
+            val before = one(hasTestTag(BannerTag))!!.boundsInRoot
+            this.bars = bars
+            compose.waitForIdle()
+            assertEquals("the fit with ${bars.name}", expected, fit())
+            assertNotEquals("the banner is as tall as before (${bars.name})", before.height, one(hasTestTag(BannerTag))!!.boundsInRoot.height)
+            eye.assertIsFocused()
+        }
     }
 
     /**
