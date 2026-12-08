@@ -257,9 +257,9 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
         val top = if (compact) WindowInsets.safeDrawing.getTop(density) else 0
         // With the keyboard open, or opening, over the column at the side, the column scrolls the
         // field being edited to its top, and what is above that field leaves its room to the
-        // suggestions (see Suggestions).
+        // suggestions (see Suggestions), until the keyboard is down again.
         val keyboardTarget = WindowInsets.imeAnimationTarget.getBottom(density)
-        val overKeyboard = compact && state.editing != null && keyboardTarget > 0
+        val overKeyboard = compact && state.editing != null && (keyboardTarget > 0 || keyboard > 0.dp)
         val editedFieldTop = if (state.editing == PlanField.Start) startTop else destinationTop
         val scrolledAway = if (overKeyboard) editedFieldTop else 0
         val suggestionsRoom = max(maxHeight - with(density) { (top + headerHeight - scrolledAway).toDp() } - bottomReserve, MinSuggestionsHeight)
@@ -287,6 +287,15 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                 // While a field is edited the column may scroll on its own (see Suggestions): after that it starts at the top again.
                 // That scroll is not kept for a screen that comes back: it comes back with no field edited.
                 val scroll = if (state.editing != null) remember { ScrollState(0) } else rememberScrollState()
+                // As the keyboard goes down, the column follows it back to its top, rather than jump there at once.
+                val keyboardInsets = WindowInsets.ime
+                val closing = state.editing != null && keyboardTarget == 0
+                LaunchedEffect(scroll, closing) {
+                    val opened = keyboardInsets.getBottom(density)
+                    if (!closing || opened == 0) return@LaunchedEffect
+                    val from = scroll.value
+                    snapshotFlow { keyboardInsets.getBottom(density) }.collect { scroll.scrollTo(from * it / opened) }
+                }
                 // Only the panel's body ends with the room; the suggestions end at the last row.
                 val endRoom = if (state.editing == null && panelShown) PanelEndRoom else 0.dp
                 Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, endRoom).verticalScroll(scroll).holdingScroll(scroll, overKeyboard)) {

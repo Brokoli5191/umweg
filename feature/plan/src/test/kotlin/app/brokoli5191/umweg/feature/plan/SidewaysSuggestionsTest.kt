@@ -384,6 +384,21 @@ class SidewaysSuggestionsTest {
         field().assertIsFocused()
     }
 
+    /** As the keyboard slides away, the column follows it back to its top, rather than jump there when it starts. */
+    @Test
+    fun asTheKeyboardSlidesAwayTheColumnFollowsIt() {
+        show(typing, keyboardDp = 200)
+        state = typing.copy(suggestions = places(12))
+        compose.waitForIdle()
+        val down = scrolled()
+        assertTrue("the column was scrolled to the field: $down", down > 0.dp)
+        slideKeyboard(0, frames = listOf(150, 100, 50, 0)) { frame ->
+            assertAt("how far the column is scrolled, with the keyboard at $frame dp", down * frame / 200, scrolled())
+        }
+        assertAt("how far the column scrolls", 0.dp, canScroll())
+        assertAt("the suggestions' end", (Window - GestureBar).dp, compose.onNodeWithTag(SuggestionsTag).getUnclippedBoundsInRoot().bottom)
+    }
+
     private companion object {
         const val Window = 411
         const val StatusBar = 24
