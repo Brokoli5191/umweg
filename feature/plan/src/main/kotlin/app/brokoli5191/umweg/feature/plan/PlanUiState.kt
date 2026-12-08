@@ -84,11 +84,12 @@ sealed interface RouteState {
  * @property baseline the direct walk, drawn as a thin dashed line while the route takes a
  *   detour or is being planned, also planned again.
  * @property replanning a new walk is on its way for the same start and destination: the detour
- *   changed, a category was switched, or the places are tried again. True from the change on,
- *   the slider's rest included; [route] is the last walk until then, for its numbers: the map
- *   no longer shows it, nor its [stops] (there are none meanwhile) or [stones], only the
+ *   changed, a category was switched, or the walk or its places are tried again. True from the
+ *   change on, the slider's rest included; [route] is the last walk until then, for its numbers:
+ *   the map no longer shows it, nor its [stops] (there are none meanwhile) or [stones], only the
  *   [baseline]. It turns false in the same update that brings the new route (or the failure,
- *   or the end of the plan).
+ *   or the end of the plan). After a failed walk there are no numbers: [route] is
+ *   [RouteState.Planning] instead, with the [baseline], and this stays false.
  * @property routeRevision counts the routes put into [route], the first walk of a plan and
  *   every one planned again, also when a new route is the same as the one before: a new
  *   value says a route has come. A new plan does not count it back.

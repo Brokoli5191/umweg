@@ -641,6 +641,85 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun aFailedWalkTriedAgainIsPlannedAgainWhileTheDirectWalkStaysDashed() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        // The router stops answering: the slider's walk fails, the direct walk stays, dashed.
+        router.answer = { throw RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        vm.onDetourChange(3)
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertTrue(canRetry(vm.state.value))
+        val revision = vm.state.value.routeRevision
+        val direct = router.requests.count { it.size == 2 }
+
+        // Tried again while it is still down: only the walk is planned again. There are no numbers
+        // to keep: the summary says the walk is being planned, and the direct walk never leaves the map.
+        places.findMillis = 1_000
+        val seen = mutableListOf<PlanUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { seen += it } }
+        vm.onRetry()
+        runCurrent()
+        assertEquals(listOf(Here, There), vm.state.value.baseline)
+        assertEquals(RouteState.Planning, vm.state.value.route)
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertEquals("states without the direct walk", 0, seen.count { it.baseline != listOf(Here, There) })
+        assertEquals("the direct walk asked for again", direct, router.requests.count { it.size == 2 })
+
+        // Once the router answers, the walk comes, a new route.
+        router.answer = ::walked
+        places.findMillis = 0
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(revision + 1, vm.state.value.routeRevision)
+        assertEquals("the direct walk asked for again", direct, router.requests.count { it.size == 2 })
+    }
+
+    @Test
+    fun theSliderMovedAfterAFailedWalkSaysAtOnceThatTheWalkIsPlanned() = runTest(dispatcher) {
+        router.answer = { waypoints ->
+            if (waypoints.size > 2) throw RoutingException(RoutingException.Reason.Unavailable, "offline")
+            walked(waypoints)
+        }
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+
+        vm.onDetourChange(3)
+        runCurrent()
+        // As for a retry: the failure gives way while the walk is planned again, the direct walk stays.
+        assertEquals(RouteState.Planning, vm.state.value.route)
+        assertEquals(listOf(Here, There), vm.state.value.baseline)
+        router.answer = ::walked
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun aFailedDirectWalkTriedAgainIsPlannedFromTheStart() = runTest(dispatcher) {
+        router.answer = { throw RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertTrue(vm.state.value.baseline.isEmpty())
+        assertTrue(canRetry(vm.state.value))
+
+        router.answer = ::walked
+        router.requests.clear()
+        vm.onRetry()
+        advanceUntilIdle()
+        // The direct walk first, then the walk through the stops.
+        assertEquals(listOf(listOf(Here, There)), router.requests.take(1).map { waypoints -> waypoints.map { it.position } })
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
     fun theSliderMovedAgainBeforeTheWalkCameKeepsTheMapClearUntilTheLastOneComes() = runTest(dispatcher) {
         router.answer = ::walked
         places.places = listOf(statue)

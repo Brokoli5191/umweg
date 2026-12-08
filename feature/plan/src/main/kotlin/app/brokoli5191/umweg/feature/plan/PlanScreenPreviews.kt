@@ -103,6 +103,14 @@ private fun ReplanFailedPaperPreview() = PlanPreview(Palette.Light, PreviewState
 @Composable
 private fun ReplanFailedNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanFailed)
 
+@Preview(name = "replan after a failure, paper", showBackground = true)
+@Composable
+private fun ReplanAfterFailurePaperPreview() = PlanPreview(Palette.Light, PreviewStates.replanAfterFailure)
+
+@Preview(name = "replan after a failure, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanAfterFailureNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanAfterFailure)
+
 @Preview(name = "stones on the route, paper", showBackground = true)
 @Composable
 private fun StonesPaperPreview() = PlanPreview(Palette.Light, PreviewStates.stones)
@@ -204,6 +212,10 @@ private fun ReplanningDirectGreyPreview() = PlanPreview(Palette.Grey, PreviewSta
 @Preview(name = "replan failed, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun ReplanFailedGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanFailed)
+
+@Preview(name = "replan after a failure, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanAfterFailureGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanAfterFailure)
 
 @Preview(name = "stones on the route, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
@@ -531,6 +543,9 @@ private object PreviewStates {
 
     /** The router did not answer for the new walk: the direct walk stays, dashed, and it can be tried again. */
     val replanFailed = detour.copy(detourStop = 4, route = RouteState.Failed(RouteFailure.Unavailable), stops = emptyList())
+
+    /** Tried again, or the slider moved, after that: no numbers to keep, the walk is being planned; the direct walk stays. */
+    val replanAfterFailure = replanFailed.copy(route = RouteState.Planning)
 
     /** Two stumbling stones on the detour, drawn like its stops (a bundle of three, and one alone). */
     val stones = detour.copy(

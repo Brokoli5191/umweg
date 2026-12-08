@@ -333,12 +333,17 @@ class PlanViewModel(
         local.update { it.copy(selected = null, selectedLoading = false) }
     }
 
-    /** A detour without places tries the places again; any other failure plans the walk again. */
+    /**
+     * With the direct walk there, only the walk through the stops failed, or its places did: the
+     * walk is planned again, as after a slider move, the direct walk staying on the map. Any other
+     * failure is planned again from the start.
+     */
     override fun onRetry() {
         // A place source that failed is remembered for minutes: ask it again.
         places.forgetFailures()
-        val ready = local.value.route as? RouteState.Ready
-        if (ready?.note == RouteNote.PlacesFailed && planned != null) wander(debounce = false, replanning = true) else plan()
+        val route = local.value.route
+        val walkFailed = route is RouteState.Failed || (route as? RouteState.Ready)?.note == RouteNote.PlacesFailed
+        if (walkFailed && planned != null) wander(debounce = false, replanning = true) else plan()
     }
 
     /**
@@ -469,14 +474,19 @@ class PlanViewModel(
      * The walk through the stops for the current detour. After a detour change, waits for the
      * slider to rest. While [replanning], the last plan's numbers stay, and it cannot be started;
      * its route and stops leave the map, which shows the direct walk, dashed, until the new one
-     * is there.
+     * is there. After a failed walk there are no numbers to keep: the summary says the walk is
+     * being planned ([RouteState.Planning]).
      */
     private fun wander(debounce: Boolean, replanning: Boolean = debounce) {
         wanderJob?.cancel()
         val planned = planned ?: return
         if (replanning) {
             local.update {
-                if (it.route is RouteState.Ready) it.copy(replanning = true, baseline = planned.baseline.path, stops = emptyList()) else it.copy(replanning = false)
+                when (it.route) {
+                    is RouteState.Ready -> it.copy(replanning = true, baseline = planned.baseline.path, stops = emptyList())
+                    is RouteState.Failed -> it.copy(route = RouteState.Planning, replanning = false, baseline = planned.baseline.path, stops = emptyList())
+                    else -> it.copy(replanning = false)
+                }
             }
         }
         wanderJob = viewModelScope.launch {

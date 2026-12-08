@@ -215,6 +215,8 @@ internal object GalleryPlan {
         "replanning" to detour(4, emptyList()).copy(replanning = true),
         "replanning-direct" to picked.copy(route = ready(), detourStop = 3, replanning = true, baseline = w.direct),
         "replan-failed" to detour(4, emptyList()).copy(route = RouteState.Failed(RouteFailure.Unavailable)),
+        // Tried again, or the slider moved, after that: the walk is being planned, the direct walk stays.
+        "replan-after-failure" to detour(4, emptyList()).copy(route = RouteState.Planning),
         "failed-offline" to picked.copy(route = RouteState.Failed(RouteFailure.Unavailable)),
         "failed-no-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.NotGranted, route = RouteState.Failed(RouteFailure.NoStart)),
         "failed-rough-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.Approximate, route = RouteState.Failed(RouteFailure.RoughStart)),

@@ -39,7 +39,7 @@ This is an **original app inspired by a concept**. Do not copy names, copy text,
   - a summary line: distance · duration · extra minutes, formatted per locale.
   - a primary "start" button in an ink-outline pill.
 - The map shows the wander route as a thick pen-blue line, the direct route as a thin dashed grey line, every stop on the route as its category glyph, and the stumbling stones within 15 m of the route as theirs (never stops; a tap opens their sheet).
-- Moving the slider re-plans with a debounce of about 400 ms. While a walk is planned again (also after a category switch or a retry), the summary keeps the last numbers, faded, and the map shows only the direct route, dashed: the last route and its glyphs leave at once, and the new route is drawn in when it comes.
+- Moving the slider re-plans with a debounce of about 400 ms. While a walk is planned again (also after a category switch, or a retry once the direct route is known), the summary keeps the last numbers, faded (after a failure it says that the walk is being planned), and the map shows only the direct route, dashed: the last route and its glyphs leave at once, and the new route is drawn in when it comes.
 
 **B. Stop detail (bottom sheet)**
 - Category glyph, a handwritten title, and a category label.
