@@ -140,13 +140,17 @@ internal object GalleryWorld {
         year = 1988,
     )
 
-    /** A memorial whose inscription is a list of names, one per row: the flow cannot tell it from a sentence (made up). */
+    /**
+     * A plaque whose inscription is a list of names, one per row: the flow cannot tell it from a
+     * sentence. All made up: a place (Tarnwick) that is not one, and founders of a society that
+     * never was.
+     */
     val nameList = plaque.copy(
         id = "gallery:names",
-        name = "Mahnmal für die Opfer der Gemeinde Oberhaching-Deisenhofen",
+        name = "Gründerdenkmal der Brunnengenossenschaft Tarnwick-Quillmere",
         text = Text(
-            "Zum Gedenken an die Opfer\n1938 – 1945\nAdele Brunnhuber\nBertold Eisenreich\nClara Feuchtwanger\nDavid Grünspan\nEmma Kornfeld\n" +
-                "Friedrich Löwensohn\nGisela Morgenthau\n\nSie wurden aus ihren Häusern geholt, und wir vergessen sie nicht.",
+            "Zur Erinnerung an die Gründer\n1887 – 1912\nAdele Brunnhuber\nBertold Eisenreich\nClara Feuchtwanger\nDavid Grünspan\nEmma Kornfeld\n" +
+                "Friedrich Löwensohn\nGisela Morgenthau\n\nSie haben das Wasser in die Stadt gebracht, und wir danken ihnen.",
             language = "de",
             inscription = true,
         ),
