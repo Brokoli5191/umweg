@@ -17,11 +17,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
+import app.brokoli5191.umweg.core.design.font.FontCoverage
 import app.brokoli5191.umweg.core.design.font.HandFont
+import app.brokoli5191.umweg.core.design.theme.HAND_TEXT_LINE_HEIGHT
 import app.brokoli5191.umweg.core.design.theme.HAND_TITLE_LINE_HEIGHT
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 
 /**
  * A title's lines lie [HAND_TITLE_LINE_HEIGHT] apart only where the hand font draws all of its
@@ -49,6 +53,7 @@ class HandTitleLinesTest {
         assertTrue(HandFont.covers("vereinssynagoge kluckygasse 1897", resources))
         assertTrue("marks on h and l", HandFont.covers("ĥĺ ß ö", resources))
         assertTrue("a format character draws nothing", HandFont.covers("a​b", resources))
+        assertTrue("spaces draw nothing", HandFont.covers("a\u2009b\u202Fc\u2002d", resources))
         assertFalse("Thai", HandFont.covers("ถนนสุขุมวิท", resources))
         assertFalse("Devanagari", HandFont.covers("दिल्ली", resources))
         assertFalse("Vietnamese stacked marks", HandFont.covers("Việt Nam ế", resources))
@@ -74,12 +79,42 @@ class HandTitleLinesTest {
     }
 
     @Test
-    fun everyLowercaseTitleRoleHasMaterialsLineHeightToFallBackTo() {
-        val hand = Typography().let { listOf(it.displayLarge, it.displayMedium, it.displaySmall, it.headlineLarge, it.headlineMedium, it.headlineSmall, it.titleLarge, it.titleMedium) }
-        for (m in hand) {
-            val tight = TextStyle(fontFamily = HandFont.family, fontSize = (m.fontSize.value * HandFont.SIZE_SCALE).sp, lineHeight = (m.fontSize.value * HandFont.SIZE_SCALE * HAND_TITLE_LINE_HEIGHT).sp)
-            assertEquals("${m.fontSize}", m.lineHeight.value * HandFont.SIZE_SCALE, tight.titleLines(false).lineHeight.value, 0.001f)
+    fun everyLowercaseTitleRoleFallsBackToWhatVersion110Gave() {
+        // 1.1.0: Material's line height at the hand font's size, and not under the font's line box (the large display roles).
+        val roles = Typography().let { listOf(it.displayLarge, it.displayMedium, it.displaySmall, it.headlineLarge, it.headlineMedium, it.headlineSmall, it.titleLarge, it.titleMedium) }
+        for (m in roles) {
+            val size = m.fontSize.value * HandFont.SIZE_SCALE
+            val tight = TextStyle(fontFamily = HandFont.family, fontSize = size.sp, lineHeight = (size * HAND_TITLE_LINE_HEIGHT).sp)
+            val expected = maxOf(m.lineHeight.value * HandFont.SIZE_SCALE, size * HAND_TEXT_LINE_HEIGHT)
+            assertEquals("${m.fontSize}", expected, tight.titleLines(false).lineHeight.value, 0.001f)
         }
+    }
+
+    @Test
+    fun theLargeDisplayRolesFallBackToTheFontsLineBoxAndNotToTheirTightLines() {
+        // displayLarge: Material's 64/57 is 1.123 em, practically the 1.12 the fallback is for.
+        val size = 57f * HandFont.SIZE_SCALE
+        val tight = TextStyle(fontFamily = HandFont.family, fontSize = size.sp, lineHeight = (size * HAND_TITLE_LINE_HEIGHT).sp)
+        assertEquals(size * HAND_TEXT_LINE_HEIGHT, tight.titleLines(false).lineHeight.value, 0.001f)
+    }
+
+    @Test
+    fun aFontThatCannotBeReadIsUnknownLoggedOnceAndNotReadAgain() {
+        var opened = 0
+        val coverage = FontCoverage { opened++; throw java.io.IOException("gone") }
+        assertNull(coverage.codePoints())
+        assertNull(coverage.codePoints())
+        assertEquals("read once", 1, opened)
+        val logged = ShadowLog.getLogsForTag("HandFont").filter { it.type == android.util.Log.WARN }
+        assertEquals("logged once: $logged", 1, logged.size)
+    }
+
+    @Test
+    fun aReadableFontIsKnown() {
+        val file = java.io.File(app.brokoli5191.umweg.core.design.repoRoot, "design/font/hand_regular.ttf")
+        val points = FontCoverage { file.inputStream() }.codePoints()
+        assertTrue("a is in it", 'a'.code in points.orEmpty())
+        assertFalse("Thai is not", 0x0E01 in points.orEmpty())
     }
 
     private fun pitchOf(title: String): Pair<Float, Float> {

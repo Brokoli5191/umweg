@@ -30,7 +30,9 @@ fun Text.flowed(): Text = if (inscription) copy(value = flowInscription(value)) 
  *
  * Rules were chosen against 673 real inscriptions of one city, with 389 of their breaks
  * labelled by hand (see docs/DATA_SOURCES.md). They cannot tell a list of names from a sentence:
- * where the plaque wraps one name per row, the names flow into one line.
+ * where the plaque wraps one name per row, the names flow into one line. Nor can they tell a
+ * suspended hyphen from a split word: "Haupt-" "und Nebengebäude" becomes "Hauptund Nebengebäude"
+ * (not in the 673; a fix would need a word list of the language).
  */
 fun flowInscription(inscription: String): String =
     inscription.replace("\r\n", "\n").replace('\r', '\n').replace("||", "\n\n").replace('|', '\n')

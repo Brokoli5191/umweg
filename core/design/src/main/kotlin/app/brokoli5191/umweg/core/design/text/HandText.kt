@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.HandFont
+import app.brokoli5191.umweg.core.design.theme.HAND_TEXT_LINE_HEIGHT
 import app.brokoli5191.umweg.core.design.theme.HAND_TITLE_LINE_HEIGHT
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import java.util.Locale
@@ -101,14 +102,15 @@ fun HandTitle(
  * The hand font's title roles set their lines HAND_TITLE_LINE_HEIGHT apart, which clears its own
  * lowercase letters and no others: a letter it lacks (Thai, Devanagari, Vietnamese letters with
  * stacked marks) comes from the system's fallback font, whose marks reach further, and lines
- * that close would touch. Such a title takes Material's line height for its role, as set for the
- * hand font's size. Any other style (a fallback font's, or one that is not a lowercase title
+ * that close would touch. Such a title takes what 1.1.0 gave its role: Material's line height at the
+ * hand font's size, and not less than the font's line box. Any other style (a fallback font's, or one that is not a lowercase title
  * role) is as it is.
  */
 internal fun TextStyle.titleLines(covered: Boolean): TextStyle {
     if (covered || fontFamily != HandFont.family || kotlin.math.abs(lineHeight.value - fontSize.value * HAND_TITLE_LINE_HEIGHT) > 0.01f) return this
     val role = MaterialTitles.firstOrNull { kotlin.math.abs(it.fontSize.value * HandFont.SIZE_SCALE - fontSize.value) < 0.01f } ?: return this
-    return copy(lineHeight = (role.lineHeight.value * HandFont.SIZE_SCALE).sp)
+    // As in 1.1.0: Material's line height, but never closer than the font's own line box (the large display roles' are).
+    return copy(lineHeight = maxOf(role.lineHeight.value * HandFont.SIZE_SCALE, fontSize.value * HAND_TEXT_LINE_HEIGHT).sp)
 }
 
 /** The roles that are lowercase titles in the hand font, as Material sets them. */

@@ -135,7 +135,9 @@ gets no request from the app until that time has passed (at most an hour;
   the tag's breaks, show it too. The rules were chosen against 673 inscriptions of one city with
   389 breaks labelled by hand: 75 of 290 scored breaks are wrong (every break kept, as in 1.1.0: 174).
   Name lists, verse and signatures, which a plaque sets one per row, still flow into one line:
-  nothing in the text tells them from a sentence.
+  nothing in the text tells them from a sentence. Nor does it tell a suspended hyphen from a split
+  word: "Haupt-" "und Nebengebäude" becomes "Hauptund Nebengebäude" (it fires 0 times in the 673;
+  a fix would need a word list of the language).
 - The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
   cells it lacks, in blocks of at most 6 × 6 cells; POIs are kept 7 days, and stale ones still
   serve when the source is unreachable. An answer that reaches the output limit is asked for

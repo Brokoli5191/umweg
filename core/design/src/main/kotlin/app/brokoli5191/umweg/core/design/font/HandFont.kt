@@ -2,11 +2,13 @@ package app.brokoli5191.umweg.core.design.font
 
 import android.annotation.SuppressLint
 import android.content.res.Resources
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.brokoli5191.umweg.core.design.R
+import java.io.InputStream
 
 /**
  * The family all of the app's text is set in for the UI's script: titles, body text, numbers and
@@ -51,39 +53,58 @@ object HandFont {
     const val SIZE_SCALE: Float = 1.45f
 
     @Volatile
-    private var drawn: Set<Int>? = null
+    private var coverage: FontCoverage? = null
 
     /**
      * The code points the hand font has a glyph for, read once from the font resource itself, so
-     * that it cannot differ from what is drawn. Empty if the resource cannot be read, which makes
-     * every text count as not covered.
+     * that it cannot differ from what is drawn. Null when the resource could not be read: that is
+     * unknown, not "nothing is covered" (the failure is logged once and not tried again).
      */
     // A font resource is a file like a drawable's, and opens as a stream; lint expects R.raw for it.
     @SuppressLint("ResourceType")
-    fun codePoints(resources: Resources): Set<Int> {
-        drawn?.let { return it }
-        val read = try {
-            resources.openRawResource(R.font.hand_regular).use { TrueTypeCmap.read(it.readBytes()) }
-        } catch (_: Exception) {
-            emptySet()
-        }
-        if (read.isNotEmpty()) drawn = read
-        return read
-    }
+    fun codePoints(resources: Resources): Set<Int>? =
+        (coverage ?: FontCoverage { resources.openRawResource(R.font.hand_regular) }.also { coverage = it }).codePoints()
 
     /**
      * Whether the hand font draws every character of [text] itself, none of it from the system's
      * fallback font (which a place's name in Thai, Devanagari or with stacked Vietnamese marks
-     * gets). Characters that draw nothing (control and format characters) do not count.
+     * gets). Characters that draw nothing (control, format and space characters) do not count.
+     * Not known (the font could not be read) counts as not covered: the safe answer.
      */
-    fun covers(text: String, resources: Resources): Boolean = covers(text, codePoints(resources))
+    fun covers(text: String, resources: Resources): Boolean = codePoints(resources)?.let { covers(text, it) } == true
 
     internal fun covers(text: String, codePoints: Set<Int>): Boolean = text.codePoints().allMatch {
-        it in codePoints || Character.getType(it).let { type -> type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() }
+        it in codePoints || Character.getType(it).let { type ->
+            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() || type == Character.SPACE_SEPARATOR.toInt()
+        }
     }
 
     fun forScript(script: String): UiFont = when (script) {
         in coveredScripts -> UiFont(family, isHand = true)
         else -> UiFont(overrides[script] ?: FontFamily.SansSerif, isHand = false)
+    }
+}
+
+/**
+ * The code points of a font read from [open] the first time they are asked for, and that one
+ * answer kept: a font that cannot be read is logged once (no user-facing text) and not read
+ * again for every title, which would also quietly set every title at Material's line height.
+ */
+internal class FontCoverage(private val open: () -> InputStream) {
+    private var read = false
+    private var points: Set<Int>? = null
+
+    @Synchronized
+    fun codePoints(): Set<Int>? {
+        if (!read) {
+            points = try {
+                open().use { TrueTypeCmap.read(it.readBytes()) }
+            } catch (e: Exception) {
+                Log.w("HandFont", "cannot read the hand font's code points; titles keep Material's line height", e)
+                null
+            }
+            read = true
+        }
+        return points
     }
 }
