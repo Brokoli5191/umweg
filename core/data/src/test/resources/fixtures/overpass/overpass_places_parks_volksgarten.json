@@ -1,0 +1,2297 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.4 2390de5a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-08T08:19:05Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 3129293465,
+  "lat": 48.2118150,
+  "lon": 16.3571329,
+  "tags": {
+    "artwork_type": "sculpture",
+    "name": "Quellnymphe",
+    "tourism": "artwork"
+  }
+},
+{
+  "type": "node",
+  "id": 3129293466,
+  "lat": 48.2118210,
+  "lon": 16.3570940,
+  "tags": {
+    "artwork_type": "sculpture",
+    "name": "Aufbruch",
+    "tourism": "artwork"
+  }
+},
+{
+  "type": "node",
+  "id": 3129293467,
+  "lat": 48.2118259,
+  "lon": 16.3570582,
+  "tags": {
+    "artwork_type": "sculpture",
+    "name": "Tabernakel",
+    "tourism": "artwork"
+  }
+},
+{
+  "type": "node",
+  "id": 3129293468,
+  "lat": 48.2118313,
+  "lon": 16.3570217,
+  "tags": {
+    "artwork_type": "sculpture",
+    "name": "Gruppierte Formen",
+    "tourism": "artwork"
+  }
+},
+{
+  "type": "node",
+  "id": 317769180,
+  "lat": 48.2070025,
+  "lon": 16.3592374,
+  "tags": {
+    "artist:wikidata": "Q1354740;Q32370;Q1898974",
+    "artist_name": "Anton Hanak (Adler), Mario Petrucci (Hanusch) and Franz Seifert (Reumann)",
+    "description:en": "3 gray slate busts of social democratic politicians of First Republic: Victor Adler, founding father of social democracy, Ferdinand Hanusch, founder of modern welfare state, and Jacob Reumann, Vienna's first \"red\" mayor.",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "monument",
+    "inscription": "Der Erinnerung an die Errichtung der Republik am 12. November 1918 Jakob Reumann, Viktor Adler, Ferdinand Hanusch",
+    "memorial": "bust",
+    "name": "Denkmal der Republik",
+    "name:de": "Denkmal der Republik",
+    "name:en": "The Republic Monument",
+    "ref:at:bda": "93470",
+    "ref:wien:kultur": "60979",
+    "source:description": "https://www.parlament.gv.at/GEBF/ARGE/Historisches/Denkmal_der_Republik/NEUindex.shtml",
+    "start_date": "1928-11-12;1948-11-12",
+    "subject:wikidata": "Q94424;Q366845;Q688666",
+    "url": "https://www.parlament.gv.at/GEBF/ARGE/Historisches/Denkmal_der_Republik/NEUindex.shtml",
+    "wheelchair": "yes",
+    "wikidata": "Q133495",
+    "wikimedia_commons": "Category:Republikdenkmal",
+    "wikipedia": "de:Denkmal der Republik (Wien)"
+  }
+},
+{
+  "type": "node",
+  "id": 339910920,
+  "lat": 48.2115624,
+  "lon": 16.3614497,
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "4",
+    "addr:postcode": "1010",
+    "addr:street": "Universitätsring",
+    "amenity": "cafe",
+    "check_date": "2026-11-01",
+    "contact:instagram": "cafelandtmann",
+    "cuisine": "coffee_shop;cake;tea;bistro",
+    "diet:vegan": "yes",
+    "diet:vegetarian": "yes",
+    "email": "cafe@landtmann.at",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "indoor_seating": "yes",
+    "internet_access": "wlan",
+    "name": "Café Landtmann",
+    "opening_hours": "Mo-Sa 07:30-20:00; Su 07:30-22:00",
+    "operator": "Familie Querfeld",
+    "outdoor_seating": "yes",
+    "phone": "+43124100120",
+    "ref:at:bda": "30701",
+    "smoking": "no",
+    "toilets:wheelchair": "no",
+    "website": "https://www.landtmann.at/",
+    "wheelchair": "yes",
+    "wikidata": "Q264318",
+    "wikipedia": "de:Café Landtmann"
+  }
+},
+{
+  "type": "node",
+  "id": 394053168,
+  "lat": 48.2094156,
+  "lon": 16.3618420,
+  "tags": {
+    "alt_name:hu": "Sisi emlékmű",
+    "architect": "Friedrich Ohmann",
+    "artist:wikidata": "Q79113;Q1528800;Q95799036",
+    "artist_name": "Friedrich Ohmann;Hans Bitterlich;Friedrich Grill",
+    "description:en": "Monument (2.5m high Marble statue of Elisabeth sitting on a bench), with marble basins, fountains and subsidiary sculptures.",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Kaiserin Elisabeth Denkmal",
+    "name:de": "Kaiserin Elisabeth Denkmal",
+    "name:en": "Empress Elisabeth (Sisi) Monument",
+    "name:hu": "Erzsébet császárné emlékmű",
+    "name:ja": "エリザベート像",
+    "name:ru": "Памятник императрице Елизавете",
+    "ref:at:bda": "20134",
+    "ref:wien:kultur": "47976",
+    "source:description": "http://www.bmwfw.gv.at/Tourismus/interessante_Objekte/Seiten/KaiserinElisabeth(Sisi)Denkmal-VolksgartenWien.aspx",
+    "start_date": "1907-06-04",
+    "subject:wikidata": "Q150782",
+    "url": "http://www.bmwfw.gv.at/Tourismus/interessante_Objekte/Seiten/KaiserinElisabeth(Sisi)Denkmal-VolksgartenWien.aspx",
+    "website": "http://www.viennatouristguide.at/Ring/Denkmal_Bild/z_sisi.htm",
+    "wheelchair": "yes",
+    "wikidata": "Q37878808"
+  }
+},
+{
+  "type": "node",
+  "id": 394941613,
+  "lat": 48.2092047,
+  "lon": 16.3584858,
+  "tags": {
+    "artist:wikidata": "Q94253;Q1354740",
+    "artist_name": "Robert Oerley;Franz Seifert",
+    "building:architecture": "jugendstil",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Johann Strauß Vater / Joseph Lanner",
+    "ref:wien:kultur": "47988",
+    "start_date": "1905-06-21",
+    "subject:wikidata": "Q184178;Q44927",
+    "wheelchair": "yes",
+    "wikidata": "Q109214096",
+    "wikimedia_commons": "Category:Strauss-Lanner-Denkmal"
+  }
+},
+{
+  "type": "node",
+  "id": 394941615,
+  "lat": 48.2089664,
+  "lon": 16.3596792,
+  "tags": {
+    "artist:wikidata": "Q78646",
+    "artist_name": "Alfred Hrdlicka",
+    "construction:start_date": "1965-04-27",
+    "historic": "memorial",
+    "material": "steel;granite",
+    "memorial": "bust",
+    "name": "Dr. Karl Renner",
+    "ref:wien:kultur": "41655",
+    "start_date": "1967-04-27",
+    "subject:wikidata": "Q11726",
+    "wheelchair": "yes",
+    "wikidata": "Q100891103",
+    "wikimedia_commons": "Category:Karl-Renner-Denkmal, Wien"
+  }
+},
+{
+  "type": "node",
+  "id": 631534166,
+  "lat": 48.2071774,
+  "lon": 16.3582082,
+  "tags": {
+    "artist:wikidata": "Q2173748",
+    "artist_name": "Rudolf Schmidt",
+    "description:en": "Franz Xaver Gabelsberger (1789-1849) was a Munich, German inventor of a shorthand writing system, named Gabelsberger shorthand after him. (Source: Wikipedia:en)",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "memorial",
+    "memorial": "bust",
+    "name": "Franz Xaver Gabelsberger",
+    "ref:at:bda": "20943",
+    "ref:wien:kultur": "61107",
+    "start_date": "1966-09-25",
+    "subject:wikidata": "Q62137",
+    "subject:wikipedia": "de:Franz Xaver Gabelsberger",
+    "wikidata": "Q37885042",
+    "wikimedia_commons": "Category:Franz Xaver Gabelsberger memorial, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 2753528903,
+  "lat": 48.2078314,
+  "lon": 16.3602960,
+  "tags": {
+    "artist:wikidata": "Q2441898;Q84902",
+    "artist_name": "Toni Schneider-Manzell;Clemens Holzmeister",
+    "description:en": "Julius Raab 1891-1964, Austrian politician. Chancellor of Austria1953-1961. Raab steered Allied-occupied Austria to independence",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "memorial",
+    "memorial": "sculpture",
+    "name": "Julius Raab",
+    "ref:at:bda": "20140",
+    "start_date": "1967-05-15",
+    "subject:wikidata": "Q78539",
+    "subject:wikipedia": "de:Julius Raab",
+    "wikidata": "Q37878872"
+  }
+},
+{
+  "type": "node",
+  "id": 3146461514,
+  "lat": 48.2080717,
+  "lon": 16.3633440,
+  "tags": {
+    "alt_name": "Denkmal für die Verfolgten der NS-Militärjustiz",
+    "artist:wikidata": "Q1454803",
+    "artist_name": "Olaf Nicolai",
+    "description": "Blaue, dreistufige Betonskulptur in Form eines liegenden \"X\". Die einzelnen Stufen sind jeweils 55 cm hoch und 60 cm tief. Die oberste Stufe ziert ein Zitat des Figurengedichtes \"all alone\" von Ian Hamilton Finlay in verzinkten Stahlbuchstaben.",
+    "description:en": "Memorial for the persecuted of Nazi military \"justice\". Blue, three-stage concrete sculpture in the shape of a horizontal \"X\". The top level is decorated with a quote from the figure poem \"all alone\" by Scottish poet Ian Hamilton Finlay in galvanized ste",
+    "historic": "monument",
+    "material": "concrete",
+    "memorial:conflict": "WW2",
+    "name": "Deserteursdenkmal",
+    "name:en": "Deserter monument",
+    "name:es": "Monumento a a las Víctimas de la Justicia Militar Nazi",
+    "ref:wien:kultur": "87303",
+    "start_date": "2014-10-24",
+    "website": "https://www.deserteursdenkmal.at/",
+    "wheelchair": "yes",
+    "wikidata": "Q18411295",
+    "wikipedia": "de:Denkmal für die Verfolgten der NS-Militärjustiz"
+  }
+},
+{
+  "type": "node",
+  "id": 3305960705,
+  "lat": 48.2082620,
+  "lon": 16.3616604,
+  "tags": {
+    "artist:wikidata": "Q1490289",
+    "artist_name": "Josef Müllner",
+    "artwork_type": "statue",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Jugendlicher Athlet",
+    "name:ru": "Юный атлет",
+    "ref:at:bda": "20129",
+    "start_date": "1921",
+    "tourism": "artwork",
+    "wheelchair": "yes",
+    "wikidata": "Q37878723"
+  }
+},
+{
+  "type": "node",
+  "id": 3338485609,
+  "lat": 48.2097429,
+  "lon": 16.3639628,
+  "tags": {
+    "artist:wikidata": "Q17496470",
+    "artist_name": "Johann Scherpe",
+    "description:en": "(1812-1905) Austrian landscape and architectural painter. (Source: Wikipedia:en)",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Rudolf von Alt",
+    "ref:at:bda": "20929",
+    "ref:wien:kultur": "48299",
+    "start_date": "1912-10-28",
+    "subject:wikidata": "Q638183",
+    "wikidata": "Q37884892"
+  }
+},
+{
+  "type": "node",
+  "id": 3338485610,
+  "lat": 48.2097396,
+  "lon": 16.3637092,
+  "tags": {
+    "description:en": "(1181/1182-1226) Italian saint. Founder of the Franciscan relisgious order.",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "San Francisco di Assisi",
+    "subject:wikidata": "Q676555",
+    "subject:wikipedia": "de:Franz von Assisi"
+  }
+},
+{
+  "type": "node",
+  "id": 3498613590,
+  "lat": 48.2097552,
+  "lon": 16.3592494,
+  "tags": {
+    "artist:wikidata": "Q55678134;Q760964",
+    "artist_name": "Hugo Taglang;August Bodenstein",
+    "historic": "memorial",
+    "memorial": "bust",
+    "name": "Josef Popper-Lynkeus",
+    "ref:wien:kultur": "61073",
+    "start_date": "1926",
+    "subject:wikidata": "Q78903",
+    "wheelchair": "yes",
+    "wikidata": "Q108872197",
+    "wikimedia_commons": "Category:Popper-Lynkeus monument, Rathauspark, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581217,
+  "lat": 48.2107298,
+  "lon": 16.3602148,
+  "tags": {
+    "artist:wikidata": "Q59653506",
+    "artist_name": "Gottfried Buchberger",
+    "description:en": "(1865-1950) Austrian politician of the Social Democratic Workers' Party, member of the Imperial Council, President of the National Council, Mayor of Vienna and the first President of Austria.",
+    "historic": "memorial",
+    "material": "bronze",
+    "memorial": "statue",
+    "name": "Karl Seitz",
+    "name:ru": "Карл Цейс",
+    "ref:wien:kultur": "61076",
+    "source:description:en": "Wikipedia:en",
+    "start_date": "1962-04-28",
+    "subject:wikidata": "Q84254",
+    "subject:wikipedia": "de:Karl Seitz",
+    "wikidata": "Q88454126",
+    "wikimedia_commons": "Category:Denkmal Karl Seitz, Rathauspark, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581218,
+  "lat": 48.2106647,
+  "lon": 16.3599612,
+  "tags": {
+    "artist:wikidata": "Q1695916",
+    "artist_name": "Johann Preleuthner",
+    "description:en": "(1176-1230) \"Leopold the Glorious\", Duke of Styria from 1194 and the Duke of Austria from 1198. enthusiastic Crusador.",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Leopold VI. der Glorreiche",
+    "ref:wien:kultur": "47986",
+    "source:description:en": "wikipedia:en",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q437303",
+    "subject:wikipedia": "de:Leopold VI. (Österreich)",
+    "wikidata": "Q109212320",
+    "wikimedia_commons": "Category:Leopold-der-Glorreiche-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581219,
+  "lat": 48.2106928,
+  "lon": 16.3597518,
+  "tags": {
+    "artist:wikidata": "Q60820329",
+    "artist_name": "Matthias Purkarthofer",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Niklas Graf Salm",
+    "ref:wien:kultur": "47985",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q77787",
+    "subject:wikipedia": "de:Niklas von Salm",
+    "wikidata": "Q109211754",
+    "wikimedia_commons": "Category:Salm-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581220,
+  "lat": 48.2107215,
+  "lon": 16.3595383,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz",
+    "description:en": "(1631-1707) Roman Catholic cardinal and Primate of Hungary. As a count of the Holy Roman Empire, he was a leading figure of the Hungarian Counter-reformation.",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Leopold Graf Kollonitsch",
+    "ref:wien:kultur": "47984",
+    "source:description:en": "WIkipedia:en",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q695352",
+    "subject:wikipedia": "de:Leopold Karl von Kollonitsch",
+    "wikidata": "Q109211145",
+    "wikimedia_commons": "Category:Kollonits-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581221,
+  "lat": 48.2107495,
+  "lon": 16.3593295,
+  "tags": {
+    "artist:wikidata": "Q877357",
+    "artist_name": "Hanns Gasser",
+    "description:en": "(1732-1817) Austrian and German jurist and novelist.Among the leaders of the Illuminati movement in Austria, close friend and patron of Mozart, and the dedicatee of Ludwig van Beethoven's Piano Sonata No. 15",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Josef Freiherr von Sonnenfels",
+    "ref:wien:kultur": "47983",
+    "source:description:en": "wikipedia:en",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q215122",
+    "subject:wikipedia": "en:Joseph von Sonnenfels",
+    "wikidata": "Q109205399",
+    "wikimedia_commons": "Category:Sonnenfels-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581222,
+  "lat": 48.2100756,
+  "lon": 16.3585021,
+  "tags": {
+    "artist:wikidata": "Q1468674",
+    "artist_name": "Fritz Tiefenthaler",
+    "artwork_type": "statue",
+    "name": "Rathausmann (Kopie)",
+    "ref:wien:kultur": "61074",
+    "start_date": "1985",
+    "tourism": "artwork",
+    "wheelchair": "yes",
+    "wikidata": "Q109215680",
+    "wikimedia_commons": "Category:Rathausmann (Kopie), Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581223,
+  "lat": 48.2104159,
+  "lon": 16.3592339,
+  "tags": {
+    "artist:wikidata": "Q5936517",
+    "artist_name": "Josef Cesar",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Johann Bernhard Fischer von Erlach",
+    "ref:wien:kultur": "47981",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q84305",
+    "wikidata": "Q109203862",
+    "wikimedia_commons": "Category:Fischer-von-Erlach-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581224,
+  "lat": 48.2103884,
+  "lon": 16.3594427,
+  "tags": {
+    "artist_name": "Johann Fessler",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Ernst Rüdiger Graf Starhemberg",
+    "ref:wien:kultur": "47980",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q551615",
+    "wikidata": "Q109203402",
+    "wikimedia_commons": "Category:Starhemberg-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581225,
+  "lat": 48.2103603,
+  "lon": 16.3596552,
+  "tags": {
+    "artist:wikidata": "Q872142",
+    "artist_name": "Josef Gasser",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Rudolf IV. der Stifter",
+    "ref:wien:kultur": "47979",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q156404",
+    "wikidata": "Q109203137",
+    "wikimedia_commons": "Category:Rudolf-der-Stifter-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581226,
+  "lat": 48.2103328,
+  "lon": 16.3598635,
+  "tags": {
+    "artist:wikidata": "Q1448251",
+    "artist_name": "Franz Melnitzky",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Heinrich II. Jasomirgott",
+    "ref:wien:kultur": "47978",
+    "start_date": "1867-11-19",
+    "subject:wikidata": "Q168647",
+    "wikidata": "Q109202265",
+    "wikimedia_commons": "Category:Herzog-Heinrich-Jasomirgott-Denkmal, Rathausplatz, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581227,
+  "lat": 48.2102137,
+  "lon": 16.3600514,
+  "tags": {
+    "artist:wikidata": "Q1618263",
+    "artist_name": "Hilde Uray",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Dr. Theodor Körner",
+    "ref:wien:kultur": "61070",
+    "start_date": "1963-06-15",
+    "subject:wikidata": "Q84204",
+    "wikidata": "Q108872624",
+    "wikimedia_commons": "Category:Denkmal Theodor Körner, Rathauspark, Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581254,
+  "lat": 48.2095907,
+  "lon": 16.3589000,
+  "tags": {
+    "artist:wikidata": "Q1589518",
+    "artist_name": "Maria Biljan-Bilger",
+    "artwork_type": "installation",
+    "man_made": "monitoring_station",
+    "name": "Wetterhäuschen mit 12 Tierkreiszeichen",
+    "ref:wien:kultur": "41196",
+    "start_date": "1955",
+    "tourism": "artwork",
+    "wikidata": "Q96755273"
+  }
+},
+{
+  "type": "node",
+  "id": 3918032265,
+  "lat": 48.2084914,
+  "lon": 16.3597122,
+  "tags": {
+    "artist:wikidata": "Q18746837",
+    "artist_name": "Josef Lax",
+    "artwork_type": "statue",
+    "description": "Die Rossebändiger des Parlamentsgebäudes werden als Symbol für die Bezähmung der Leidenschaften bzw. Zügelung der Emotionen gedeutet.",
+    "description:en": "The horse tamers of the parliament building are interpreted as a symbol of taming passions or restraining emotions.",
+    "image": "File:The_horse_tamer_by_Josef_Lax_in_front_of_the_Austrian_Parliament_in_Vienna.jpg",
+    "material": "bronze",
+    "start_date": "1901",
+    "tourism": "artwork",
+    "wikidata": "Q114987944",
+    "wikimedia_commons": "Category:Rossebändiger_(Austrian_Parliament_Building)"
+  }
+},
+{
+  "type": "node",
+  "id": 3918032291,
+  "lat": 48.2073971,
+  "lon": 16.3593866,
+  "tags": {
+    "artist:wikidata": "Q18746837",
+    "artist_name": "Josef Lax",
+    "artwork_type": "statue",
+    "description": "Die Rossebändiger des Parlamentsgebäudes werden als Symbol für die Bezähmung der Leidenschaften bzw. Zügelung der Emotionen gedeutet.",
+    "description:en": "The horse tamers of the parliament building are interpreted as a symbol of taming passions or restraining emotions.",
+    "image": "File:The_horse_tamer_by_Josef_Lax_in_front_of_the_Austrian_Parliament_in_Vienna.jpg",
+    "material": "bronze",
+    "start_date": "1901",
+    "tourism": "artwork",
+    "wheelchair": "yes",
+    "wikidata": "Q114987944",
+    "wikimedia_commons": "Category:Rossebändiger_(Austrian_Parliament_Building)"
+  }
+},
+{
+  "type": "node",
+  "id": 4107621471,
+  "lat": 48.2107203,
+  "lon": 16.3582518,
+  "tags": {
+    "addr:postcode": "1010",
+    "artwork_type": "statue",
+    "height": "5.4",
+    "layer": "1",
+    "name": "Rathausmann",
+    "name:de": "Rathausmann",
+    "name:ko": "빈 시청사",
+    "name:ru": "Ратуша",
+    "name:zh": "市政廳",
+    "tourism": "artwork",
+    "weight": "1.8 t",
+    "wheelchair": "yes",
+    "wikidata": "Q2132667",
+    "wikipedia": "de:Rathausmann (Wien)"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775886,
+  "lat": 48.2078006,
+  "lon": 16.3581059,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775887,
+  "lat": 48.2077334,
+  "lon": 16.3585918,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775888,
+  "lat": 48.2074777,
+  "lon": 16.3579986,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775889,
+  "lat": 48.2074103,
+  "lon": 16.3585073,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775890,
+  "lat": 48.2084406,
+  "lon": 16.3582952,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775891,
+  "lat": 48.2083790,
+  "lon": 16.3587824,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775892,
+  "lat": 48.2087723,
+  "lon": 16.3583834,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 4983775893,
+  "lat": 48.2087076,
+  "lon": 16.3588876,
+  "tags": {
+    "artist:wikidata": "Q94650",
+    "artist_name": "Vincenz Pilz;Karl Turbain",
+    "artwork_type": "statue",
+    "description": "Eine von der Siegesgöttin Nike angeführte Quadriga",
+    "description:en": "A quadriga led by the goddess of victory Nike",
+    "material": "bronze",
+    "start_date": "1884",
+    "tourism": "artwork",
+    "wikidata": "Q114988390",
+    "wikimedia_commons": "Category:Quadriga_on_the_Austrian_Parliament_Building,_Vienna"
+  }
+},
+{
+  "type": "node",
+  "id": 5952706174,
+  "lat": 48.2079580,
+  "lon": 16.3594316,
+  "tags": {
+    "artist:wikidata": "Q323521",
+    "artist_name": "Carl Kundmann",
+    "artwork_type": "statue",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Pallas Athene",
+    "ref:at:bda": "98017",
+    "start_date": "1902",
+    "subject:wikidata": "Q37122",
+    "tourism": "artwork",
+    "wheelchair": "yes",
+    "wikidata": "Q18629666",
+    "wikimedia_commons": "File:Atenea Αθηνα Athena parliament.jpg"
+  }
+},
+{
+  "type": "node",
+  "id": 7717783396,
+  "lat": 48.2111718,
+  "lon": 16.3618637,
+  "tags": {
+    "historic": "memorial",
+    "material": "marble;bronze",
+    "memorial": "plaque",
+    "name": "Gedenktafel für die Handwerksmeister",
+    "ref:wien:kultur": "96899",
+    "start_date": "1933",
+    "wikimedia_commons": "Category:Gedenktafel für die Handwerksmeister (Wien, Löwelstraße 20)"
+  }
+},
+{
+  "type": "node",
+  "id": 8355703897,
+  "lat": 48.2080935,
+  "lon": 16.3592375,
+  "tags": {
+    "artist:wikidata": "Q13493166",
+    "artist_name": "Hugo Haerdtl",
+    "fixme": "location (imported from Wien Kulturgut)",
+    "historic": "memorial",
+    "memorial": "bust",
+    "name": "Theophil Hansen",
+    "ref:wien:kultur": "48301",
+    "start_date": "1905",
+    "subject:wikidata": "Q78638",
+    "wikidata": "Q105046449"
+  }
+},
+{
+  "type": "node",
+  "id": 8398266336,
+  "lat": 48.2106676,
+  "lon": 16.3637950,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "In diesem Hause wirkte von 1927-1965 der große christliche Staatsmann und Mitbegründer der österr. Volkspartei. Dipl.Ing. Leopold Figl (1902-1965) 1933-1938 u. 1945-1946 Bauernbunddirektor 1945-1953 Bundeskanzler 1953-1959 Außenminister 1945 u. 1962-1965",
+    "memorial": "plaque",
+    "name": "Leopold Figl",
+    "subject:wikidata": "Q11715",
+    "subject:wikipedia": "de:Leopold Figl",
+    "wikimedia_commons": "Category:Gedenktafel für Leopold Figl (Wien, Schenkenstraße 2)"
+  }
+},
+{
+  "type": "node",
+  "id": 8492048689,
+  "lat": 48.2115102,
+  "lon": 16.3617075,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "In diesem Haus befand sich von 1917 - 1938 der Salon der Friedenskämpferin und Schriftstellerin Bertha Zuckerkandl",
+    "material": "stone",
+    "memorial": "plaque",
+    "name": "Bertha Zuckerkandl",
+    "ref:wien:kultur": "96916",
+    "start_date": "1988",
+    "subject:wikidata": "Q86553",
+    "wikimedia_commons": "Category:Gedenktafel für Berta Zuckerkandl-Szeps (Wien, Oppolzergasse 6)"
+  }
+},
+{
+  "type": "node",
+  "id": 9199433892,
+  "lat": 48.2092736,
+  "lon": 16.3590772,
+  "tags": {
+    "artist:wikidata": "Q1633489",
+    "artist_name": "Hubert Wilfan",
+    "artwork_type": "sculpture",
+    "material": "stone",
+    "name": "Steingruppe \"Gestern-Heute\"",
+    "ref:wien:kultur": "78103",
+    "start_date": "1993",
+    "tourism": "artwork",
+    "wikidata": "Q109198234"
+  }
+},
+{
+  "type": "node",
+  "id": 10148396658,
+  "lat": 48.2077121,
+  "lon": 16.3594811,
+  "tags": {
+    "artist:wikidata": "Q18746837",
+    "artist_name": "Josef Lax",
+    "artwork_type": "statue",
+    "description": "Die Rossebändiger des Parlamentsgebäudes werden als Symbol für die Bezähmung der Leidenschaften bzw. Zügelung der Emotionen gedeutet.",
+    "description:en": "The horse tamers of the parliament building are interpreted as a symbol of taming passions or restraining emotions.",
+    "image": "File:The_horse_tamer_by_Josef_Lax_in_front_of_the_Austrian_Parliament_in_Vienna.jpg",
+    "material": "bronze",
+    "start_date": "1901",
+    "tourism": "artwork",
+    "wheelchair": "yes",
+    "wikidata": "Q114987944",
+    "wikimedia_commons": "Category:Rossebändiger_(Austrian_Parliament_Building)"
+  }
+},
+{
+  "type": "node",
+  "id": 10148396659,
+  "lat": 48.2081784,
+  "lon": 16.3596207,
+  "tags": {
+    "artist:wikidata": "Q18746837",
+    "artist_name": "Josef Lax",
+    "artwork_type": "statue",
+    "description": "Die Rossebändiger des Parlamentsgebäudes werden als Symbol für die Bezähmung der Leidenschaften bzw. Zügelung der Emotionen gedeutet.",
+    "description:en": "The horse tamers of the parliament building are interpreted as a symbol of taming passions or restraining emotions.",
+    "image": "File:The_horse_tamer_by_Josef_Lax_in_front_of_the_Austrian_Parliament_in_Vienna.jpg",
+    "material": "bronze",
+    "start_date": "1901",
+    "tourism": "artwork",
+    "wheelchair": "yes",
+    "wikidata": "Q114987944",
+    "wikimedia_commons": "Category:Rossebändiger_(Austrian_Parliament_Building)"
+  }
+},
+{
+  "type": "node",
+  "id": 10847066112,
+  "lat": 48.2085660,
+  "lon": 16.3579253,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "Otto Felix Kanitz\n1894 - 1940\nErmordet im KZ Buchenwald wegen seiner \nGesinnung und seiner Abstammung",
+    "memorial": "plaque",
+    "name": "Otto Felix Kanitz",
+    "subject": "Otto Felix Kanitz",
+    "subject:wikidata": "Q1436477",
+    "wikimedia_commons": "Category:Gedenktafel für NS-Opfer (Wien, Reichsratsstraße 2, Otto Felix Kanitz)"
+  }
+},
+{
+  "type": "node",
+  "id": 10847066113,
+  "lat": 48.2085527,
+  "lon": 16.3579215,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "Koloman Wallisch\nAbgeordneter zum Nationalrat\ngeboren 1889, hingerichtet 1934\n\ner starb für seine Gesinnung",
+    "memorial": "plaque",
+    "name": "Koloman Wallisch",
+    "subject": "Koloman Wallisch",
+    "subject:wikidata": "Q1314231",
+    "wikimedia_commons": "Category:Gedenktafel für Opfer des Ständestaates (Wien, Reichsratsstraße 2, Koloman Wallisch)"
+  }
+},
+{
+  "type": "node",
+  "id": 12077419708,
+  "lat": 48.2098425,
+  "lon": 16.3608334,
+  "tags": {
+    "artist_name": "Ulrike Truger",
+    "artwork_type": "sculpture",
+    "material": "marble",
+    "name": "Wächterin",
+    "tourism": "artwork",
+    "website": "http://www.viennatouristguide.at/Ring/Denkmal_Bild/z_waechterin.htm"
+  }
+},
+{
+  "type": "node",
+  "id": 13917170757,
+  "lat": 48.2109818,
+  "lon": 16.3633520,
+  "tags": {
+    "historic": "memorial",
+    "memorial": "plaque"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581214,
+  "lat": 48.2116219,
+  "lon": 16.3595454,
+  "tags": {
+    "artist:wikidata": "Q1704535",
+    "artist_name": "Josef Engelhart",
+    "description:en": "(1793-1865), Austrian painter and writer. One of the most important Austrian painters of the Biedermeier period.",
+    "historic": "memorial",
+    "material": "marble",
+    "memorial": "statue",
+    "name": "Ferdinand Georg Waldmüller",
+    "ref:wien:kultur": "47987",
+    "start_date": "1913-10-01",
+    "subject:wikidata": "Q186816",
+    "subject:wikipedia": "de:Ferdinand Georg Waldmüller",
+    "wikidata": "Q88456674",
+    "wikimedia_commons": "Category:Ferdinand Georg Waldmüller Denkmal, Rathauspark Wien"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581215,
+  "lat": 48.2119363,
+  "lon": 16.3599337,
+  "tags": {
+    "artist_name": "Heinz Peteri",
+    "description:en": "(1838-1916) Czech-Austrian physicist and philosopher, noted for his contributions to physics such as the Mach number and the study of shock waves. As a philosopher of science, he was a major influence on logical positivism.",
+    "historic": "memorial",
+    "memorial": "bust",
+    "name": "Ernst Mach",
+    "ref:wien:kultur": "61071",
+    "source:description:en": "Wikipedia:en",
+    "start_date": "1926",
+    "subject:wikidata": "Q93996",
+    "subject:wikipedia": "de:Ernst Mach",
+    "wikidata": "Q88454959",
+    "wikimedia_commons": "Category:Ernst Mach Denkmal, Rathauspark Wien"
+  }
+},
+{
+  "type": "node",
+  "id": 3600581216,
+  "lat": 48.2118022,
+  "lon": 16.3605738,
+  "tags": {
+    "artist:wikidata": "Q78646",
+    "artist_name": "Alfred Hrdlicka",
+    "description:en": "(1890-1955) Austrian politician. President of Austria from 1957 until his death.",
+    "historic": "memorial",
+    "memorial": "bust",
+    "name": "Dr. Adolf Schärf",
+    "ref:wien:kultur": "61075",
+    "start_date": "1985-04-20",
+    "subject:wikidata": "Q72898",
+    "subject:wikipedia": "de:Adolf Schärf",
+    "wikidata": "Q88455814",
+    "wikimedia_commons": "Category:Adolf Schärf Denkmal, Rathauspark Wien"
+  }
+},
+{
+  "type": "node",
+  "id": 8492048690,
+  "lat": 48.2118300,
+  "lon": 16.3620817,
+  "tags": {
+    "historic": "memorial",
+    "inscription": "In diesem Haus wohnte und schrieb Herbert Zand von 1953 bis 1967",
+    "material": "stone",
+    "memorial": "plaque",
+    "name": "Herbert Zand",
+    "ref:wien:kultur": "96915",
+    "subject:wikidata": "Q89982",
+    "subject:wikipedia": "de:Herbert Zand",
+    "wikimedia_commons": "Category:Gedenktafel für Herbert Zand (Wien, Oppolzergasse 8)"
+  }
+},
+{
+  "type": "way",
+  "id": 144020449,
+  "center": {
+    "lat": 48.2120479,
+    "lon": 16.3571644
+  },
+  "tags": {
+    "addr2:city": "Wien",
+    "addr2:country": "AT",
+    "addr2:housenumber": "6-8",
+    "addr2:postcode": "1010",
+    "addr2:street": "Felderstraße",
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "14-16",
+    "addr:postcode": "1010",
+    "addr:street": "Rathausstraße",
+    "building": "public",
+    "height": "35.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Planungshaus",
+    "note": "MA 18, MA21a, MA21b u.A.",
+    "operator": "Magistrat der Stadt Wien",
+    "ref:at:bda": "50430",
+    "wikidata": "Q23465477"
+  }
+},
+{
+  "type": "way",
+  "id": 293340843,
+  "center": {
+    "lat": 48.2074589,
+    "lon": 16.3644377
+  },
+  "tags": {
+    "architect": "Filiberto Lucchese",
+    "architect:wikidata": "Q1413392",
+    "building:architecture": "renaissance",
+    "building:part": "yes",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Leopoldinischer Trakt",
+    "ref:at:bda": "13764",
+    "start_date": "1660",
+    "wikidata": "Q113812408",
+    "wikimedia_commons": "Category:Leopoldinischer_Trakt"
+  }
+},
+{
+  "type": "way",
+  "id": 8063768,
+  "center": {
+    "lat": 48.2080504,
+    "lon": 16.3617276
+  },
+  "tags": {
+    "architect": "Ludwig Gabriel von Remy;Franz Antoine",
+    "architect:wikidata": "Q1874423;Q114618",
+    "bicycle": "no",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "leisure": "park",
+    "name": "Volksgarten",
+    "name:de": "Volksgarten",
+    "name:en": "People's Garden",
+    "name:uk": "Фольксгартен",
+    "name:zh-Hans": "人民公园",
+    "name:zh-Hant": "人民公園",
+    "opening_hours": "Mar: 07:00-19:00; Apr-Oct 06:00-22:00; Nov-Feb 07:00-17:30",
+    "ref:at:bda": "20120",
+    "start_date": "1823-03-01",
+    "wheelchair": "yes",
+    "wikidata": "Q875751",
+    "wikimedia_commons": "Category:Volksgarten,_Vienna",
+    "wikipedia": "de:Volksgarten (Wien)"
+  }
+},
+{
+  "type": "way",
+  "id": 8083399,
+  "center": {
+    "lat": 48.2103125,
+    "lon": 16.3614810
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "2",
+    "addr:postcode": "1010",
+    "addr:street": "Universitätsring",
+    "amenity": "theatre",
+    "architect": "Carl von Hasenauer;Gottfried Semper",
+    "architect:wikidata": "Q84541;Q61342",
+    "building": "yes",
+    "contact:facebook": "https://www.facebook.com/Burgtheater/",
+    "email": "info@burgtheater.at",
+    "fax": "+43 1 51444-4143",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "yes",
+    "name": "Burgtheater",
+    "name:be": "Бургтэатр",
+    "name:de": "Burgtheater",
+    "name:en": "Austrian National Theatre",
+    "name:es": "Teatro Nacional de Austria",
+    "name:ja": "ブルグ劇場",
+    "name:ko": "부르크 극장",
+    "name:ml": "ബർഗ്തിയേറ്റർ",
+    "name:ru": "Бургтеатр",
+    "name:start_date": "1888",
+    "name:uk": "Бурґтеатр",
+    "name:zh": "宮廷戲院",
+    "phone": "+43 1 51444-4140",
+    "ref:at:bda": "30699",
+    "start_date": "1888-10-14",
+    "toilets:wheelchair": "yes",
+    "website": "https://www.burgtheater.at/",
+    "wheelchair": "yes",
+    "wikidata": "Q308720",
+    "wikimedia_commons": "Category:Burgtheater",
+    "wikipedia": "de:Burgtheater"
+  }
+},
+{
+  "type": "way",
+  "id": 9245795,
+  "center": {
+    "lat": 48.2084110,
+    "lon": 16.3616876
+  },
+  "tags": {
+    "architect": "Peter von Nobile",
+    "architect:wikidata": "Q330997",
+    "building": "yes",
+    "building:architecture": "neoclassicism",
+    "building:colour": "white",
+    "description:en": "Replica of the ancient Theseion in Athens and housed Antonio Canova's sculpture Theseus group. Used by Kunsthistorisches Museum for exhibitions.",
+    "fee": "no",
+    "height": "10.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Theseustempel",
+    "name:de": "Theseustempel",
+    "name:en": "Theseus Temple",
+    "name:etymology": "Theseus besiegt den Kentauren",
+    "name:etymology:wikidata": "Q27031521",
+    "name:ru": "Храм Тесея",
+    "name:uk": "Храм Тесея",
+    "opening_hours": "PH,Mo-Su 11:00-18:00",
+    "operator": "Kunsthistorisches Museum",
+    "ref:at:bda": "20115",
+    "roof:colour": "white",
+    "roof:shape": "gabled",
+    "seasonal": "yes",
+    "start_date": "1823",
+    "subject:wikidata": "Q756824",
+    "tourism": "museum",
+    "website": "https://www.geschichtewiki.wien.gv.at/Theseustempel",
+    "wheelchair": "yes",
+    "wikidata": "Q1491188",
+    "wikipedia": "de:Theseustempel",
+    "year_of_construction": "1820..1823"
+  }
+},
+{
+  "type": "way",
+  "id": 124434535,
+  "center": {
+    "lat": 48.2069305,
+    "lon": 16.3609196
+  },
+  "tags": {
+    "addr:housenumber": "6",
+    "addr:street": "Volksgarten",
+    "architect": "Oswald Haerdtl;Peter von Nobile",
+    "architect:wikidata": "Q2036388;Q330997",
+    "building": "yes",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Säulenhalle (Cortisches Kaffeehaus)",
+    "ref:at:bda": "13762",
+    "source": "ViennaGIS",
+    "start_date": "1947;1820",
+    "wikidata": "Q37839663"
+  }
+},
+{
+  "type": "way",
+  "id": 124444373,
+  "center": {
+    "lat": 48.2092966,
+    "lon": 16.3619455
+  },
+  "tags": {
+    "amenity": "fountain",
+    "natural": "water",
+    "water": "basin"
+  }
+},
+{
+  "type": "way",
+  "id": 305823756,
+  "center": {
+    "lat": 48.2094988,
+    "lon": 16.3638190
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "2a",
+    "addr:postcode": "1010",
+    "addr:street": "Minoritenplatz",
+    "alt_name": "Italienische Nationalkirche Maria Schnee",
+    "alt_name:hr": "Crkva Gospe Snježne",
+    "amenity": "place_of_worship",
+    "building": "church",
+    "check_date": "2026-10-08",
+    "denomination": "roman_catholic",
+    "description:en": "Franciscan Order church built in French Gothic style.",
+    "height": "12.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Minoritenkirche",
+    "name:cs": "Minoritský kostel",
+    "name:etymology": "Maria Schnee",
+    "name:etymology:wikidata": "Q263827",
+    "name:hr": "Crkva Manje braće",
+    "name:it": "Chiesa Nazionale Italiana Madonna della Neve",
+    "official_name": "Italienische Nationalkirche Maria Schnee",
+    "operator": "Society of Saint Pius X",
+    "operator:short": "FSSPX",
+    "operator:wikidata": "Q868160",
+    "phone": "+43 1 8121206",
+    "ref:at:bda": "46784",
+    "religion": "christian",
+    "service_times:url": "https://fsspx.today/chapel/wien/",
+    "start_date": "1226",
+    "website": "http://www.minoritenkirche-wien.info",
+    "wheelchair:description": "Stiegen",
+    "wikidata": "Q688468",
+    "wikipedia": "de:Minoritenkirche (Wien)"
+  }
+},
+{
+  "type": "way",
+  "id": 309376128,
+  "center": {
+    "lat": 48.2079587,
+    "lon": 16.3594363
+  },
+  "tags": {
+    "amenity": "fountain",
+    "architect": "Theophil Hansen",
+    "architect:wikidata": "Q78638",
+    "artist:wikidata": "Q323521;Q88874;Q13493166",
+    "artist_name": "Carl Kundmann;Josef Tautenhayn;Hugo Haerdtl",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Pallas-Athene-Brunnen",
+    "name:ko": "팔라스 아테나 분수",
+    "name:ru": "Фонтан Афины Паллады",
+    "name:uk": "Фонтан Афіни Паллади",
+    "name:zh": "雅典娜噴泉",
+    "ref:at:bda": "98017",
+    "ref:wien:kultur": "47977",
+    "start_date": "1902",
+    "subject:wikidata": "Q37122",
+    "url": "https://www.wien.gv.at/wiki/index.php/Pallas-Athene-Brunnen",
+    "wikidata": "Q18629666",
+    "year_of_construction": "1898..1902"
+  }
+},
+{
+  "type": "way",
+  "id": 566234095,
+  "center": {
+    "lat": 48.2074717,
+    "lon": 16.3618465
+  },
+  "tags": {
+    "amenity": "fountain",
+    "artist:wikidata": "Q326777",
+    "artist_name": "Viktor Tilgner",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Triton- und Nymphenbrunnen",
+    "name:ru": "Фонтан Тритон и Нимфы",
+    "name:uk": "Фонтан Тритона і Німфи",
+    "ref:at:bda": "20144",
+    "ref:wien:kultur": "47975",
+    "start_date": "1880",
+    "subject:wikidata": "Q148030;Q373916",
+    "wikidata": "Q37878933"
+  }
+},
+{
+  "type": "way",
+  "id": 566234097,
+  "center": {
+    "lat": 48.2078967,
+    "lon": 16.3607888
+  },
+  "tags": {
+    "amenity": "fountain",
+    "artist:wikidata": "Q470673",
+    "artist_name": "Anton Dominik von Fernkorn",
+    "barrier": "kerb",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Volksgartenbrunnen",
+    "ref:at:bda": "20145",
+    "ref:wien:kultur": "47974",
+    "start_date": "1866",
+    "wikidata": "Q37878954"
+  }
+},
+{
+  "type": "way",
+  "id": 566234099,
+  "center": {
+    "lat": 48.2072570,
+    "lon": 16.3606046
+  },
+  "tags": {
+    "architect": "Carl von Hasenauer",
+    "architect:wikidata": "Q84541",
+    "artist:wikidata": "Q323521;Q876804",
+    "artist_name": "Carl Kundmann;Rudolf Weyr",
+    "building": "yes",
+    "description:en": "Franz Seraphicus Grillparzer (1791-1872), Austrian writer, chiefly known for his dramas. He wrote the oration for Ludwig van Beethoven's funeral. (Source: Wikipedia:en)",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "memorial",
+    "memorial": "statue",
+    "name": "Franz Grillparzer",
+    "ref:at:bda": "20127",
+    "ref:wien:kultur": "47973",
+    "start_date": "1889-05-23",
+    "subject:wikidata": "Q154438",
+    "wikidata": "Q21167592",
+    "wikipedia": "de:Grillparzerdenkmal (Wien)"
+  }
+},
+{
+  "type": "relation",
+  "id": 11101,
+  "center": {
+    "lat": 48.2108418,
+    "lon": 16.3573198
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "1",
+    "addr:postcode": "1010",
+    "addr:street": "Rathausplatz",
+    "alt_name": "Wiener Rathaus",
+    "amenity": "townhall",
+    "architect": "Friedrich von Schmidt",
+    "architect:wikidata": "Q77431",
+    "architect:wikipedia": "de:Friedrich von Schmidt",
+    "building": "government",
+    "building:architecture": "gothic_revival",
+    "building:levels": "3",
+    "description:en": "Seat of the mayor and city council of the city of Vienna andgovernor and assembly of the State of Vienna. Neo-gothic building. (Source: Wikipedia:en)",
+    "height": "37",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Rathaus",
+    "name:be": "Ратуша",
+    "name:cs": "Vídeňská radnice",
+    "name:de": "Rathaus",
+    "name:en": "Vienna City Hall",
+    "name:es": "Ayuntamiento de Viena",
+    "name:fr": "Hôtel de Ville",
+    "name:hr": "Bečka gradska vijećnica",
+    "name:it": "Municipio di Vienna",
+    "name:ja": "市庁舎",
+    "name:ml": "വിയന്ന സിറ്റി ഹാൾ",
+    "name:ru": "Ратуша",
+    "name:uk": "Віденська ратуша",
+    "ref:at:bda": "50427",
+    "start_date": "1883",
+    "tourism": "attraction",
+    "townhall:type": "city",
+    "type": "multipolygon",
+    "website": "https://www.wien.gv.at/verwaltung/rathaus",
+    "wikidata": "Q686468",
+    "wikimedia_commons": "Category:Vienna_City_Hall",
+    "wikipedia": "de:Wiener Rathaus",
+    "wikipedia:en": "Rathaus, Vienna"
+  }
+},
+{
+  "type": "relation",
+  "id": 11132,
+  "center": {
+    "lat": 48.2064397,
+    "lon": 16.3572091
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "10-11",
+    "addr:postcode": "1010",
+    "addr:street": "Schmerlingplatz",
+    "amenity": "courthouse",
+    "architect": "Alexander Wielemans von Monteforte",
+    "architect:wikidata": "Q1246559",
+    "building": "government",
+    "building:architecture": "neo-renaissance",
+    "building:levels": "6",
+    "contact:postcode": "1016",
+    "height": "31.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Justizpalast",
+    "ref:at:bda": "50473",
+    "type": "multipolygon",
+    "wikidata": "Q876884",
+    "wikipedia": "de:Justizpalast (Wien)"
+  }
+},
+{
+  "type": "relation",
+  "id": 54286,
+  "center": {
+    "lat": 48.2080890,
+    "lon": 16.3584467
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "3",
+    "addr:postcode": "1010",
+    "addr:street": "Dr.-Karl-Renner-Ring",
+    "alt_name": "Parlamentsgebäude",
+    "architect": "Theophil Hansen",
+    "architect:wikidata": "Q78638",
+    "building": "government",
+    "building:architecture": "greek_revival",
+    "building:levels": "4",
+    "contact:postcode": "1017",
+    "description": "Austrian national parliament building. Neoclassical style. (Source: Wikipedia:de)",
+    "email": "services@parlament.gv.at",
+    "government": "parliament",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "yes",
+    "image": "https://commons.wikimedia.org/wiki/File:Wien_Parlament-01.jpg",
+    "name": "Parlament",
+    "name:be": "Парламент",
+    "name:de": "Parlament",
+    "name:en": "Austrian Parliament Building",
+    "name:es": "Parlamento Austriaco",
+    "name:it": "Parlamento di Vienna",
+    "name:ja": "国会議事堂",
+    "name:ru": "Австрийский Парламент",
+    "name:uk": "Австрійський Парламент",
+    "name:zh": "奥地利国会大厦",
+    "office": "government",
+    "operator": "Republik Österreich",
+    "phone": "+43 1 401 10-0",
+    "ref:at:bda": "30708",
+    "start_date": "1883",
+    "toilets:wheelchair": "yes",
+    "tourism": "attraction",
+    "type": "multipolygon",
+    "website": "https://www.parlament.gv.at/",
+    "wheelchair": "yes",
+    "wikidata": "Q702121",
+    "wikimedia_commons": "Category:Exterior of the Austrian Parliament Building",
+    "wikipedia": "de:Parlamentsgebäude (Wien)"
+  }
+},
+{
+  "type": "relation",
+  "id": 2458835,
+  "center": {
+    "lat": 48.2115415,
+    "lon": 16.3638330
+  },
+  "tags": {
+    "alt_name": "Palais Daun-Kinsky",
+    "architect": "Johann Lucas von Hildebrandt",
+    "architect:wikidata": "Q84507",
+    "attraction": "history",
+    "building": "yes",
+    "building:architecture": "barocco",
+    "building:levels": "4",
+    "castle_type": "palace",
+    "castle_type:de": "palast",
+    "castle_type:fr": "palais",
+    "castle_type:it": "palazzo",
+    "description:en": "Baroque palace built for garrison commander Count Wirich Philipp von Daun. In 1784 it was sold tothe Bohemian Kinsky family. Currently used for auction events, houses shops and a restaurant. (Source: wikipedia:en)",
+    "height": "27.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Kinsky",
+    "name:cs": "Palác Kinských",
+    "name:it": "Palazzo Kinsky",
+    "ref:at:bda": "30272",
+    "start_date": "1717",
+    "tourism": "attraction",
+    "type": "multipolygon",
+    "wikidata": "Q670935",
+    "wikimedia_commons": "Category:Palais_Kinsky",
+    "wikipedia": "de:Palais Kinsky (Wien)"
+  }
+},
+{
+  "type": "relation",
+  "id": 2458836,
+  "center": {
+    "lat": 48.2113006,
+    "lon": 16.3639640
+  },
+  "tags": {
+    "access": "yes",
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "23",
+    "addr:postcode": "1010",
+    "addr:street": "Herrengasse",
+    "building": "yes",
+    "building:levels": "3",
+    "castle_type": "palace",
+    "castle_type:de": "palast",
+    "description:en": "C16th Renaissance palace built for Count Gabriel von Salamanca-Ortenburg. Curreently Administrative Library of the Austrian Federal Chancellery. Reading room open to public.",
+    "fee": "no",
+    "height": "20",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Porcia",
+    "ref:at:bda": "30484",
+    "start_date": "1546",
+    "type": "multipolygon",
+    "wikidata": "Q2047144",
+    "wikimedia_commons": "Category:Palais Porcia",
+    "wikipedia": "de:Palais Porcia (Wien)"
+  }
+},
+{
+  "type": "relation",
+  "id": 3898173,
+  "center": {
+    "lat": 48.2080560,
+    "lon": 16.3644321
+  },
+  "tags": {
+    "building:part": "yes",
+    "height": "31",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "heritage",
+    "name": "Amalienburg",
+    "name:etymology": "Wilhelmine Amalie von Braunschweig-Calenberg",
+    "name:etymology:wikidata": "Q235552",
+    "ref:at:bda": "13758",
+    "type": "multipolygon",
+    "wikidata": "Q61992432",
+    "wikimedia_commons": "Category:Amalienburg"
+  }
+},
+{
+  "type": "relation",
+  "id": 3898175,
+  "center": {
+    "lat": 48.2063327,
+    "lon": 16.3657979
+  },
+  "tags": {
+    "attraction": "history",
+    "building": "yes",
+    "castle_type": "palace",
+    "description:en": "Former imperial residence: 1438 - 1583 and 1612 -1806, it was the seat of the kings and emperors of the Holy Roman Empire of the German Nation, thereafter the seat of the Emperor of Austria until 1918. Today it is the official seat of the Austrian Federal",
+    "historic": "castle",
+    "name": "Hofburg",
+    "name:bg": "Дворец Хофбург",
+    "name:cnr": "Hofburg",
+    "name:de": "Hofburg",
+    "name:en": "Hofburg Palace",
+    "name:es": "Palacio Imperial de Hofburg",
+    "name:fr": "Hofburg",
+    "name:ko": "호프부르크 왕궁",
+    "name:ml": "ഹോഫ്ബർഗ് കൊട്ടാരം",
+    "name:ru": "Хофбург",
+    "name:sr": "Хофбург",
+    "name:uk": "Палац Гофбург",
+    "name:zh": "霍夫堡皇宮",
+    "tourism": "attraction",
+    "type": "multipolygon",
+    "wikidata": "Q46242",
+    "wikimedia_commons": "Category:Hofburg",
+    "wikipedia": "de:Hofburg"
+  }
+},
+{
+  "type": "relation",
+  "id": 11951566,
+  "center": {
+    "lat": 48.2116161,
+    "lon": 16.3616158
+  },
+  "tags": {
+    "building": "yes",
+    "castle_type": "palace",
+    "height": "30",
+    "historic": "castle",
+    "name": "Palais Lieben-Auspitz",
+    "type": "multipolygon",
+    "wikidata": "Q2047079",
+    "wikimedia_commons": "Category:Palais Lieben-Auspitz",
+    "wikipedia": "de:Palais Lieben-Auspitz"
+  }
+},
+{
+  "type": "relation",
+  "id": 12512004,
+  "center": {
+    "lat": 48.2108295,
+    "lon": 16.3642320
+  },
+  "tags": {
+    "alt_name": "Palais Batthyány-Strattmann",
+    "architect": "Johann Bernhard Fischer von Erlach",
+    "architect:wikidata": "Q84305",
+    "building": "yes",
+    "building:architecture": "barocco",
+    "castle_type": "palace",
+    "castle_type:de": "palast",
+    "height": "23.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Batthyány",
+    "ref:at:bda": "30538",
+    "start_date": "1695",
+    "type": "multipolygon",
+    "wikidata": "Q2046890",
+    "wikimedia_commons": "Category:Palais Orsini-Rosenberg",
+    "wikipedia": "de:Palais Batthyány"
+  }
+},
+{
+  "type": "relation",
+  "id": 12512007,
+  "center": {
+    "lat": 48.2110747,
+    "lon": 16.3641636
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "21",
+    "addr:postcode": "1010",
+    "addr:street": "Herrengasse",
+    "building": "yes",
+    "castle_type": "palace",
+    "height": "21",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Trauttmansdorff",
+    "ref:at:bda": "30483",
+    "type": "multipolygon",
+    "wikidata": "Q27941609",
+    "wikimedia_commons": "Category:Palais Trauttmansdorff"
+  }
+},
+{
+  "type": "relation",
+  "id": 79075,
+  "center": {
+    "lat": 48.2087652,
+    "lon": 16.3635807
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "2",
+    "addr:postcode": "1010",
+    "addr:street": "Ballhausplatz",
+    "building": "government",
+    "building:levels": "4",
+    "contact:website": "https://www.bundeskanzleramt.gv.at/",
+    "government": "yes",
+    "height": "24",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Bundeskanzleramt",
+    "name:etymology": "Bundeskanzler",
+    "name:etymology:wikidata": "Q1006398",
+    "office": "government",
+    "ref:at:bda": "50446",
+    "roof:colour": "#6EBE9F",
+    "roof:height": "5",
+    "roof:levels": "1",
+    "roof:shape": "mansard",
+    "short_name": "BKA",
+    "start_date": "1719",
+    "type": "multipolygon",
+    "wikidata": "Q668916",
+    "wikipedia": "de:Bundeskanzleramt (Österreich)"
+  }
+},
+{
+  "type": "relation",
+  "id": 150055,
+  "center": {
+    "lat": 48.2097688,
+    "lon": 16.3626868
+  },
+  "tags": {
+    "access": "customers",
+    "alt_name": "Liechtensteinsches Majoratshaus",
+    "architect": "Domenico Martinelli",
+    "architect:wikidata": "Q685236",
+    "building": "yes",
+    "building:architecture": "barocco",
+    "castle_type": "palace",
+    "castle_type:de": "palais",
+    "castle_type:fr": "palais",
+    "castle_type:it": "palazzo",
+    "height": "32",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Stadtpalais Liechtenstein",
+    "name:en": "City Palace Liechtenstein",
+    "name:it": "Palazzo Liechtenstein",
+    "ref:at:bda": "30568",
+    "type": "multipolygon",
+    "wikidata": "Q686580",
+    "wikimedia_commons": "Category:Palais Liechtenstein (Bankgasse)",
+    "wikipedia": "de:Stadtpalais Liechtenstein"
+  }
+},
+{
+  "type": "relation",
+  "id": 153368,
+  "center": {
+    "lat": 48.2100780,
+    "lon": 16.3634384
+  },
+  "tags": {
+    "building": "public",
+    "building:levels": "4",
+    "castle_type": "palace",
+    "castle_type:de": "palast",
+    "height": "28",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Starhemberg",
+    "name:de": "Palais Starhemberg",
+    "name:pl": "Pałac Starhemberg",
+    "ref:at:bda": "50447",
+    "roof:levels": "1",
+    "roof:shape": "mansard",
+    "type": "multipolygon",
+    "wikidata": "Q2047186",
+    "wikimedia_commons": "Category:Palais Starhemberg (Minoritenplatz)",
+    "wikipedia": "de:Palais Starhemberg (Minoritenplatz)"
+  }
+},
+{
+  "type": "relation",
+  "id": 4561870,
+  "center": {
+    "lat": 48.2093318,
+    "lon": 16.3630813
+  },
+  "tags": {
+    "alt_name": "Palais Dietrichstein;Palais Mensdorff",
+    "architect": "Franz Anton Hillebrandt",
+    "architect:wikidata": "Q113203",
+    "building": "yes",
+    "castle_type": "palace",
+    "height": "23",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Dietrichstein-Ulfeld",
+    "ref:at:bda": "40781",
+    "start_date": "1755",
+    "type": "multipolygon",
+    "wikidata": "Q2046950",
+    "wikimedia_commons": "Category:Palais Dietrichstein (Minoritenplatz)",
+    "wikipedia": "de:Palais Dietrichstein (Minoritenplatz)"
+  }
+},
+{
+  "type": "relation",
+  "id": 4561871,
+  "center": {
+    "lat": 48.2090762,
+    "lon": 16.3628955
+  },
+  "tags": {
+    "alt_name": "Montenuovopalais",
+    "building": "yes",
+    "castle_type": "palace",
+    "height": "22",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Montenuovo",
+    "ref:at:bda": "40775",
+    "start_date": "1829",
+    "type": "multipolygon",
+    "wikidata": "Q37995964",
+    "wikimedia_commons": "Category:Palais_Montenuovo_(Löwelstraße)"
+  }
+},
+{
+  "type": "relation",
+  "id": 7362473,
+  "center": {
+    "lat": 48.2109497,
+    "lon": 16.3597896
+  },
+  "tags": {
+    "amenity": "fountain",
+    "natural": "water",
+    "type": "multipolygon",
+    "wikidata": "Q992756",
+    "wikipedia": "de:Brunnen im Rathauspark"
+  }
+},
+{
+  "type": "relation",
+  "id": 7362474,
+  "center": {
+    "lat": 48.2101114,
+    "lon": 16.3595379
+  },
+  "tags": {
+    "amenity": "fountain",
+    "natural": "water",
+    "type": "multipolygon",
+    "wikidata": "Q992756",
+    "wikipedia": "de:Brunnen im Rathauspark"
+  }
+},
+{
+  "type": "relation",
+  "id": 12512005,
+  "center": {
+    "lat": 48.2107185,
+    "lon": 16.3638872
+  },
+  "tags": {
+    "building": "yes",
+    "castle_type": "palace",
+    "height": "25.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "historic": "castle",
+    "name": "Palais Batthyány",
+    "ref:at:bda": "90131",
+    "type": "multipolygon",
+    "wikidata": "Q64764969",
+    "wikimedia_commons": "Category:Palais Batthyány, Schenkenstraße"
+  }
+},
+{
+  "type": "relation",
+  "id": 13872064,
+  "center": {
+    "lat": 48.2103947,
+    "lon": 16.3627830
+  },
+  "tags": {
+    "building": "yes",
+    "building:levels": "3",
+    "height": "24.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Concordia-Haus",
+    "old_name": "Althansches Freihaus",
+    "ref:at:bda": "50443",
+    "roof:shape": "gabled",
+    "type": "multipolygon",
+    "wikidata": "Q38026861"
+  }
+},
+{
+  "type": "relation",
+  "id": 897484,
+  "center": {
+    "lat": 48.2123893,
+    "lon": 16.3633492
+  },
+  "tags": {
+    "addr:city": "Wien",
+    "addr:country": "AT",
+    "addr:housenumber": "3-4",
+    "addr:postcode": "1010",
+    "addr:street": "Schottengasse",
+    "building": "yes",
+    "building:levels": "5",
+    "height": "26.5",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "name": "Melkerhof",
+    "ref:at:bda": "40843",
+    "roof:shape": "hipped",
+    "source": "wien.gv.at",
+    "type": "multipolygon",
+    "wikidata": "Q1656898"
+  }
+},
+{
+  "type": "way",
+  "id": 8083418,
+  "bounds": {
+    "minlat": 48.2064996,
+    "minlon": 16.3573954,
+    "maxlat": 48.2073546,
+    "maxlon": 16.3592652
+  },
+  "geometry": [
+    { "lat": 48.2072767, "lon": 16.3573991 },
+    { "lat": 48.2072295, "lon": 16.3574228 },
+    { "lat": 48.2071902, "lon": 16.3574717 },
+    { "lat": 48.2069917, "lon": 16.3577663 },
+    { "lat": 48.2068071, "lon": 16.3580153 },
+    { "lat": 48.2065330, "lon": 16.3583804 },
+    { "lat": 48.2065090, "lon": 16.3584210 },
+    { "lat": 48.2064996, "lon": 16.3585258 },
+    { "lat": 48.2065109, "lon": 16.3586187 },
+    { "lat": 48.2066739, "lon": 16.3588924 },
+    { "lat": 48.2068990, "lon": 16.3592534 },
+    { "lat": 48.2071116, "lon": 16.3592652 },
+    { "lat": 48.2073546, "lon": 16.3574037 },
+    { "lat": 48.2073200, "lon": 16.3573954 },
+    { "lat": 48.2072767, "lon": 16.3573991 }
+  ],
+  "tags": {
+    "leisure": "park",
+    "name": "Grete-Rehor-Park",
+    "name:etymology:wikidata": "Q94125",
+    "name:etymology:wikipedia": "de:Grete Rehor",
+    "wikidata": "Q101513711",
+    "wikimedia_commons": "Category:Grete-Rehor-Park",
+    "wikipedia": "de:Schmerlingplatz#Grete-Rehor-Park mit Denkmal der Republik"
+  }
+},
+{
+  "type": "way",
+  "id": 8063768,
+  "bounds": {
+    "minlat": 48.2064473,
+    "minlon": 16.3600618,
+    "maxlat": 48.2096534,
+    "maxlon": 16.3633934
+  },
+  "geometry": [
+    { "lat": 48.2093052, "lon": 16.3607032 },
+    { "lat": 48.2092509, "lon": 16.3611378 },
+    { "lat": 48.2092451, "lon": 16.3611843 },
+    { "lat": 48.2092407, "lon": 16.3612226 },
+    { "lat": 48.2092386, "lon": 16.3612414 },
+    { "lat": 48.2093325, "lon": 16.3613971 },
+    { "lat": 48.2096534, "lon": 16.3619329 },
+    { "lat": 48.2096518, "lon": 16.3619505 },
+    { "lat": 48.2096501, "lon": 16.3619688 },
+    { "lat": 48.2096487, "lon": 16.3619840 },
+    { "lat": 48.2096471, "lon": 16.3620025 },
+    { "lat": 48.2093148, "lon": 16.3622984 },
+    { "lat": 48.2082392, "lon": 16.3632480 },
+    { "lat": 48.2081646, "lon": 16.3630987 },
+    { "lat": 48.2079063, "lon": 16.3633934 },
+    { "lat": 48.2078588, "lon": 16.3633054 },
+    { "lat": 48.2078475, "lon": 16.3632844 },
+    { "lat": 48.2078363, "lon": 16.3632615 },
+    { "lat": 48.2077604, "lon": 16.3631069 },
+    { "lat": 48.2077165, "lon": 16.3630292 },
+    { "lat": 48.2073511, "lon": 16.3624146 },
+    { "lat": 48.2073218, "lon": 16.3623660 },
+    { "lat": 48.2072948, "lon": 16.3623219 },
+    { "lat": 48.2070621, "lon": 16.3619314 },
+    { "lat": 48.2069087, "lon": 16.3616743 },
+    { "lat": 48.2068870, "lon": 16.3616379 },
+    { "lat": 48.2068277, "lon": 16.3615385 },
+    { "lat": 48.2068212, "lon": 16.3615276 },
+    { "lat": 48.2068140, "lon": 16.3615155 },
+    { "lat": 48.2066523, "lon": 16.3612451 },
+    { "lat": 48.2066305, "lon": 16.3612085 },
+    { "lat": 48.2064473, "lon": 16.3609022 },
+    { "lat": 48.2067057, "lon": 16.3605591 },
+    { "lat": 48.2067215, "lon": 16.3605380 },
+    { "lat": 48.2070533, "lon": 16.3600973 },
+    { "lat": 48.2070663, "lon": 16.3600833 },
+    { "lat": 48.2070840, "lon": 16.3600708 },
+    { "lat": 48.2071005, "lon": 16.3600640 },
+    { "lat": 48.2071171, "lon": 16.3600618 },
+    { "lat": 48.2071351, "lon": 16.3600634 },
+    { "lat": 48.2077969, "lon": 16.3602585 },
+    { "lat": 48.2078723, "lon": 16.3602807 },
+    { "lat": 48.2085531, "lon": 16.3604814 },
+    { "lat": 48.2085613, "lon": 16.3604838 },
+    { "lat": 48.2085720, "lon": 16.3604870 },
+    { "lat": 48.2093052, "lon": 16.3607032 }
+  ],
+  "tags": {
+    "architect": "Ludwig Gabriel von Remy;Franz Antoine",
+    "architect:wikidata": "Q1874423;Q114618",
+    "bicycle": "no",
+    "heritage": "2",
+    "heritage:operator": "bda",
+    "leisure": "park",
+    "name": "Volksgarten",
+    "name:de": "Volksgarten",
+    "name:en": "People's Garden",
+    "name:uk": "Фольксгартен",
+    "name:zh-Hans": "人民公园",
+    "name:zh-Hant": "人民公園",
+    "opening_hours": "Mar: 07:00-19:00; Apr-Oct 06:00-22:00; Nov-Feb 07:00-17:30",
+    "ref:at:bda": "20120",
+    "start_date": "1823-03-01",
+    "wheelchair": "yes",
+    "wikidata": "Q875751",
+    "wikimedia_commons": "Category:Volksgarten,_Vienna",
+    "wikipedia": "de:Volksgarten (Wien)"
+  }
+},
+{
+  "type": "way",
+  "id": 178648707,
+  "bounds": {
+    "minlat": 48.2118971,
+    "minlon": 16.3625432,
+    "maxlat": 48.2120793,
+    "maxlon": 16.3628810
+  },
+  "geometry": [
+    { "lat": 48.2120793, "lon": 16.3625432 },
+    { "lat": 48.2120375, "lon": 16.3627342 },
+    { "lat": 48.2119719, "lon": 16.3628421 },
+    { "lat": 48.2118971, "lon": 16.3628810 },
+    { "lat": 48.2120793, "lon": 16.3625432 }
+  ],
+  "tags": {
+    "alt_name": "Rock-Park",
+    "commemorates": "Joseph Rock",
+    "leisure": "park",
+    "name": "Rockpark",
+    "wikidata": "Q107380377",
+    "wikimedia_commons": "File:Wien 01 Rock-Park a.jpg"
+  }
+},
+{
+  "type": "relation",
+  "id": 7735480,
+  "bounds": {
+    "minlat": 48.2088540,
+    "minlon": 16.3580255,
+    "maxlat": 48.2123178,
+    "maxlon": 16.3607459
+  },
+  "members": [
+    {
+      "type": "way",
+      "ref": 28983071,
+      "role": "outer",
+      "geometry": [
+         { "lat": 48.2120877, "lon": 16.3607459 },
+         { "lat": 48.2118623, "lon": 16.3606794 },
+         { "lat": 48.2117660, "lon": 16.3606510 },
+         { "lat": 48.2113160, "lon": 16.3605183 },
+         { "lat": 48.2111858, "lon": 16.3604799 },
+         { "lat": 48.2110828, "lon": 16.3604495 },
+         { "lat": 48.2110655, "lon": 16.3604444 },
+         { "lat": 48.2110069, "lon": 16.3604271 },
+         { "lat": 48.2109305, "lon": 16.3604046 },
+         { "lat": 48.2108481, "lon": 16.3603803 },
+         { "lat": 48.2107367, "lon": 16.3603474 },
+         { "lat": 48.2107396, "lon": 16.3603168 },
+         { "lat": 48.2107400, "lon": 16.3602984 },
+         { "lat": 48.2107392, "lon": 16.3602769 },
+         { "lat": 48.2107372, "lon": 16.3602579 },
+         { "lat": 48.2107337, "lon": 16.3602389 },
+         { "lat": 48.2107288, "lon": 16.3602219 },
+         { "lat": 48.2107228, "lon": 16.3602071 },
+         { "lat": 48.2107154, "lon": 16.3601917 },
+         { "lat": 48.2107072, "lon": 16.3601786 },
+         { "lat": 48.2106986, "lon": 16.3601674 },
+         { "lat": 48.2106892, "lon": 16.3601595 },
+         { "lat": 48.2106782, "lon": 16.3601514 },
+         { "lat": 48.2106646, "lon": 16.3601452 },
+         { "lat": 48.2106410, "lon": 16.3601375 },
+         { "lat": 48.2106647, "lon": 16.3599612 },
+         { "lat": 48.2106928, "lon": 16.3597518 },
+         { "lat": 48.2106986, "lon": 16.3597089 },
+         { "lat": 48.2107025, "lon": 16.3596798 },
+         { "lat": 48.2107180, "lon": 16.3595647 },
+         { "lat": 48.2107215, "lon": 16.3595383 },
+         { "lat": 48.2107495, "lon": 16.3593295 },
+         { "lat": 48.2107730, "lon": 16.3591546 },
+         { "lat": 48.2108164, "lon": 16.3591499 },
+         { "lat": 48.2108184, "lon": 16.3591758 },
+         { "lat": 48.2108225, "lon": 16.3592009 },
+         { "lat": 48.2108290, "lon": 16.3592157 },
+         { "lat": 48.2108344, "lon": 16.3592248 },
+         { "lat": 48.2108387, "lon": 16.3592325 },
+         { "lat": 48.2108543, "lon": 16.3592499 },
+         { "lat": 48.2108726, "lon": 16.3592616 },
+         { "lat": 48.2108861, "lon": 16.3592655 },
+         { "lat": 48.2109020, "lon": 16.3592627 },
+         { "lat": 48.2109156, "lon": 16.3592581 },
+         { "lat": 48.2109276, "lon": 16.3592491 },
+         { "lat": 48.2109420, "lon": 16.3592317 },
+         { "lat": 48.2109526, "lon": 16.3592117 },
+         { "lat": 48.2109603, "lon": 16.3591879 },
+         { "lat": 48.2109646, "lon": 16.3591606 },
+         { "lat": 48.2109625, "lon": 16.3591316 },
+         { "lat": 48.2109573, "lon": 16.3591050 },
+         { "lat": 48.2109566, "lon": 16.3591016 },
+         { "lat": 48.2110002, "lon": 16.3590749 },
+         { "lat": 48.2110268, "lon": 16.3590587 },
+         { "lat": 48.2110489, "lon": 16.3590382 },
+         { "lat": 48.2110704, "lon": 16.3590241 },
+         { "lat": 48.2110913, "lon": 16.3590060 },
+         { "lat": 48.2111209, "lon": 16.3589792 },
+         { "lat": 48.2111488, "lon": 16.3589473 },
+         { "lat": 48.2111858, "lon": 16.3589032 },
+         { "lat": 48.2111962, "lon": 16.3589190 },
+         { "lat": 48.2112090, "lon": 16.3589342 },
+         { "lat": 48.2112202, "lon": 16.3589445 },
+         { "lat": 48.2112321, "lon": 16.3589507 },
+         { "lat": 48.2112489, "lon": 16.3589572 },
+         { "lat": 48.2112631, "lon": 16.3589569 },
+         { "lat": 48.2112801, "lon": 16.3589486 },
+         { "lat": 48.2112960, "lon": 16.3589306 },
+         { "lat": 48.2113108, "lon": 16.3589085 },
+         { "lat": 48.2113197, "lon": 16.3588833 },
+         { "lat": 48.2113215, "lon": 16.3588603 },
+         { "lat": 48.2113211, "lon": 16.3588377 },
+         { "lat": 48.2113185, "lon": 16.3588181 },
+         { "lat": 48.2113127, "lon": 16.3587981 },
+         { "lat": 48.2113045, "lon": 16.3587785 },
+         { "lat": 48.2112929, "lon": 16.3587651 },
+         { "lat": 48.2112785, "lon": 16.3587514 },
+         { "lat": 48.2113054, "lon": 16.3586906 },
+         { "lat": 48.2113679, "lon": 16.3587090 },
+         { "lat": 48.2114554, "lon": 16.3587348 },
+         { "lat": 48.2115767, "lon": 16.3587706 },
+         { "lat": 48.2120157, "lon": 16.3589000 },
+         { "lat": 48.2120818, "lon": 16.3589195 },
+         { "lat": 48.2123178, "lon": 16.3589890 },
+         { "lat": 48.2120877, "lon": 16.3607459 }
+      ]
+    },
+    {
+      "type": "way",
+      "ref": 8083397,
+      "role": "outer",
+      "geometry": [
+         { "lat": 48.2101924, "lon": 16.3601001 },
+         { "lat": 48.2101817, "lon": 16.3601248 },
+         { "lat": 48.2101750, "lon": 16.3601481 },
+         { "lat": 48.2101693, "lon": 16.3601797 },
+         { "lat": 48.2099983, "lon": 16.3601292 },
+         { "lat": 48.2099332, "lon": 16.3601100 },
+         { "lat": 48.2097891, "lon": 16.3600674 },
+         { "lat": 48.2096607, "lon": 16.3600294 },
+         { "lat": 48.2090314, "lon": 16.3598435 },
+         { "lat": 48.2090666, "lon": 16.3595753 },
+         { "lat": 48.2088540, "lon": 16.3595125 },
+         { "lat": 48.2088603, "lon": 16.3594640 },
+         { "lat": 48.2088671, "lon": 16.3594120 },
+         { "lat": 48.2090488, "lon": 16.3580255 },
+         { "lat": 48.2092986, "lon": 16.3580992 },
+         { "lat": 48.2093581, "lon": 16.3581168 },
+         { "lat": 48.2096194, "lon": 16.3581939 },
+         { "lat": 48.2096497, "lon": 16.3582028 },
+         { "lat": 48.2098225, "lon": 16.3582538 },
+         { "lat": 48.2099415, "lon": 16.3582889 },
+         { "lat": 48.2099987, "lon": 16.3583057 },
+         { "lat": 48.2100618, "lon": 16.3583244 },
+         { "lat": 48.2100716, "lon": 16.3583912 },
+         { "lat": 48.2100462, "lon": 16.3584011 },
+         { "lat": 48.2100276, "lon": 16.3584184 },
+         { "lat": 48.2100123, "lon": 16.3584487 },
+         { "lat": 48.2100045, "lon": 16.3584743 },
+         { "lat": 48.2100020, "lon": 16.3585037 },
+         { "lat": 48.2100042, "lon": 16.3585334 },
+         { "lat": 48.2100125, "lon": 16.3585631 },
+         { "lat": 48.2100250, "lon": 16.3585867 },
+         { "lat": 48.2100442, "lon": 16.3586036 },
+         { "lat": 48.2100625, "lon": 16.3586121 },
+         { "lat": 48.2100825, "lon": 16.3586127 },
+         { "lat": 48.2101031, "lon": 16.3586056 },
+         { "lat": 48.2101219, "lon": 16.3585898 },
+         { "lat": 48.2101403, "lon": 16.3586459 },
+         { "lat": 48.2101652, "lon": 16.3587046 },
+         { "lat": 48.2102092, "lon": 16.3587901 },
+         { "lat": 48.2102321, "lon": 16.3588337 },
+         { "lat": 48.2102477, "lon": 16.3588544 },
+         { "lat": 48.2102839, "lon": 16.3589021 },
+         { "lat": 48.2102653, "lon": 16.3589388 },
+         { "lat": 48.2102562, "lon": 16.3589661 },
+         { "lat": 48.2102540, "lon": 16.3589943 },
+         { "lat": 48.2102580, "lon": 16.3590275 },
+         { "lat": 48.2102643, "lon": 16.3590486 },
+         { "lat": 48.2102752, "lon": 16.3590677 },
+         { "lat": 48.2102951, "lon": 16.3590902 },
+         { "lat": 48.2103158, "lon": 16.3591003 },
+         { "lat": 48.2103369, "lon": 16.3590996 },
+         { "lat": 48.2103572, "lon": 16.3590922 },
+         { "lat": 48.2103730, "lon": 16.3590772 },
+         { "lat": 48.2103878, "lon": 16.3590553 },
+         { "lat": 48.2103981, "lon": 16.3590259 },
+         { "lat": 48.2104395, "lon": 16.3590556 },
+         { "lat": 48.2104159, "lon": 16.3592339 },
+         { "lat": 48.2103884, "lon": 16.3594427 },
+         { "lat": 48.2103710, "lon": 16.3595745 },
+         { "lat": 48.2103662, "lon": 16.3596109 },
+         { "lat": 48.2103603, "lon": 16.3596552 },
+         { "lat": 48.2103328, "lon": 16.3598635 },
+         { "lat": 48.2103095, "lon": 16.3600400 },
+         { "lat": 48.2102920, "lon": 16.3600364 },
+         { "lat": 48.2102757, "lon": 16.3600363 },
+         { "lat": 48.2102589, "lon": 16.3600396 },
+         { "lat": 48.2102418, "lon": 16.3600472 },
+         { "lat": 48.2102281, "lon": 16.3600558 },
+         { "lat": 48.2102147, "lon": 16.3600683 },
+         { "lat": 48.2102017, "lon": 16.3600844 },
+         { "lat": 48.2101924, "lon": 16.3601001 }
+      ]
+    }
+  ],
+  "tags": {
+    "leisure": "park",
+    "name": "Rathauspark",
+    "name:uk": "Ратуш парк",
+    "start_date": "1873",
+    "tourism": "attraction",
+    "type": "multipolygon",
+    "wheelchair": "yes",
+    "wikidata": "Q19971400",
+    "wikimedia_commons": "Category:Rathauspark, Vienna",
+    "wikipedia": "de:Rathauspark (Wien)"
+  }
+}
+
+  ]
+}

@@ -22,6 +22,7 @@ import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Member
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
@@ -231,6 +232,21 @@ class PoiRepositoryTest {
         assertEquals("Anna Roth", decoded.name)
         assertNull(decoded.group)
         assertEquals(emptyList<Member>(), decoded.members)
+        assertNull(decoded.park)
+    }
+
+    @Test
+    fun aParkKeepsItsGroundInTheCache() = runTest {
+        val park = Poi(
+            "osm:way/9", Category.Park, LatLon(48.2051, 16.3751), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = "Garden",
+            park = ParkArea(listOf("_c`|@_c`|@_ibE?", "_ibE?"), "Mo-Su 06:00-21:00"),
+        )
+        val source = object : PoiSource {
+            override val id = "parks"
+            override suspend fun fetch(box: BoundingBox, languages: List<String>) = PoiBatch(places = listOf(park))
+        }
+        repository.load(source, box, listOf("de"))
+        assertEquals(listOf(park), repository.load(source, box, listOf("de")).batch.places)
     }
 
     @Test
