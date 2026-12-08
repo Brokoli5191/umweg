@@ -149,13 +149,24 @@ internal const val HAND_TEXT_LINE_HEIGHT: Float = 1.225f
 
 /**
  * The distance between the lines of a hand-font title in its size, for the roles whose text is
- * always lowercase (HandTitle lowercases it): display, headline, titleLarge and titleMedium.
+ * always lowercase and drawn by the hand font: display, headline, titleLarge and titleMedium.
+ * **Only for lowercased hand titles** (HandTitle sets them: it lowercases the text, and takes
+ * Material's line height back where the font lacks a letter of it). A capital's marks reach 0.904
+ * above the baseline and need 1.206, so mixed-case text in these roles can touch the line above;
+ * text that is not lowercased takes titleSmall, labelLarge or a body role.
+ *
  * Their lowercase letters are small (x-height 0.335, ascenders 0.531), so the 1.25 to 1.5 of
- * Material's line heights leaves a wide gap between two lines. The lowercase text a title can
- * hold (a to z, Latin-1 and Latin Extended-A, digits and punctuation) reaches 0.791 above the
- * baseline (ĥ, $) and 0.302 below it (g, ĝ): 1.093 em. This adds 0.027 em, about a pixel at the
- * sheet's title size. UmwegTypographyTest checks it against the font file. Roles that are not
- * always lowercase keep [HAND_TEXT_LINE_HEIGHT], which clears a capital's marks too.
+ * Material's line heights leaves a wide gap between two lines. The ink of the lowercase text a
+ * title can hold reaches 0.791 above the baseline (ĥ; `$` is 0.790) and 0.302 below it (g, ĝ):
+ * 1.093 em. "Can hold" is what the font has of a to z, the lowercase letters of Latin-1 and
+ * Latin Extended-A, digits and punctuation. It lacks `{` `}`, 21 visible Latin-1 characters and
+ * the soft hyphen (¢ £ ¤ ¥ ¦ ª ¬ ® ¯ ± ² ³ µ ¶ ¸ ¹ º ¼ ½ ¾ ÷) and ĸ ŉ Ŋ ŋ ſ; a title with one of them
+ * or any other character it lacks is drawn from the system's font in part, and takes Material's
+ * line height (HandTitle).
+ *
+ * This adds 0.027 em to the 1.093: 0.9 dp at the sheet's title size (34.8 sp), which is a pixel
+ * at mdpi and 2 pixels between the ink of g and ĥ at xxhdpi. UmwegTypographyTest checks the
+ * clearance against the font file.
  */
 internal const val HAND_TITLE_LINE_HEIGHT: Float = 1.12f
 

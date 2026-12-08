@@ -236,7 +236,8 @@ class UmwegTypographyTest {
          * The titles that are not always lowercase, and keep the line box: titleSmall heads the
          * license pages as the license writes it, and wraps; labelLarge sets controls. Every
          * other use of a title role is HandTitle (lowercased), a lowercased control label, a
-         * number, or the lowercased hint of a field.
+         * number, or the lowercased hint of a field (TitleRoleUsesTest keeps a new use from being
+         * mixed case by accident). The roles not listed here are for lowercased hand titles only.
          */
         val MIXED_CASE_TITLES = setOf("titleSmall", "labelLarge")
 
