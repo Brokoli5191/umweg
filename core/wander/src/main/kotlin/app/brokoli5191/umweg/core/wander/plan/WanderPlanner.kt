@@ -62,18 +62,21 @@ class WanderPlanner(private val router: Router) {
         val budgetMeters = baseline.lengthMeters * (1 + detour)
         val corridor = Corridor.forBudget(start, end, budgetMeters, circuity)
         val estimator = Estimator(start, end, baseline.lengthMeters, circuity)
+        // A park is walked into, to its deepest point; how deep that is, by the park's id.
+        val depths = mutableMapOf<String, Double>()
         // A place worth nothing (a category weight of 0) is never a stop, nor is a stumbling stone.
-        val inside = candidates.filter { candidate ->
+        val inside = candidates.map { intoPark(it, corridor, depths) }.filter { candidate ->
             score(candidate.poi) > 0.0 &&
                 !candidate.poi.isStone &&
                 candidate.poi.position in corridor &&
                 candidate.poi.position.distanceTo(start) > END_CLEARANCE_METERS &&
                 candidate.poi.position.distanceTo(end) > END_CLEARANCE_METERS
         }
-        val chosen = order(select(inside, estimator, budgetMeters, score, MAX_STOPS, MAX_WAYPOINTS), start, end, estimator)
-        val dropped = mutableSetOf<Candidate>()
         val floor = costFloor(budgetMeters - baseline.lengthMeters, MAX_STOPS)
-        var (route, visits) = fit(start, end, chosen, budgetSeconds, budgetMeters, estimator, score, dropped)
+        val park = parkStop(inside, depths, estimator, budgetMeters, floor)
+        val chosen = order(select(inside, estimator, budgetMeters, score, MAX_STOPS, MAX_WAYPOINTS, first = park), start, end, estimator)
+        val dropped = mutableSetOf<Candidate>()
+        var (route, visits) = fit(start, end, chosen, budgetSeconds, budgetMeters, estimator, score, dropped, kept = park)
             ?: return onTheWay(baseline, candidates, score, start, end)
 
         // Much shorter than allowed: one more stop, if one fits what is left.
@@ -141,7 +144,7 @@ class WanderPlanner(private val router: Router) {
      * down), and stops go until that fits [budgetMeters], the same budget in meters. The
      * dropped candidates are added to [dropped]. One round never drops the last stop that is
      * left: the router judges at least that one before the plan gives up (a round that starts
-     * with one stop drops it, so the rounds end).
+     * with one stop drops it, so the rounds end). The [kept] park goes last.
      */
     private suspend fun fit(
         start: LatLon,
@@ -152,6 +155,7 @@ class WanderPlanner(private val router: Router) {
         estimator: Estimator,
         score: (Poi) -> Double,
         dropped: MutableSet<Candidate>,
+        kept: Candidate? = null,
     ): Pair<Route, List<Visit>>? {
         val floor = costFloor(budgetMeters - estimator.baselineMeters, MAX_STOPS)
         val noStops = estimator.total(emptyList())
@@ -167,7 +171,8 @@ class WanderPlanner(private val router: Router) {
             else max(1.0, (walked.lengthMeters - estimator.baselineMeters) / estimatedDetour)
             do {
                 val worst = current.indices.minWith(
-                    compareBy<Int> { i -> valueRatio(score(current[i].candidate.poi), estimator.saved(current, i), floor) }
+                    compareBy<Int> { i -> current[i].candidate == kept }
+                        .thenBy { i -> valueRatio(score(current[i].candidate.poi), estimator.saved(current, i), floor) }
                         .thenByDescending { i -> estimator.saved(current, i) }
                         .thenBy { i -> current[i].candidate.poi.id },
                 )
@@ -177,6 +182,18 @@ class WanderPlanner(private val router: Router) {
             drops++
         }
         return null
+    }
+
+    /**
+     * [candidate] as the walk visits it: a park ([Poi.park]) in the [corridor] at its deepest
+     * point ([Parks.deepest]), its depth noted in [depths]; anything else as it is.
+     */
+    private fun intoPark(candidate: Candidate, corridor: Corridor, depths: MutableMap<String, Double>): Candidate {
+        val park = candidate.poi.park
+        if (park == null || candidate.ends != null || candidate.poi.position !in corridor) return candidate
+        val deepest = Parks.deepest(park.rings) ?: return candidate
+        depths[candidate.poi.id] = deepest.depthMeters
+        return Candidate(candidate.poi.copy(position = deepest.position))
     }
 
     /**
@@ -230,6 +247,13 @@ class WanderPlanner(private val router: Router) {
 
         /** Places this close to the start or the destination are passed anyway; they are no stops. */
         const val END_CLEARANCE_METERS = 30.0
+
+        /**
+         * A park the walk keeps a stop for is at least this deep: its deepest point is this far
+         * from its edge, so the walk is that far in the park on the way in and again on the way
+         * out.
+         */
+        const val MIN_PARK_DEPTH_METERS = 25.0
 
         /**
          * The direct walk with the places it passes within [ON_THE_WAY_METERS] (docs/SPEC.md,

@@ -63,17 +63,18 @@ data class Poi(
 }
 
 /**
- * The ground of a park: its outer edge, which a walk crosses (see `ParkCrossing`), and its hours.
+ * The ground of a park: where a walk goes into it (see `Parks`) and when it is open.
  *
- * @property outline the outer edge as an encoded polyline with 6 digits ([Polyline]), its last
- *   point its first; of a park in several parts, the largest.
+ * @property outlines the park's edges, each an encoded polyline with 6 digits ([Polyline]) whose
+ *   last point is its first: the outer edge, or several for a park in parts, and the edges of
+ *   the holes in it. A point is in the park if it lies inside an odd number of them.
  * @property openingHours the park's `opening_hours` in OpenStreetMap's syntax (see
  *   [OpeningHours]); null for a park that has none.
  */
 @Serializable
-data class ParkArea(val outline: String, val openingHours: String? = null) {
-    /** [outline] decoded. */
-    val ring: List<LatLon> by lazy { Polyline.decode(outline) }
+data class ParkArea(val outlines: List<String>, val openingHours: String? = null) {
+    /** [outlines] decoded. */
+    val rings: List<List<LatLon>> by lazy { outlines.map { Polyline.decode(it) } }
 }
 
 /** One of the places a bundle stands for: its id (see [Poi.id]) and the name it had, if any. */

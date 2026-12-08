@@ -9,19 +9,15 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * A place the walk may visit: a point, or a stretch that the walk follows from one end to the
- * other, a tree-lined street (its [Poi.position] is its midpoint) or a way through a park (see
- * [ParkCrossing]).
+ * A place the walk may visit: a point, or a stretch (a tree-lined street) that the walk
+ * follows from one end to the other. A stretch's [Poi.position] is its midpoint.
  */
 data class Candidate(val poi: Poi, val ends: Pair<LatLon, LatLon>? = null) {
-    /** The straight length from one end of the stretch to the other; zero for a point. */
+    /** The length of the stretch, walked along the street; zero for a point. */
     val lengthMeters: Double = ends?.let { it.first.distanceTo(it.second) } ?: 0.0
 
     /** The waypoints the walk needs for it: a stretch has two, its ends. */
     val waypoints: Int get() = if (ends == null) 1 else 2
-
-    /** A way through a park: its paths wind as streets do, where a tree-lined street runs straight. */
-    val isCrossing: Boolean get() = ends != null && poi.park != null
 }
 
 /** A candidate in the walk: a stretch is entered at [entry] and left at [exit]. */
@@ -34,9 +30,8 @@ internal data class Visit(val candidate: Candidate, val reversed: Boolean = fals
 
 /**
  * Estimates walk lengths (docs/SPEC.md, section 5): the real baseline length plus the detour
- * the visits add, the detour taken as the straight-line distances times [circuity]. A tree-lined
- * stretch is a straight street, walked at its own length; a way through a park winds like the
- * streets.
+ * the visits add, the detour taken as the straight-line distances times [circuity]. A stretch
+ * is a straight street, walked at its own length.
  */
 internal class Estimator(
     private val start: LatLon,
@@ -67,7 +62,7 @@ internal class Estimator(
         var at = start
         for (visit in visits) {
             connectors += at.distanceTo(visit.entry)
-            walked += walked(visit.candidate)
+            walked += visit.candidate.lengthMeters
             at = visit.exit
         }
         connectors += at.distanceTo(end)
@@ -76,10 +71,7 @@ internal class Estimator(
 
     /** What putting [visit] between [before] and [after] adds to the walk. */
     fun added(before: LatLon, visit: Visit, after: LatLon): Double =
-        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + walked(visit.candidate)
-
-    /** How far the walk goes from one end of [candidate] to the other. */
-    private fun walked(candidate: Candidate): Double = if (candidate.isCrossing) circuity * candidate.lengthMeters else candidate.lengthMeters
+        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + visit.candidate.lengthMeters
 
     /** The cheapest place and direction to put [candidate] into [visits]. */
     fun cheapestInsertion(visits: List<Visit>, candidate: Candidate): Insertion {
@@ -115,7 +107,8 @@ internal class Estimator(
  * the cheaper one instead gives the same eight places on the way at every level of the slider
  * wherever eight of the best score lie on the way. Taking the dearer one sends the walk back
  * behind the start, past the destination and around the stops it has: per meter of offset
- * those cost the most.) A place with a score of 0 or less is never chosen.
+ * those cost the most.) A place with a score of 0 or less is never chosen. The [first]
+ * candidate, if any, is chosen before the others, whatever its ratio (see [parkStop]).
  */
 internal fun select(
     candidates: List<Candidate>,
@@ -124,11 +117,19 @@ internal fun select(
     score: (Poi) -> Double,
     maxStops: Int,
     maxWaypoints: Int,
+    first: Candidate? = null,
 ): List<Visit> {
     var visits = emptyList<Visit>()
     var total = estimator.total(visits)
     var waypoints = 0
     val remaining = candidates.sortedBy { it.poi.id }.toMutableList()
+    if (first != null && first.waypoints <= maxWaypoints && maxStops > 0) {
+        val insertion = estimator.cheapestInsertion(visits, first)
+        visits = insertion.into(visits)
+        total += insertion.added
+        waypoints += first.waypoints
+        remaining.remove(first)
+    }
     val floor = costFloor(budgetMeters - estimator.baselineMeters, maxStops)
     while (visits.size < maxStops) {
         var best: Estimator.Insertion? = null
@@ -204,6 +205,26 @@ internal fun twoOpt(visits: List<Visit>, estimator: Estimator): List<Visit> {
         }
     }
     return current
+}
+
+/**
+ * The park the walk keeps a stop for (docs/SPEC.md, section 5, step 5), so that a walk goes
+ * through a park even where places of a higher score lie closer to the way: of [candidates]
+ * whose park is at least [WanderPlanner.MIN_PARK_DEPTH_METERS] deep ([depths], by id) and whose
+ * visit alone keeps the estimated walk within [budgetMeters], the one that goes deepest into a
+ * park per meter of detour, the detour counted at least as [floor] (see [costFloor]): within
+ * its share of the allowance the deepest park wins. Then the smaller id. Null if there is none.
+ */
+internal fun parkStop(candidates: List<Candidate>, depths: Map<String, Double>, estimator: Estimator, budgetMeters: Double, floor: Double): Candidate? {
+    val direct = estimator.total(emptyList())
+    return candidates
+        .mapNotNull { candidate ->
+            val depth = depths[candidate.poi.id]?.takeIf { it >= WanderPlanner.MIN_PARK_DEPTH_METERS } ?: return@mapNotNull null
+            val added = estimator.cheapestInsertion(emptyList(), candidate).added
+            if (direct + added > budgetMeters) null else candidate to valueRatio(depth, added, floor)
+        }
+        .maxWithOrNull(compareBy<Pair<Candidate, Double>> { it.second }.thenByDescending { it.first.poi.id })
+        ?.first
 }
 
 /** A stop right on the way still costs this much, so its ratio stays finite. */
