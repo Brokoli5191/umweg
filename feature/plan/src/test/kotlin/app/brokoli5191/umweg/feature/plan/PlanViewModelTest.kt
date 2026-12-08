@@ -592,7 +592,7 @@ class PlanViewModelTest {
         assertTrue(replanning.replanning)
         // The numbers stay, for the faded summary; the stops leave at once; the direct walk shows, dashed.
         assertEquals(last.route, replanning.route)
-        assertTrue(replanning.stops.isEmpty())
+        assertEquals(emptyList<String>(), replanning.stops.map { it.id })
         assertEquals(listOf(Here, There), replanning.baseline)
         assertEquals(last.routeRevision, replanning.routeRevision)
 
@@ -652,7 +652,7 @@ class PlanViewModelTest {
         runCurrent()
         val waiting = vm.state.value
         assertTrue(waiting.replanning)
-        assertTrue(waiting.stops.isEmpty())
+        assertEquals(emptyList<String>(), waiting.stops.map { it.id })
         assertEquals(listOf(Here, There), waiting.baseline)
         assertEquals(first.routeRevision, waiting.routeRevision)
 
