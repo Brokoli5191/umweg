@@ -135,7 +135,7 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
 - **Own styles** live in `app/src/main/assets/styles/paper.json`, `night.json` and `grey.json`. Derive them from the OpenFreeMap *positron* style and recolor:
   - paper: background `#F3EFE2`, blocks slightly warmer, parks muted green `#CFE3B8`, water `#CFE0EA`, streets white with thin grey casing, labels in an ink grey sans.
   - night: background `#15161B`, blocks `#1B1D23`, streets `#2A2D36`, parks `#1E3025`, water `#17263A`, labels `#8D8A80`.
-  - grey: greys only, nothing lighter than `#575757` (white on it is 7:1 or better, so the route and glyphs stand out), and the areas about 6 L* (CIE lightness) apart: background `#000000`, blocks `#131313`, wood `#1F1F1F`, parks `#2C2C2C`, buildings `#393939`, water `#474747` (the lightest area), streets `#575757`, labels `#B8B8B8` with a black halo.
+  - grey: greys only, no area or line lighter than `#575757` (white on it is 7:1 or better, so the route and glyphs stand out), and the areas about 6 L* (CIE lightness) apart: background `#000000`, blocks `#131313`, wood `#1F1F1F`, parks `#2C2C2C`, buildings `#393939`, water `#474747` (the lightest area), streets `#575757`, labels `#B8B8B8` with a black halo.
   - Keep the label density low and drop POI icons from the basemap; our glyphs are the POIs.
   - Map labels use the app language with fallback to the local name (`name:<lang>` → `name`), set at runtime when the language changes.
 - Switch styles live when the theme changes, keeping the camera.

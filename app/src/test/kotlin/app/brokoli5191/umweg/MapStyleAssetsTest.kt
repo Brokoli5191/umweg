@@ -85,6 +85,35 @@ class MapStyleAssetsTest {
     }
 
     @Test
+    fun `every look draws city parks and gardens in its park color, under water, buildings and roads`() {
+        styles.forEach { (name, style) ->
+            val all = layers(style)
+            val ids = all.map { it.id }
+            val park = all.singleOrNull { it.id == "landcover_park" }
+            assertTrue("$name has no city park layer", park != null)
+            park!!
+            assertEquals(name, "landcover", park.getValue("source-layer").jsonPrimitive.content)
+            val filter = allStrings(park.getValue("filter"))
+            assertTrue("$name: $filter", filter.containsAll(listOf("grass", "park", "garden")))
+            // Only parks and gardens: no lawns, verges, flowerbeds, scrub or meadows.
+            assertTrue(name, listOf("flowerbed", "scrub", "meadow", "recreation_ground").none { it in filter })
+            val color = { layer: JsonObject -> layer.getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content }
+            assertEquals(name, color(all.single { it.id == "park" }), color(park))
+            val at = ids.indexOf("landcover_park")
+            for (above in listOf("building", "highway_minor", "highway_path", "railway_dashline", "highway-name-minor")) {
+                assertTrue("$name: landcover_park must come before $above", at < ids.indexOf(above))
+            }
+            // Under the water, so that a pond in a park is not painted over.
+            assertTrue("$name: landcover_park must come before water", at < ids.indexOf("water"))
+            // Over the residential blocks, which positron draws over the parks at 0.6 opacity, and
+            // which would wash them out; protected areas (`park`) stay under them, as in positron.
+            assertTrue("$name: landcover_park must come after landuse_residential", at > ids.indexOf("landuse_residential"))
+            assertTrue("$name: park must come before landuse_residential", ids.indexOf("park") < ids.indexOf("landuse_residential"))
+            assertTrue("$name: water must come after landuse_residential", ids.indexOf("water") > ids.indexOf("landuse_residential"))
+        }
+    }
+
+    @Test
     fun `the grey map keeps the colors of its palette, not a faded copy`() {
         // A layer positron fades with opacity would be painted lighter or darker than its grey.
         val faded = listOf(

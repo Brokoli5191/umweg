@@ -73,17 +73,36 @@ class MapStylesTest {
     }
 
     @Test
-    fun `grey rail is a black base with light dashes, and paths on bridges have a black casing`() {
+    fun `grey rail is a dashed line as light as the streets, black-cased on bridges, and has no tunnels`() {
         val layers = greyLayers()
-        val grey = greyClasses() + ("path casing" to layers.getValue("highway_path_bridge_casing").getValue("paint").jsonObject.getValue("line-color").jsonPrimitive.content)
-        // Dashes as light as the streets, on a black base, so a railway is not taken for a
-        // street or a path, over water as well: the base is 20 L* from the water.
-        assertAtLeast(6.5, grey, "rail dash", "water")
-        for (area in listOf("ground", "blocks", "wood", "park", "building")) assertAtLeast(6.5, grey, "rail dash", area)
-        assertAtLeast(30.0, grey, "rail", "rail dash")
-        assertAtLeast(20.0, grey, "rail", "water")
-        assertTrue("the dash pattern is gone", layers.getValue("railway_dashline")["paint"]!!.jsonObject.containsKey("line-dasharray"))
-        // The casing of path bridges: black, under the path, wider than it, bridges only.
+        val rail = layers.keys.filter { it.startsWith("railway") }
+        val dashes = listOf("railway_dashline", "railway_service_dashline", "railway_transit_dashline")
+        // Only the dashes and the bridge casing: no solid base line, which would cut a black band
+        // into every street with a tram and notch every road or path bridge over a track.
+        assertEquals(dashes.toSet() + "railway_bridge_casing", rail.toSet())
+        val grey = greyClasses() + ("rail casing" to color(layers, "railway_bridge_casing"))
+        for (id in dashes) {
+            val layer = layers.getValue(id)
+            assertTrue("$id lost its dash pattern", layer.getValue("paint").jsonObject.containsKey("line-dasharray"))
+            // As light as a street: a tram in a street does not show as a band of its own, and a
+            // railway is told from a street and a path by its dashes.
+            assertEquals(id, grey.getValue("street"), color(layers, id))
+            // No tunnels, which would be drawn over the buildings above them.
+            assertTrue("$id draws tunnels: ${layer["filter"]}", allStrings(layer.getValue("filter")).containsAll(listOf("brunnel", "tunnel")))
+        }
+        assertTrue("the casing is not for bridges only", allStrings(layers.getValue("railway_bridge_casing").getValue("filter")).containsAll(listOf("brunnel", "bridge")))
+        assertAtLeast(6.5, grey, "street", "water")
+        // The casing is black, 20 L* from water, wider than the dashes, and under them.
+        assertAtLeast(20.0, grey, "rail casing", "water")
+        assertTrue(layers.keys.indexOf("railway_bridge_casing") < layers.keys.indexOf("railway_dashline"))
+        val widths = { id: String -> layers.getValue(id)["paint"]!!.jsonObject.getValue("line-width").jsonArray.drop(4).filterIndexed { i, _ -> i % 2 == 0 }.map { it.jsonPrimitive.content.toDouble() } }
+        assertTrue(widths("railway_bridge_casing").zip(widths("railway_dashline")).all { (c, d) -> c >= d + 1 })
+    }
+
+    @Test
+    fun `grey paths on bridges have a black casing`() {
+        val layers = greyLayers()
+        val grey = greyClasses() + ("path casing" to color(layers, "highway_path_bridge_casing"))
         assertAtLeast(20.0, grey, "path casing", "water")
         assertTrue(layers.keys.indexOf("highway_path_bridge_casing") in 0 until layers.keys.indexOf("highway_path"))
         val casing = layers.getValue("highway_path_bridge_casing")
@@ -91,6 +110,9 @@ class MapStylesTest {
         val widths = { id: String -> layers.getValue(id)["paint"]!!.jsonObject.getValue("line-width").jsonArray.drop(4).filterIndexed { i, _ -> i % 2 == 0 }.map { it.jsonPrimitive.content.toDouble() } }
         assertTrue(widths("highway_path_bridge_casing").zip(widths("highway_path")).all { (c, p) -> c >= p + 2 })
     }
+
+    private fun color(layers: Map<String, JsonObject>, id: String): String =
+        layers.getValue(id).getValue("paint").jsonObject.getValue("line-color").jsonPrimitive.content
 
     private fun allStrings(element: JsonElement): List<String> = when (element) {
         is JsonObject -> element.values.flatMap(::allStrings)
@@ -125,8 +147,6 @@ class MapStylesTest {
             "waterway" to color("waterway", "line-color"),
             "street" to color("highway_major_inner", "line-color"),
             "path" to color("highway_path", "line-color"),
-            "rail" to color("railway", "line-color"),
-            "rail dash" to color("railway_dashline", "line-color"),
         )
     }
 

@@ -16,6 +16,27 @@
    }
   },
   {
+   "id": "park",
+   "type": "fill",
+   "source": "openmaptiles",
+   "source-layer": "park",
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "MultiPolygon",
+     "Polygon"
+    ],
+    true,
+    false
+   ],
+   "paint": {
+    "fill-color": "#2C2C2C"
+   }
+  },
+  {
    "id": "landuse_residential",
    "type": "fill",
    "source": "openmaptiles",
@@ -50,21 +71,34 @@
    }
   },
   {
-   "id": "park",
+   "id": "landcover_park",
    "type": "fill",
    "source": "openmaptiles",
-   "source-layer": "park",
+   "source-layer": "landcover",
+   "minzoom": 10,
    "filter": [
-    "match",
+    "all",
     [
-     "geometry-type"
+     "==",
+     [
+      "get",
+      "class"
+     ],
+     "grass"
     ],
     [
-     "MultiPolygon",
-     "Polygon"
-    ],
-    true,
-    false
+     "match",
+     [
+      "get",
+      "subclass"
+     ],
+     [
+      "park",
+      "garden"
+     ],
+     true,
+     false
+    ]
    ],
    "paint": {
     "fill-color": "#2C2C2C"
@@ -996,47 +1030,53 @@
    }
   },
   {
-   "id": "railway_transit",
+   "id": "railway_bridge_casing",
    "type": "line",
    "source": "openmaptiles",
    "source-layer": "transportation",
-   "minzoom": 16,
+   "minzoom": 13,
    "filter": [
     "all",
     [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
      "all",
-     [
-      "==",
-      [
-       "get",
-       "class"
-      ],
-      "transit"
-     ],
      [
       "match",
       [
-       "get",
-       "brunnel"
+       "geometry-type"
       ],
       [
-       "tunnel"
+       "LineString",
+       "MultiLineString"
       ],
-      false,
-      true
+      true,
+      false
+     ],
+     [
+      "all",
+      [
+       "!",
+       [
+        "has",
+        "service"
+       ]
+      ],
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "rail"
+      ]
      ]
+    ],
+    [
+     "==",
+     [
+      "get",
+      "brunnel"
+     ],
+     "bridge"
     ]
    ],
    "layout": {
@@ -1044,7 +1084,20 @@
    },
    "paint": {
     "line-color": "#000000",
-    "line-width": 3
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.3
+     ],
+     [
+      "zoom"
+     ],
+     16,
+     5,
+     20,
+     9
+    ]
    }
   },
   {
@@ -1104,7 +1157,7 @@
    }
   },
   {
-   "id": "railway_service",
+   "id": "railway_service_dashline",
    "type": "line",
    "source": "openmaptiles",
    "source-layer": "transportation",
@@ -1112,19 +1165,19 @@
    "filter": [
     "all",
     [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
      "all",
+     [
+      "match",
+      [
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
+     ],
      [
       "==",
       [
@@ -1137,47 +1190,14 @@
       "has",
       "service"
      ]
-    ]
-   ],
-   "layout": {
-    "line-join": "round"
-   },
-   "paint": {
-    "line-color": "#000000",
-    "line-width": 3
-   }
-  },
-  {
-   "id": "railway_service_dashline",
-   "type": "line",
-   "source": "openmaptiles",
-   "source-layer": "transportation",
-   "minzoom": 16,
-   "filter": [
-    "all",
-    [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
     ],
     [
-     "==",
+     "!=",
      [
       "get",
-      "class"
+      "brunnel"
      ],
-     "rail"
-    ],
-    [
-     "has",
-     "service"
+     "tunnel"
     ]
    ],
    "layout": {
@@ -1193,66 +1213,6 @@
    }
   },
   {
-   "id": "railway",
-   "type": "line",
-   "source": "openmaptiles",
-   "source-layer": "transportation",
-   "minzoom": 13,
-   "filter": [
-    "all",
-    [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
-     "all",
-     [
-      "!",
-      [
-       "has",
-       "service"
-      ]
-     ],
-     [
-      "==",
-      [
-       "get",
-       "class"
-      ],
-      "rail"
-     ]
-    ]
-   ],
-   "layout": {
-    "line-join": "round"
-   },
-   "paint": {
-    "line-color": "#000000",
-    "line-width": [
-     "interpolate",
-     [
-      "exponential",
-      1.3
-     ],
-     [
-      "zoom"
-     ],
-     16,
-     3,
-     20,
-     7
-    ]
-   }
-  },
-  {
    "id": "railway_dashline",
    "type": "line",
    "source": "openmaptiles",
@@ -1261,34 +1221,45 @@
    "filter": [
     "all",
     [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
      "all",
      [
-      "!",
+      "match",
       [
-       "has",
-       "service"
-      ]
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
      ],
      [
-      "==",
+      "all",
       [
-       "get",
-       "class"
+       "!",
+       [
+        "has",
+        "service"
+       ]
       ],
-      "rail"
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "rail"
+      ]
      ]
+    ],
+    [
+     "!=",
+     [
+      "get",
+      "brunnel"
+     ],
+     "tunnel"
     ]
    ],
    "layout": {
