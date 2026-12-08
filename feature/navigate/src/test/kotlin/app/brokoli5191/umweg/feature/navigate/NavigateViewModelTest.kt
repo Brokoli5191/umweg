@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.feature.navigate
 
 import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import app.brokoli5191.umweg.feature.navigate.TestWalk.at
 import java.io.IOException
@@ -267,22 +268,92 @@ class NavigateViewModelTest {
         assertEquals(listOf("on"), vm.state.value.others.map { it.id })
     }
 
-    @Test
-    fun theStonesAreFoundOffTheMainThreadAndOncePerRoute() = runTest(dispatcher) {
-        val onRoute = TestWalk.bench.copy(id = "on", name = null, group = "stolperstein|gasse|on", position = TestWalk.at(500.0, 8.0))
-        val walk = TestWalk.walk().let { Walk(it.plan, it.end, it.detour, it.score, others = it.others + onRoute, languages = it.languages) }
-        val workerScheduler = TestCoroutineScheduler()
-        val worker = StandardTestDispatcher(workerScheduler, "worker")
+    private fun stoneAt(id: String, x: Double, y: Double) =
+        TestWalk.bench.copy(id = id, name = null, group = "stolperstein|gasse|$id", position = TestWalk.at(x, y))
+
+    private fun walkWith(others: List<Poi>) = TestWalk.walk().let { Walk(it.plan, it.end, it.detour, it.score, others = others, languages = it.languages) }
+
+    /** A view model whose stones are looked for on [workerScheduler], which the test runs by hand. */
+    private fun TestScope.withWorker(workerScheduler: TestCoroutineScheduler, walk: Walk, subscribeFirst: Boolean = true): Pair<NavigationSession, NavigateViewModel> {
         val session = NavigationSession(location, router, visits, backgroundScope, elapsedMillis = { testScheduler.currentTime }, compute = StandardTestDispatcher(testScheduler))
-        val vm = NavigateViewModel(session, places, wallClock = { NOON }, compute = worker)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        val vm = NavigateViewModel(session, places, wallClock = { NOON }, compute = StandardTestDispatcher(workerScheduler, "worker"))
+        if (subscribeFirst) backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         session.start(walk)
         runCurrent()
+        if (!subscribeFirst) backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        runCurrent()
+        return session to vm
+    }
+
+    @Test
+    fun theStonesAreFoundOffTheMainThread() = runTest(dispatcher) {
+        val workerScheduler = TestCoroutineScheduler()
+        val (_, vm) = withWorker(workerScheduler, walkWith(TestWalk.walk().others + stoneAt("on", 500.0, 8.0)))
         // The main thread does not look for them: until the worker runs, there are none.
         assertTrue(vm.state.value.others.isEmpty())
         workerScheduler.runCurrent()
         runCurrent()
         assertEquals(listOf("on"), vm.state.value.others.map { it.id })
+    }
+
+    @Test
+    fun theWalkIsNotHeldBackWhileTheStonesAreBeingLookedFor() = runTest(dispatcher) {
+        val workerScheduler = TestCoroutineScheduler()
+        // As in the app: the walk starts, then the screen subscribes.
+        val (_, vm) = withWorker(workerScheduler, walkWith(TestWalk.walk().others + stoneAt("on", 500.0, 8.0)), subscribeFirst = false)
+        walkTo(100.0, 0.0)
+        val state = vm.state.value
+        assertTrue(state.route.isNotEmpty())
+        assertEquals(2, state.stops.size)
+        assertTrue(state.position != null)
+        assertTrue(state.others.isEmpty())
+    }
+
+    @Test
+    fun aNewRouteIsNotDrawnWithTheStonesOfTheOldOne() = runTest(dispatcher) {
+        val workerScheduler = TestCoroutineScheduler()
+        val (_, vm) = withWorker(workerScheduler, walkWith(TestWalk.walk().others + listOf(stoneAt("old", 100.0, 5.0), stoneAt("new", 500.0, 45.0))))
+        workerScheduler.runCurrent()
+        runCurrent()
+        val firstRoute = vm.state.value.route
+        assertEquals(listOf("old"), vm.state.value.others.map { it.id })
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+
+        // The worker has not looked at the new route yet: its stones are not the old route's.
+        assertTrue(vm.state.value.route != firstRoute)
+        assertTrue(vm.state.value.others.isEmpty())
+        workerScheduler.runCurrent()
+        runCurrent()
+        assertEquals(listOf("new"), vm.state.value.others.map { it.id })
+    }
+
+    /** Counts how often the list is walked through: each search for the stones walks it once. */
+    private class CountingList(private val delegate: List<Poi>) : List<Poi> by delegate {
+        var iterations = 0
+
+        override fun iterator(): Iterator<Poi> {
+            iterations++
+            return delegate.iterator()
+        }
+    }
+
+    @Test
+    fun theStonesAreLookedForOncePerRoute() = runTest(dispatcher) {
+        val counting = CountingList(TestWalk.walk().others + listOf(stoneAt("old", 100.0, 5.0), stoneAt("new", 500.0, 45.0)))
+        val (_, vm) = walking(walkWith(counting))
+        assertEquals(1, counting.iterations)
+        repeat(10) { walkTo(20.0 * (it + 1), 0.0) }
+        vm.onFollowChange(false)
+        runCurrent()
+        assertEquals(1, counting.iterations)
+        // A re-route is another route.
+        walkTo(290.0, 0.0)
+        walkTo(400.0, 0.0)
+        repeat(11) { walkTo(400.0, 90.0) }
+        repeat(5) { walkTo(450.0, 64.0) }
+        assertEquals(2, counting.iterations)
     }
 
     @Test
