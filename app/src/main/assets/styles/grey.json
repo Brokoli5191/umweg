@@ -33,14 +33,15 @@
     false
    ],
    "paint": {
-    "fill-color": "#161616"
+    "fill-color": "#2C2C2C"
    }
   },
   {
-   "id": "water",
+   "id": "landuse_residential",
    "type": "fill",
    "source": "openmaptiles",
-   "source-layer": "water",
+   "source-layer": "landuse",
+   "maxzoom": 16,
    "filter": [
     "all",
     [
@@ -56,17 +57,51 @@
      false
     ],
     [
-     "!=",
+     "==",
      [
       "get",
-      "brunnel"
+      "class"
      ],
-     "tunnel"
+     "residential"
     ]
    ],
    "paint": {
-    "fill-antialias": true,
-    "fill-color": "#1A1A1A"
+    "fill-color": "#131313",
+    "fill-opacity": 1
+   }
+  },
+  {
+   "id": "landcover_park",
+   "type": "fill",
+   "source": "openmaptiles",
+   "source-layer": "landcover",
+   "minzoom": 10,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "class"
+     ],
+     "grass"
+    ],
+    [
+     "match",
+     [
+      "get",
+      "subclass"
+     ],
+     [
+      "park",
+      "garden"
+     ],
+     true,
+     false
+    ]
+   ],
+   "paint": {
+    "fill-color": "#2C2C2C"
    }
   },
   {
@@ -99,7 +134,7 @@
     ]
    ],
    "paint": {
-    "fill-color": "#111111",
+    "fill-color": "#131313",
     "fill-opacity": 0.7
    }
   },
@@ -133,7 +168,7 @@
     ]
    ],
    "paint": {
-    "fill-color": "#111111",
+    "fill-color": "#131313",
     "fill-opacity": [
      "interpolate",
      [
@@ -146,53 +181,6 @@
      1,
      8,
      0.5
-    ]
-   }
-  },
-  {
-   "id": "landuse_residential",
-   "type": "fill",
-   "source": "openmaptiles",
-   "source-layer": "landuse",
-   "maxzoom": 16,
-   "filter": [
-    "all",
-    [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "MultiPolygon",
-      "Polygon"
-     ],
-     true,
-     false
-    ],
-    [
-     "==",
-     [
-      "get",
-      "class"
-     ],
-     "residential"
-    ]
-   ],
-   "paint": {
-    "fill-color": "#111111",
-    "fill-opacity": [
-     "interpolate",
-     [
-      "exponential",
-      0.6
-     ],
-     [
-      "zoom"
-     ],
-     8,
-     0.8,
-     9,
-     0.6
     ]
    }
   },
@@ -226,20 +214,41 @@
     ]
    ],
    "paint": {
-    "fill-color": "#131313",
-    "fill-opacity": [
-     "interpolate",
+    "fill-color": "#1F1F1F",
+    "fill-opacity": 1
+   }
+  },
+  {
+   "id": "water",
+   "type": "fill",
+   "source": "openmaptiles",
+   "source-layer": "water",
+   "filter": [
+    "all",
+    [
+     "match",
      [
-      "linear"
+      "geometry-type"
      ],
      [
-      "zoom"
+      "MultiPolygon",
+      "Polygon"
      ],
-     8,
-     0,
-     12,
-     1
+     true,
+     false
+    ],
+    [
+     "!=",
+     [
+      "get",
+      "brunnel"
+     ],
+     "tunnel"
     ]
+   ],
+   "paint": {
+    "fill-antialias": true,
+    "fill-color": "#474747"
    }
   },
   {
@@ -260,7 +269,7 @@
     false
    ],
    "paint": {
-    "line-color": "#1A1A1A"
+    "line-color": "#3E3E3E"
    }
   },
   {
@@ -271,8 +280,8 @@
    "minzoom": 12,
    "paint": {
     "fill-antialias": true,
-    "fill-color": "#262626",
-    "fill-outline-color": "#2E2E2E"
+    "fill-color": "#393939",
+    "fill-outline-color": "#2A2A2A"
    }
   },
   {
@@ -320,7 +329,7 @@
     "line-join": "miter"
    },
    "paint": {
-    "line-color": "#161616",
+    "line-color": "#000000",
     "line-opacity": 1,
     "line-width": [
      "interpolate",
@@ -385,7 +394,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#575757",
     "line-width": [
      "interpolate",
      [
@@ -434,7 +443,7 @@
    ],
    "paint": {
     "fill-antialias": true,
-    "fill-color": "#333333"
+    "fill-color": "#575757"
    }
   },
   {
@@ -474,7 +483,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#575757",
     "line-width": [
      "interpolate",
      [
@@ -488,6 +497,67 @@
      1,
      17,
      4
+    ]
+   }
+  },
+  {
+   "id": "highway_path_bridge_casing",
+   "type": "line",
+   "source": "openmaptiles",
+   "source-layer": "transportation",
+   "filter": [
+    "all",
+    [
+     "all",
+     [
+      "match",
+      [
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
+     ],
+     [
+      "==",
+      [
+       "get",
+       "class"
+      ],
+      "path"
+     ]
+    ],
+    [
+     "==",
+     [
+      "get",
+      "brunnel"
+     ],
+     "bridge"
+    ]
+   ],
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#000000",
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.2
+     ],
+     [
+      "zoom"
+     ],
+     13,
+     3,
+     20,
+     12
     ]
    }
   },
@@ -524,8 +594,8 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#2C2C2C",
-    "line-opacity": 0.9,
+    "line-color": "#4E4E4E",
+    "line-opacity": 1,
     "line-width": [
      "interpolate",
      [
@@ -582,8 +652,8 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
-    "line-opacity": 0.9,
+    "line-color": "#575757",
+    "line-opacity": 1,
     "line-width": [
      "interpolate",
      [
@@ -641,7 +711,7 @@
     "line-join": "miter"
    },
    "paint": {
-    "line-color": "#161616",
+    "line-color": "#000000",
     "line-dasharray": [
      12,
      0
@@ -703,7 +773,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#575757",
     "line-width": [
      "interpolate",
      [
@@ -761,7 +831,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#575757",
     "line-width": 2
    }
   },
@@ -815,7 +885,7 @@
     "line-join": "miter"
    },
    "paint": {
-    "line-color": "#161616",
+    "line-color": "#000000",
     "line-dasharray": [
      2,
      0
@@ -889,7 +959,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#575757",
     "line-width": [
      "interpolate",
      [
@@ -942,7 +1012,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#575757",
     "line-width": [
      "interpolate",
      [
@@ -960,7 +1030,7 @@
    }
   },
   {
-   "id": "railway_transit",
+   "id": "railway_transit_bridge_casing",
    "type": "line",
    "source": "openmaptiles",
    "source-layer": "transportation",
@@ -968,47 +1038,192 @@
    "filter": [
     "all",
     [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
      "all",
-     [
-      "==",
-      [
-       "get",
-       "class"
-      ],
-      "transit"
-     ],
      [
       "match",
       [
-       "get",
-       "brunnel"
+       "geometry-type"
       ],
       [
-       "tunnel"
+       "LineString",
+       "MultiLineString"
       ],
-      false,
-      true
+      true,
+      false
+     ],
+     [
+      "all",
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "transit"
+      ],
+      [
+       "match",
+       [
+        "get",
+        "brunnel"
+       ],
+       [
+        "tunnel"
+       ],
+       false,
+       true
+      ]
      ]
+    ],
+    [
+     "==",
+     [
+      "get",
+      "brunnel"
+     ],
+     "bridge"
+    ],
+    [
+     "!=",
+     [
+      "get",
+      "subclass"
+     ],
+     "tram"
     ]
    ],
    "layout": {
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#2C2C2C",
-    "line-width": 3
+    "line-color": "#000000",
+    "line-width": 5
+   }
+  },
+  {
+   "id": "railway_service_bridge_casing",
+   "type": "line",
+   "source": "openmaptiles",
+   "source-layer": "transportation",
+   "minzoom": 16,
+   "filter": [
+    "all",
+    [
+     "all",
+     [
+      "match",
+      [
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
+     ],
+     [
+      "all",
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "rail"
+      ],
+      [
+       "has",
+       "service"
+      ]
+     ]
+    ],
+    [
+     "==",
+     [
+      "get",
+      "brunnel"
+     ],
+     "bridge"
+    ]
+   ],
+   "layout": {
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#000000",
+    "line-width": 5
+   }
+  },
+  {
+   "id": "railway_bridge_casing",
+   "type": "line",
+   "source": "openmaptiles",
+   "source-layer": "transportation",
+   "minzoom": 13,
+   "filter": [
+    "all",
+    [
+     "all",
+     [
+      "match",
+      [
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
+     ],
+     [
+      "all",
+      [
+       "!",
+       [
+        "has",
+        "service"
+       ]
+      ],
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "rail"
+      ]
+     ]
+    ],
+    [
+     "==",
+     [
+      "get",
+      "brunnel"
+     ],
+     "bridge"
+    ]
+   ],
+   "layout": {
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#000000",
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.3
+     ],
+     [
+      "zoom"
+     ],
+     16,
+     5,
+     20,
+     9
+    ]
    }
   },
   {
@@ -1059,7 +1274,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#2C2C2C",
+    "line-color": "#575757",
     "line-dasharray": [
      3,
      3
@@ -1068,7 +1283,7 @@
    }
   },
   {
-   "id": "railway_service",
+   "id": "railway_service_dashline",
    "type": "line",
    "source": "openmaptiles",
    "source-layer": "transportation",
@@ -1076,19 +1291,19 @@
    "filter": [
     "all",
     [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
      "all",
+     [
+      "match",
+      [
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
+     ],
      [
       "==",
       [
@@ -1101,119 +1316,26 @@
       "has",
       "service"
      ]
-    ]
-   ],
-   "layout": {
-    "line-join": "round"
-   },
-   "paint": {
-    "line-color": "#2C2C2C",
-    "line-width": 3
-   }
-  },
-  {
-   "id": "railway_service_dashline",
-   "type": "line",
-   "source": "openmaptiles",
-   "source-layer": "transportation",
-   "minzoom": 16,
-   "filter": [
-    "all",
-    [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
     ],
     [
-     "==",
+     "!=",
      [
       "get",
-      "class"
+      "brunnel"
      ],
-     "rail"
-    ],
-    [
-     "has",
-     "service"
+     "tunnel"
     ]
    ],
    "layout": {
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#2C2C2C",
+    "line-color": "#575757",
     "line-dasharray": [
      3,
      3
     ],
     "line-width": 2
-   }
-  },
-  {
-   "id": "railway",
-   "type": "line",
-   "source": "openmaptiles",
-   "source-layer": "transportation",
-   "minzoom": 13,
-   "filter": [
-    "all",
-    [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
-     "all",
-     [
-      "!",
-      [
-       "has",
-       "service"
-      ]
-     ],
-     [
-      "==",
-      [
-       "get",
-       "class"
-      ],
-      "rail"
-     ]
-    ]
-   ],
-   "layout": {
-    "line-join": "round"
-   },
-   "paint": {
-    "line-color": "#2C2C2C",
-    "line-width": [
-     "interpolate",
-     [
-      "exponential",
-      1.3
-     ],
-     [
-      "zoom"
-     ],
-     16,
-     3,
-     20,
-     7
-    ]
    }
   },
   {
@@ -1225,41 +1347,52 @@
    "filter": [
     "all",
     [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "LineString",
-      "MultiLineString"
-     ],
-     true,
-     false
-    ],
-    [
      "all",
      [
-      "!",
+      "match",
       [
-       "has",
-       "service"
-      ]
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
      ],
      [
-      "==",
+      "all",
       [
-       "get",
-       "class"
+       "!",
+       [
+        "has",
+        "service"
+       ]
       ],
-      "rail"
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "rail"
+      ]
      ]
+    ],
+    [
+     "!=",
+     [
+      "get",
+      "brunnel"
+     ],
+     "tunnel"
     ]
    ],
    "layout": {
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#2C2C2C",
+    "line-color": "#575757",
     "line-dasharray": [
      3,
      3
@@ -1325,7 +1458,7 @@
     "line-join": "miter"
    },
    "paint": {
-    "line-color": "#161616",
+    "line-color": "#000000",
     "line-dasharray": [
      2,
      0
@@ -1394,7 +1527,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#575757",
     "line-width": [
      "interpolate",
      [
@@ -1473,7 +1606,7 @@
     ]
    ],
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#353535",
     "line-dasharray": [
      1,
      1
@@ -1538,7 +1671,7 @@
     "line-join": "round"
    },
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#353535",
     "line-opacity": [
      "interpolate",
      [
@@ -1594,7 +1727,7 @@
     ]
    ],
    "paint": {
-    "line-color": "#333333",
+    "line-color": "#353535",
     "line-dasharray": [
      1,
      2
@@ -1665,7 +1798,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -1709,7 +1842,7 @@
     "text-size": 14
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -1781,7 +1914,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-width": 1.2,
     "text-halo-color": "#000000"
    }
@@ -1839,7 +1972,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-width": 1.2,
     "text-halo-color": "#000000"
    }
@@ -1900,7 +2033,7 @@
     "text-transform": "uppercase"
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -1952,7 +2085,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -2004,7 +2137,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -2057,7 +2190,7 @@
     "text-transform": "uppercase"
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -2122,7 +2255,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -2187,7 +2320,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -2249,7 +2382,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -2310,7 +2443,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }
@@ -2371,7 +2504,7 @@
     ]
    },
    "paint": {
-    "text-color": "#A0A0A0",
+    "text-color": "#B8B8B8",
     "text-halo-color": "#000000",
     "text-halo-width": 1.2
    }

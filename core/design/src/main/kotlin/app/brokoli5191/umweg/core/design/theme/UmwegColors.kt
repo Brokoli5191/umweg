@@ -101,8 +101,9 @@ val GreyUmwegColors = UmwegColors(
     // 7.4:1 on black; see ContrastTest.
     inkMuted = Color(0xFF999999),
     pen = Color(0xFFFFFFFF),
-    // 5.3:1 on black, and over 3:1 on the lightest grey of the map (#333333); see ContrastTest.
-    penDim = Color(0xFF808080),
+    // 9.7:1 on black, and 3:1 on the lightest grey of the map (the streets, #575757): the
+    // direct route runs along streets; see ContrastTest.
+    penDim = Color(0xFFB0B0B0),
     rule = Color(0xFFFFFFFF).copy(alpha = 0.70f),
     // A clear red, not the dark palette's salmon: 5.9:1 on black.
     error = Color(0xFFFF3B3B),

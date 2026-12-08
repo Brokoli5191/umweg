@@ -60,30 +60,84 @@ PALETTES = {
         "label": "#8D8A80",
         "label_halo": "#15161B",
     },
-    # Black ground for AMOLED screens, everything on it in neutral dark greys a step apart:
-    # land use darkest, then water, a clear step below the buildings and streets so that it
-    # is not taken for either, then the buildings, and the streets lightest. None is lighter
-    # than #333333, so the white route, glyphs and position marker stand out on all of them
-    # and the grey direct route (#808080) keeps 3:1 (ContrastTest).
+    # Black ground for AMOLED screens, everything on it in neutral greys that tell the classes
+    # apart by lightness alone. The areas climb in steps of about 6 L* (CIE lightness): the
+    # ground, the residential blocks, wood, parks, buildings, and water as the lightest area,
+    # so a river or a lake reads first. Streets are the lightest lines. Nothing is lighter than
+    # #575757, which keeps white (the route, the glyphs, the position marker) at 7:1 or better
+    # on every class (the limit would be #595959, 7.005:1). ContrastTest checks that, and that
+    # the direct route (penDim) holds 3:1 on them too. Exceptions to "lines are lighter than
+    # the areas": paths and rail are close to water in lightness, so paths on bridges get a
+    # black casing and so does every class of rail on bridges; waterways and boundaries are thin lines.
     "grey": {
         "background": "#000000",
-        "blocks": "#111111",
-        "building": "#262626",
-        "building_outline": "#2E2E2E",
-        "park": "#161616",
-        "wood": "#131313",
-        "ice": "#111111",
-        "water": "#1A1A1A",
-        "waterway": "#1A1A1A",
-        "street": "#333333",
-        "casing": "#161616",
-        "path": "#2C2C2C",
-        "rail": "#2C2C2C",
-        "boundary": "#333333",
-        "label": "#A0A0A0",
+        "blocks": "#131313",
+        "building": "#393939",
+        "building_outline": "#2A2A2A",
+        "park": "#2C2C2C",
+        "wood": "#1F1F1F",
+        "ice": "#131313",
+        "water": "#474747",
+        "waterway": "#3E3E3E",
+        "street": "#575757",
+        "casing": "#000000",
+        "path": "#4E4E4E",
+        # Rail is only the dashed line, as light as the streets: a railway is told from a street
+        # and a path by its dashes, and trams in a street do not cut it up. The black is the
+        # casing of rail on bridges, where the dashes would meet the water.
+        "rail": "#000000",
+        "rail_dash": "#575757",
+        "boundary": "#353535",
+        "label": "#B8B8B8",
         "label_halo": "#000000",
     },
 }
+
+# Positron fades some layers with opacity, which would move their colors off the palette. The
+# grey look, which is read by lightness alone, draws them at the full strength of its colors.
+PAINT_OVERRIDES = {
+    "grey": {
+        "landuse_residential": {"fill-opacity": 1},
+        "landcover_wood": {"fill-opacity": 1},
+        "highway_path": {"line-opacity": 1},
+        "highway_minor": {"line-opacity": 1},
+    },
+}
+
+# Positron draws the parks, the water and then the land use, which lies over them at 0.6
+# opacity: parks and water inside residential areas come out washed out, and a park layer
+# below the land use would be too. Every look draws the residential blocks right after the
+# protected areas (`park`, which stay under the blocks as in positron), then the city parks and
+# the water above them. Grey, whose wood is opaque, also draws the water after the wood, so
+# that the order is blocks, parks, wood, water.
+# (layer, the layer it goes right after)
+LAYER_MOVES = {
+    "paper": [("landuse_residential", "park")],
+    "night": [("landuse_residential", "park")],
+    "grey": [("landuse_residential", "park"), ("water", "landcover_wood")],
+}
+
+# Rail in these looks is only its dashed line (the solid base line below it is dropped), and no
+# tunnels: a tunnel below buildings is not drawn. On a bridge every class of rail (rail, service
+# track, subway and light rail) has a black casing, so that it does not melt into the water or
+# into the street below it. Casing: its base layer's width plus RAIL_CASING_EXTRA px, which is
+# 1.5 px more than its dashes on each side at zoom 16 and below. There is one casing layer per
+# class, as wide as that class's own line, and all of them are drawn before all of the dashes,
+# so a casing never cuts into the dashes of a neighbouring bridge. Trams (subclass "tram") are
+# not cased: they run on road bridges, where a casing would cut a black band into the deck.
+RAIL_DASHES_ONLY = {"grey"}
+RAIL_BASE_LAYERS = {"railway", "railway_service", "railway_transit"}
+RAIL_CASING_EXTRA = 2
+RAIL_CASING_LAYERS = {
+    "railway": "railway_bridge_casing",
+    "railway_service": "railway_service_bridge_casing",
+    "railway_transit": "railway_transit_bridge_casing",
+}
+RAIL_CASING_SKIPS_SUBCLASS = "tram"
+
+# Paths on bridges get a casing in these looks: in grey a path is close to water in lightness.
+PATH_BRIDGE_CASING = {"grey"}
+PATH_CASING_EXTRA = 2
 
 # Layers that do not fit a quiet walking map: POI-like icons, shields, airports,
 # and the labels that make the map busy.
@@ -100,6 +154,23 @@ DROP_LAYERS = {
     "waterway_line_label",
 }
 
+# Positron has no layer for city parks: its `park` layer holds protected areas only. In the
+# OpenMapTiles data, leisure=park and leisure=garden are `landcover` features of class
+# "grass" with subclass "park" or "garden" (from zoom 8 and 9 on). Left out on purpose: the
+# other subclasses of that class (grass: lawns and verges, flowerbed, scrub, meadow,
+# allotments, golf_course, recreation_ground), which are not parks to walk through, and the
+# `landuse` classes (playground, pitch, cemetery). The layer goes right after positron's `park`:
+# under the water (a pond in a park is not hidden), the buildings, the roads and the labels,
+# and above the residential blocks (see LAYER_MOVES).
+CITY_PARK_LAYER = {
+    "id": "landcover_park",
+    "type": "fill",
+    "source": "openmaptiles",
+    "source-layer": "landcover",
+    "minzoom": 10,
+    "filter": ["all", ["==", ["get", "class"], "grass"], ["match", ["get", "subclass"], ["park", "garden"], True, False]],
+}
+
 ICON_KEYS = ("icon-image", "icon-size", "icon-allow-overlap", "icon-optional", "text-offset")
 
 LABEL_FIELD = ["coalesce", ["get", "name:en"], ["get", "name"]]
@@ -113,6 +184,7 @@ def color_for(layer_id: str, layer_type: str, p: dict) -> dict:
         return {"text-color": p["label"], "text-halo-color": p["label_halo"]}
     table = {
         "park": ("fill-color", "park"),
+        "landcover_park": ("fill-color", "park"),
         "water": ("fill-color", "water"),
         "landcover_ice_shelf": ("fill-color", "ice"),
         "landcover_glacier": ("fill-color", "ice"),
@@ -132,7 +204,7 @@ def color_for(layer_id: str, layer_type: str, p: dict) -> dict:
     if layer_id.startswith("boundary"):
         return {"line-color": p["boundary"]}
     if layer_id.startswith("railway"):
-        return {"line-color": p["rail"]}
+        return {"line-color": p.get("rail_dash", p["rail"]) if layer_id.endswith("_dashline") else p["rail"]}
     if "casing" in layer_id:
         return {"line-color": p["casing"]}
     if layer_id.startswith(("highway", "tunnel")):
@@ -142,6 +214,35 @@ def color_for(layer_id: str, layer_type: str, p: dict) -> dict:
     if layer_type == "line":
         return {"line-color": p["casing"]}
     return {}
+
+
+def path_bridge_casing(path: dict, p: dict) -> dict:
+    """A casing under the paths on bridges, [PATH_CASING_EXTRA] px wider than the path."""
+    casing = copy.deepcopy(path)
+    casing["id"] = "highway_path_bridge_casing"
+    casing["filter"] = ["all", path["filter"], ["==", ["get", "brunnel"], "bridge"]]
+    width = casing["paint"]["line-width"]  # ["interpolate", curve, ["zoom"], z, w, z, w, ...]
+    casing["paint"] = {
+        "line-color": p["casing"],
+        "line-width": width[:4] + [v + PATH_CASING_EXTRA if i % 2 == 0 else v for i, v in enumerate(width[4:])],
+    }
+    return casing
+
+
+def rail_bridge_casing(rail: dict, p: dict) -> dict:
+    """A casing under the rail on bridges, [RAIL_CASING_EXTRA] px wider than its base line."""
+    casing = copy.deepcopy(rail)
+    casing["id"] = RAIL_CASING_LAYERS[rail["id"]]
+    casing["filter"] = ["all", rail["filter"], ["==", ["get", "brunnel"], "bridge"]]
+    if rail["id"] == "railway_transit":
+        casing["filter"].append(["!=", ["get", "subclass"], RAIL_CASING_SKIPS_SUBCLASS])
+    width = rail["paint"]["line-width"]
+    if isinstance(width, list):  # ["interpolate", curve, ["zoom"], zoom, width, zoom, width, ...]
+        width = width[:4] + [v + RAIL_CASING_EXTRA if i % 2 == 0 else v for i, v in enumerate(width[4:])]
+    else:
+        width += RAIL_CASING_EXTRA
+    casing["paint"] = {"line-color": p["rail"], "line-width": width}
+    return casing
 
 
 def derive(positron: dict, name: str, palette: dict) -> dict:
@@ -157,6 +258,8 @@ def derive(positron: dict, name: str, palette: dict) -> dict:
     # No default camera: switching styles must keep the user's camera.
     for key in ("center", "zoom", "bearing", "pitch"):
         style.pop(key, None)
+    under_water = next(i for i, layer in enumerate(style["layers"]) if layer["id"] == "water")
+    style["layers"].insert(under_water, copy.deepcopy(CITY_PARK_LAYER))
     layers = []
     for layer in style["layers"]:
         if layer["id"] in DROP_LAYERS:
@@ -176,7 +279,23 @@ def derive(positron: dict, name: str, palette: dict) -> dict:
         if not layout:
             layer.pop("layout")
         layer.setdefault("paint", {}).update(color_for(layer["id"], layer["type"], palette))
+        layer["paint"].update(PAINT_OVERRIDES.get(name, {}).get(layer["id"], {}))
         layers.append(layer)
+    for moved, after in LAYER_MOVES.get(name, []):
+        layer = next(l for l in layers if l["id"] == moved)
+        layers.remove(layer)
+        layers.insert(next(i for i, l in enumerate(layers) if l["id"] == after) + 1, layer)
+    if name in RAIL_DASHES_ONLY:
+        casings = [rail_bridge_casing(l, palette) for l in layers if l["id"] in RAIL_CASING_LAYERS]
+        for layer in layers:
+            if layer["id"].startswith("railway") and "tunnel" not in json.dumps(layer["filter"]):
+                layer["filter"] = ["all", layer["filter"], ["!=", ["get", "brunnel"], "tunnel"]]
+        at = next(i for i, l in enumerate(layers) if l["id"].startswith("railway"))
+        layers[at:at] = casings
+        layers = [l for l in layers if l["id"] not in RAIL_BASE_LAYERS]
+    if name in PATH_BRIDGE_CASING:
+        at = next(i for i, l in enumerate(layers) if l["id"] == "highway_path")
+        layers.insert(at, path_bridge_casing(layers[at], palette))
     style["layers"] = layers
     uses_sprite = any(
         key in layer.get("layout", {}) or key in layer.get("paint", {})

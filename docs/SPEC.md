@@ -79,13 +79,13 @@ The identity is **ink on paper**: warm off-white paper, near-black ink for text,
 | ink (primary text, banner bg) | `#17171A` | `#ECE8DA` | `#FFFFFF` |
 | inkMuted (secondary text) | `#86837A` | `#9C998F` | `#999999` |
 | pen (accent, route, glyphs) | `#2236C4` | `#8FA3FF` | `#FFFFFF` |
-| penDim (dashed direct route) | `#9A988F` | `#5A5C66` | `#808080` |
+| penDim (dashed direct route) | `#9A988F` | `#5A5C66` | `#B0B0B0` |
 | rule (hairlines) | `#17171A` @ 85 % | `#ECE8DA` @ 70 % | `#FFFFFF` @ 70 % |
 
 - The code departs from two values of this table for contrast, and `ContrastTest` checks both: inkMuted is `#726F68` in light mode, for 4.5:1 as body text on paper, and penDim is `#939087` light and `#60626D` dark, for the 3:1 that WCAG 2.1 (SC 1.4.11) asks of a line that carries meaning (the dashed direct route, the rest of the walk on the progress rail). penDim moved along its own hue by the smallest step that passes.
 - In dark mode the pen blue is lifted, because the light-mode blue fails contrast on dark paper. Verify WCAG AA (4.5:1) for pen-on-paper text in both themes with a unit test that computes contrast ratios, and adjust the hex values if the test fails.
 - In dark mode the navigation banner flips to `paperRaised` with an ink-colored outline, not pure white.
-- Grey is white on black for AMOLED screens, with the map in greys (section 3). Like dark mode, it has light system bar icons and puts the banner on `paperRaised` with an ink outline. Sheets and cards are as black as the ground, so their hairline is ink at 30 % instead of 15 %. Pictures keep their colors, and errors stay red: `#FF3B3B` (5.9:1 on black), not the dark palette's salmon. `ContrastTest` checks grey like the other two: inkMuted 7.4:1 and penDim 5.3:1 on black, and penDim at least 3:1 on every area and line of the grey map.
+- Grey is white on black for AMOLED screens, with the map in greys (section 3). Like dark mode, it has light system bar icons and puts the banner on `paperRaised` with an ink outline. Sheets and cards are as black as the ground, so their hairline is ink at 30 % instead of 15 %. Pictures keep their colors, and errors stay red: `#FF3B3B` (5.9:1 on black), not the dark palette's salmon. `ContrastTest` checks grey like the other two: inkMuted 7.4:1 and penDim 9.7:1 on black, penDim at least 3:1 on every area and line of the grey map, the white route and glyphs at least 7:1 on every one of them, and the map labels at least 4.5:1 on their halo.
 - A note that reports a failure (a search or a service that does not answer, no position or only a rough one, no way found, a destination too far for a walk, places that did not load, a walk that cannot start) is written in `error`, red ink in all three palettes (`#A8352B` light, `#F2A497` dark, `#FF3B3B` grey), with no glyph of its own. These are not failures and keep their ink: an empty search result ("Nothing found."), the note that no places are worth a detour, the note that a walk is too long for a detour, being there already, a hint and a confirmation.
 - **Disable dynamic color / Material You** for the app UI. The palette is the identity. Use Material 3 (Compose `material3`) only as the component base and override every color, shape and typography token. (The *Material app icon* variant below is a separate thing.)
 
@@ -135,7 +135,7 @@ Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by d
 - **Own styles** live in `app/src/main/assets/styles/paper.json`, `night.json` and `grey.json`. Derive them from the OpenFreeMap *positron* style and recolor:
   - paper: background `#F3EFE2`, blocks slightly warmer, parks muted green `#CFE3B8`, water `#CFE0EA`, streets white with thin grey casing, labels in an ink grey sans.
   - night: background `#15161B`, blocks `#1B1D23`, streets `#2A2D36`, parks `#1E3025`, water `#17263A`, labels `#8D8A80`.
-  - grey: greys only, no area or line lighter than `#333333`, so the white route and glyphs stand out: background `#000000`, blocks `#111111`, parks `#161616`, water `#1A1A1A`, buildings `#262626`, streets `#333333`, labels `#A0A0A0` with a black halo.
+  - grey: greys only, no area or line lighter than `#575757` (white on it is 7:1 or better, so the route and glyphs stand out), and the areas about 6 L* (CIE lightness) apart: background `#000000`, blocks `#131313`, wood `#1F1F1F`, parks `#2C2C2C`, buildings `#393939`, water `#474747` (the lightest area), streets `#575757`, labels `#B8B8B8` with a black halo.
   - Keep the label density low and drop POI icons from the basemap; our glyphs are the POIs.
   - Map labels use the app language with fallback to the local name (`name:<lang>` → `name`), set at runtime when the language changes.
 - Switch styles live when the theme changes, keeping the camera.

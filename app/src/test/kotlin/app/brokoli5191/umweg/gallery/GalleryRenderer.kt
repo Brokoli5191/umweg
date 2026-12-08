@@ -223,8 +223,8 @@ private fun MapStandIn(palette: Palette) {
     val (ground, line) = when (palette) {
         Palette.Light -> Color(0xFFE9E6DF) to Color(0xFFD8D4CB)
         Palette.Dark -> Color(0xFF1C1E21) to Color(0xFF2A2D31)
-        // The grey map's land use and streets (styles/grey.json).
-        Palette.Grey -> Color(0xFF0A0A0A) to Color(0xFF333333)
+        // The grey map's blocks and streets (styles/grey.json).
+        Palette.Grey -> Color(0xFF131313) to Color(0xFF575757)
     }
     ComposeCanvas(Modifier.fillMaxSize().background(ground)) {
         val step = 48.dp.toPx()

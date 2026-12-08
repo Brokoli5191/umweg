@@ -84,6 +84,72 @@ class MapStyleAssetsTest {
         }
     }
 
+    @Test
+    fun `every look draws city parks and gardens in its park color, under water, buildings and roads`() {
+        styles.forEach { (name, style) ->
+            val all = layers(style)
+            val ids = all.map { it.id }
+            val park = all.singleOrNull { it.id == "landcover_park" }
+            assertTrue("$name has no city park layer", park != null)
+            park!!
+            assertEquals(name, "landcover", park.getValue("source-layer").jsonPrimitive.content)
+            val filter = allStrings(park.getValue("filter"))
+            assertTrue("$name: $filter", filter.containsAll(listOf("grass", "park", "garden")))
+            // Only parks and gardens: no lawns, verges, flowerbeds, scrub or meadows.
+            assertTrue(name, listOf("flowerbed", "scrub", "meadow", "recreation_ground").none { it in filter })
+            val color = { layer: JsonObject -> layer.getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content }
+            assertEquals(name, color(all.single { it.id == "park" }), color(park))
+            val at = ids.indexOf("landcover_park")
+            for (above in listOf("building", "highway_minor", "highway_path", "railway_dashline", "highway-name-minor")) {
+                assertTrue("$name: landcover_park must come before $above", at < ids.indexOf(above))
+            }
+            // Under the water, so that a pond in a park is not painted over.
+            assertTrue("$name: landcover_park must come before water", at < ids.indexOf("water"))
+            // Over the residential blocks, which positron draws over the parks at 0.6 opacity, and
+            // which would wash them out; protected areas (`park`) stay under them, as in positron.
+            assertTrue("$name: landcover_park must come after landuse_residential", at > ids.indexOf("landuse_residential"))
+            assertTrue("$name: park must come before landuse_residential", ids.indexOf("park") < ids.indexOf("landuse_residential"))
+            assertTrue("$name: water must come after landuse_residential", ids.indexOf("water") > ids.indexOf("landuse_residential"))
+        }
+    }
+
+    @Test
+    fun `the grey map keeps the colors of its palette, not a faded copy`() {
+        // A layer positron fades with opacity would be painted lighter or darker than its grey.
+        val faded = listOf(
+            "landuse_residential" to "fill-opacity",
+            "landcover_wood" to "fill-opacity",
+            "highway_path" to "line-opacity",
+            "highway_minor" to "line-opacity",
+        )
+        val byId = layers(styles.getValue("grey")).associateBy { it.id }
+        for ((id, property) in faded) {
+            assertEquals(id, "1", byId.getValue(id).getValue("paint").jsonObject.getValue(property).jsonPrimitive.content)
+        }
+    }
+
+    @Test
+    fun `in grey the water is drawn over the blocks, parks and wood, so that none hides it`() {
+        val ids = layers(styles.getValue("grey")).map { it.id }
+        val water = ids.indexOf("water")
+        for (area in listOf("landuse_residential", "park", "landcover_wood")) {
+            assertTrue("$area is drawn after the water", ids.indexOf(area) in 0 until water)
+        }
+    }
+
+    @Test
+    fun `the grey map has no color the white route would not stand out on`() {
+        // 7:1 against white. The route, the glyphs and the position marker are white.
+        val painted = layers(styles.getValue("grey")).filter { it.type != "symbol" }.flatMap { layer ->
+            layer["paint"]?.jsonObject.orEmpty().filterKeys { it.endsWith("-color") }.values.flatMap(::allStrings)
+        }.filter { it.startsWith("#") }.toSet()
+        for (color in painted) {
+            val c = color.substring(1, 3).toInt(16) / 255.0
+            val y = if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+            assertTrue("$color: white on it is %.2f:1".format(1.05 / (y + 0.05)), 1.05 / (y + 0.05) >= 7.0)
+        }
+    }
+
     private fun backgroundColor(name: String): String =
         layers(styles.getValue(name)).single { it.type == "background" }
             .getValue("paint").jsonObject.getValue("background-color").jsonPrimitive.content

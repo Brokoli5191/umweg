@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -86,10 +87,23 @@ class ContrastTest {
             for (tile in tiles) {
                 val hex = "#%06X".format(tile.toArgb() and 0xFFFFFF)
                 // The route, the stop glyphs and the markers are pen (their rim is paper). They
-                // are what the map is for: held to the text threshold, not the graphics one.
-                assertContrast("route and glyphs over $hex", pen, tile, AA_BODY_TEXT)
+                // are what the map is for: held to 7:1 (AAA for text), above even the 4.5:1 of text.
+                assertContrast("route and glyphs over $hex", pen, tile, ROUTE_AND_GLYPHS)
                 assertContrast("direct route over $hex", penDim, tile, AA_GRAPHICS)
             }
+        }
+    }
+
+    @Test
+    fun `grey map labels pass AA against their halo`() {
+        val style = Json.parseToJsonElement(repoRoot.resolve("app/src/main/assets/${MapStyles.path(Palette.Grey)}").readText()).jsonObject
+        val symbols = style.getValue("layers").jsonArray.map { it.jsonObject }.filter { it.getValue("type").toString() == "\"symbol\"" }
+        assertTrue(symbols.isNotEmpty())
+        for (layer in symbols) {
+            val paint = layer.getValue("paint").jsonObject
+            val text = Color(0xFF000000L or paint.getValue("text-color").jsonPrimitive.content.drop(1).toLong(16))
+            val halo = Color(0xFF000000L or paint.getValue("text-halo-color").jsonPrimitive.content.drop(1).toLong(16))
+            GreyUmwegColors.assertContrast("label ${layer.getValue("id")} on its halo", text, halo, AA_BODY_TEXT)
         }
     }
 
@@ -145,6 +159,7 @@ class ContrastTest {
     companion object {
         private const val AA_BODY_TEXT = 4.5
         private const val AA_GRAPHICS = 3.0
+        private const val ROUTE_AND_GLYPHS = 7.0
         private val HEX = Regex("#[0-9a-fA-F]{6}")
         private val PAINTED_COLORS = listOf("background-color", "fill-color", "line-color")
 
