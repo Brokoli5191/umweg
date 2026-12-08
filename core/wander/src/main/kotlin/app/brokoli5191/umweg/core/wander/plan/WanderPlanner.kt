@@ -65,12 +65,11 @@ class WanderPlanner(private val router: Router) {
         // A park is walked into, to its deepest point; how deep that is, by the park's id.
         val depths = mutableMapOf<String, Double>()
         // A place worth nothing (a category weight of 0) is never a stop, nor is a stumbling stone.
-        val inside = candidates.map { intoPark(it, corridor, depths) }.filter { candidate ->
-            score(candidate.poi) > 0.0 &&
-                !candidate.poi.isStone &&
-                candidate.poi.position in corridor &&
-                candidate.poi.position.distanceTo(start) > END_CLEARANCE_METERS &&
-                candidate.poi.position.distanceTo(end) > END_CLEARANCE_METERS
+        fun reachable(position: LatLon) = position in corridor &&
+            position.distanceTo(start) > END_CLEARANCE_METERS &&
+            position.distanceTo(end) > END_CLEARANCE_METERS
+        val inside = candidates.map { intoPark(it, ::reachable, depths) }.filter { candidate ->
+            score(candidate.poi) > 0.0 && !candidate.poi.isStone && reachable(candidate.poi.position)
         }
         val floor = costFloor(budgetMeters - baseline.lengthMeters, MAX_STOPS)
         val park = parkStop(inside, depths, estimator, budgetMeters, floor)
@@ -185,13 +184,15 @@ class WanderPlanner(private val router: Router) {
     }
 
     /**
-     * [candidate] as the walk visits it: a park ([Poi.park]) in the [corridor] at its deepest
-     * point ([Parks.deepest]), its depth noted in [depths]; anything else as it is.
+     * [candidate] as the walk visits it: a park ([Poi.park]) at its deepest point
+     * ([Parks.deepest]), its depth noted in [depths], where both its place and that point are
+     * [reachable]; anything else, and a park whose deepest point lies beyond the corridor or at
+     * an end of the walk, where its place is, as before.
      */
-    private fun intoPark(candidate: Candidate, corridor: Corridor, depths: MutableMap<String, Double>): Candidate {
+    private fun intoPark(candidate: Candidate, reachable: (LatLon) -> Boolean, depths: MutableMap<String, Double>): Candidate {
         val park = candidate.poi.park
-        if (park == null || candidate.ends != null || candidate.poi.position !in corridor) return candidate
-        val deepest = Parks.deepest(park) ?: return candidate
+        if (park == null || candidate.ends != null || !reachable(candidate.poi.position)) return candidate
+        val deepest = Parks.deepest(park)?.takeIf { reachable(it.position) } ?: return candidate
         depths[candidate.poi.id] = deepest.depthMeters
         return Candidate(candidate.poi.copy(position = deepest.position))
     }

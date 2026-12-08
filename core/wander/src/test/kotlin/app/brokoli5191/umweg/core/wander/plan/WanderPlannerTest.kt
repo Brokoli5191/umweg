@@ -118,6 +118,17 @@ class WanderPlannerTest {
         assertNotEquals(park.poi.position, plan.stops.single().poi.position)
     }
 
+    /**
+     * A park whose place lies in the corridor but whose deepest point does not (a square beyond
+     * it, joined to the way by a strip 20 m wide that holds the middle of its bounding box) is
+     * visited where its place is, as before parks had their ground.
+     */
+    @Test
+    fun aParkWhoseDeepestPointLiesBeyondTheCorridorIsVisitedAtItsPlace() = runTest {
+        val park = park("park", 400.0 to 300.0, 490.0 to 300.0, 490.0 to -150.0, 510.0 to -150.0, 510.0 to 300.0, 600.0 to 300.0, 600.0 to 500.0, 400.0 to 500.0, score = 5.0)
+        assertEquals(listOf(park.poi.position), plan(0.15, park).stops.map { it.poi.position })
+    }
+
     @Test
     fun aStumblingStoneIsNeverAStopAtAnyDetour() = runTest {
         // Worth more than the plaque and right at the direct walk, and still no stop.
