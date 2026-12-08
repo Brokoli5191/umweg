@@ -4,9 +4,6 @@ import android.graphics.RectF
 import android.view.Gravity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -36,8 +33,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -80,8 +80,11 @@ import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.coroutines.resume
 import kotlin.math.cos
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
@@ -95,8 +98,9 @@ import org.maplibre.android.maps.Style
  * [overlay] as map layers; [state] moves the camera.
  *
  * Screen readers reach the map after the controls laid over it, and open its stops through
- * actions on it, one per stop. Its motion follows the system's animation scale: Compose's
- * animations do by themselves, the camera checks it (see [UmwegMapState]).
+ * actions on it, one per stop. Its motion follows the system's animation scale: with animations
+ * off, the route, its glyphs (see PenDrawIn) and the camera (see [UmwegMapState]) are at once
+ * where they would end.
  *
  * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
  *   target out from under them, and the attribution sits above the bottom part and after the
@@ -208,48 +212,57 @@ fun UmwegMap(
         map?.style?.takeIf { it.isFullyLoaded }?.applyLabelLanguage(language)
     }
 
-    // A new route is drawn in once; after a theme switch it is simply there.
-    // The state remembers it, so a map made again for the same route (the screen came back,
-    // the device turned) does not draw it in again.
-    LaunchedEffect(layers, overlay.route) {
-        val current = layers ?: return@LaunchedEffect
-        current.setRoute(overlay.route)
-        if (overlay.route.isEmpty() || overlay.route.hashCode() == state.revealedRoute) {
-            current.setReveal(1f)
-            return@LaunchedEffect
-        }
-        current.setReveal(0f)
-        Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
-        state.revealedRoute = overlay.route.hashCode()
-    }
-    LaunchedEffect(layers, overlay.baseline) {
-        layers?.setBaseline(overlay.baseline)
-    }
     LaunchedEffect(layers, overlay.start, overlay.destination, overlay.position) {
         layers?.setMarkers(overlay)
     }
-
-    // New stops pop in one after another; the ones already shown stay as they are, also in a
-    // map made again (see the route above).
-    LaunchedEffect(layers, overlay.stops) {
-        val current = layers ?: return@LaunchedEffect
-        val stops = overlay.stops
-        val fresh = stops.map { it.id }.filterNot { it in state.shownStops }
-        // Counted as shown at once: interrupted by newer stops, they are simply there.
-        state.shownStops = stops.map { it.id }.toSet()
-        if (fresh.isEmpty()) {
-            current.setStops(stops)
-        } else {
-            val order = fresh.withIndex().associate { (i, id) -> id to i }
-            val total = PopMillis + PopStaggerMillis * (fresh.size - 1).coerceAtMost(PopStaggerLimit)
-            Animatable(0f).animateTo(1f, tween(total, easing = LinearEasing)) {
-                val elapsed = value * total
-                current.setStops(stops) { id ->
-                    val i = order[id] ?: return@setStops 1f
-                    (elapsed - PopStaggerMillis * i.coerceAtMost(PopStaggerLimit)) / PopMillis
+    val revision = overlay.routeRevision
+    if (revision == null) {
+        // The walk. A new route is drawn in once; after a theme switch it is simply there.
+        // The state remembers it, so a map made again for the same route (the screen came back,
+        // the device turned) does not draw it in again.
+        LaunchedEffect(layers, overlay.route) {
+            val current = layers ?: return@LaunchedEffect
+            current.setRoute(overlay.route)
+            if (overlay.route.isEmpty() || overlay.route.hashCode() == state.revealedRoute) {
+                current.setReveal(1f)
+                return@LaunchedEffect
+            }
+            val scale = motionScale()
+            everyFrame(scale) { elapsed ->
+                current.setReveal(revealFraction(elapsed, animate = scale > 0f))
+                elapsed < RevealMillis
+            }
+            current.setReveal(1f)
+            state.revealedRoute = overlay.route.hashCode()
+        }
+        LaunchedEffect(layers, overlay.baseline) {
+            layers?.setBaseline(overlay.baseline)
+        }
+        // New stops pop in one after another; the ones already shown stay as they are, also in a
+        // map made again (see the route above).
+        LaunchedEffect(layers, overlay.stops) {
+            val current = layers ?: return@LaunchedEffect
+            val stops = overlay.stops
+            val fresh = stops.map { it.id }.filterNot { it in state.shownStops }
+            // Counted as shown at once: interrupted by newer stops, they are simply there.
+            state.shownStops = stops.map { it.id }.toSet()
+            if (fresh.isNotEmpty()) {
+                val order = fresh.withIndex().associate { (i, id) -> id to i }
+                val total = staggerMillis(fresh.size)
+                val scale = motionScale()
+                everyFrame(scale) { elapsed ->
+                    current.setStops(stops) { id -> order[id]?.let { staggeredPop(elapsed, it, animate = scale > 0f) } ?: 1f }
+                    elapsed < total
                 }
             }
             current.setStops(stops)
+        }
+    } else {
+        // The plan: each route that comes is drawn in by a pen, with its stops (see MapOverlay).
+        val dashed = remember { DashedLine() }
+        LaunchedEffect(layers, revision, overlay.route, overlay.stops, overlay.baseline) {
+            val current = layers ?: return@LaunchedEffect
+            drawPlanRoute(current, overlay, revision, state, dashed)
         }
     }
     // The attribution text counts its five seconds while it can be seen: the map drawn and
@@ -366,15 +379,10 @@ val LocalMapStandIn = staticCompositionLocalOf<(@Composable (contentPadding: Pad
 /** How long the attribution text takes to fade away. */
 private const val FoldMillis = 400
 
-/** How long the route line takes to draw in (docs/SPEC.md, section 2, "Motion"). */
-private const val RevealMillis = 900
+/** The longest a pen waits for the camera: a flight, and the frame its end is reported in. */
+private const val CameraWaitMillis = UmwegMapState.CAMERA_MOVE_MS + 300L
 
-/** How long one stop takes to pop in, and how much later the next one starts. */
-private const val PopMillis = 420
-private const val PopStaggerMillis = 70
-
-/** Past this many stops, the rest pop in together, so a long list does not drag on. */
-private const val PopStaggerLimit = 12
+private const val NanosPerMilli = 1_000_000f
 
 /** After the controls over the map, which keep the default of 0. */
 private const val MAP_TRAVERSAL_INDEX = 1f
@@ -454,4 +462,84 @@ private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadd
 
 private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutine { continuation ->
     getMapAsync { continuation.resume(it) }
+}
+
+/**
+ * The plan's route (see [MapOverlay.routeRevision]). No route, or a revision drawn in before, as it
+ * is; a new one is hidden until the camera has come to rest, then drawn by the pen, its stops
+ * popping in as the pen reaches them ([PenDrawIn]). When it is the direct walk shown dashed until
+ * now, the dashed line stays until the pen has drawn over it.
+ */
+private suspend fun drawPlanRoute(layers: OverlayLayers, overlay: MapOverlay, revision: Int, state: UmwegMapState, dashed: DashedLine) {
+    val route = overlay.route
+    val stops = overlay.stops
+    val key = route.hashCode()
+    if (route.size < 2 || (revision == state.revealedRevision && key == state.revealedRoute)) {
+        dashed.show(layers, overlay.baseline)
+        layers.setRoute(route)
+        layers.setReveal(1f)
+        layers.setStops(stops)
+        return
+    }
+    // Counted as drawn in from here on: interrupted (the theme changed, the map was made again),
+    // it is simply there.
+    state.revealedRevision = revision
+    state.revealedRoute = key
+    val kept = if (overlay.baseline.isEmpty() && dashed.path == route) dashed.path else overlay.baseline
+    val scale = motionScale()
+    val pen = PenDrawIn(route, stops, animate = scale > 0f)
+    layers.setRoute(route)
+    fun show(frame: PenFrame) {
+        layers.setReveal(frame.reveal)
+        layers.setStops(stops.filter { it.id in frame.pops }) { id -> frame.pops[id] ?: 1f }
+        dashed.show(layers, if (frame.done) overlay.baseline else kept)
+    }
+    // With the system's animations off, the first frame is the whole route with its stops.
+    val first = pen.frame(0f)
+    show(first)
+    if (first.done) return
+    awaitCamera(state)
+    everyFrame(scale) { elapsed -> !pen.frame(elapsed).also(::show).done }
+}
+
+/**
+ * The dashed line a plan's map shows, so that a pen over the same walk can keep it until it has
+ * drawn over it. Sent to the map only when it changes, not on every frame of a pen.
+ */
+private class DashedLine {
+    var path: List<LatLon> = emptyList()
+        private set
+    private var shownOn: OverlayLayers? = null
+
+    fun show(layers: OverlayLayers, path: List<LatLon>) {
+        if (layers === shownOn && path == this.path) return
+        layers.setBaseline(path)
+        shownOn = layers
+        this.path = path
+    }
+}
+
+/**
+ * Waits until the camera has come to rest, so that a pen sets down on screen: the screen fits the
+ * camera to a route that comes in an effect of the same frame, given that frame here. At most
+ * [CameraWaitMillis].
+ */
+private suspend fun awaitCamera(state: UmwegMapState) {
+    withFrameNanos {}
+    withTimeoutOrNull(CameraWaitMillis) { snapshotFlow { state.cameraBusy }.first { busy -> !busy } }
+}
+
+/** The system's animation duration scale: 0 with animations off (Compose keeps it in the effect's context). */
+private suspend fun motionScale(): Float = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+
+/**
+ * Calls [frame] at once with 0, then on every frame with the time since the first one in ms,
+ * stretched by the system's animation duration [scale], for as long as it returns true. With
+ * animations off, only the first call.
+ */
+private suspend fun everyFrame(scale: Float, frame: (elapsedMillis: Float) -> Boolean) {
+    if (!frame(0f) || scale <= 0f) return
+    val start = withFrameNanos { it }
+    var more = true
+    while (more) more = withFrameNanos { now -> frame((now - start) / NanosPerMilli / scale) }
 }

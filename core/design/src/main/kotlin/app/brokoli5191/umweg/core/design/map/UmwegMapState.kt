@@ -29,7 +29,8 @@ import org.maplibre.android.maps.MapView
  * A restored map keeps its camera: the one move that repeats the last one made before (the
  * screen asks again for what it showed) is dropped; a different one runs, from the restored
  * camera. It also remembers which route and stops it has already drawn in, so they are not
- * drawn in again.
+ * drawn in again, and says while a camera flight it was asked for is still under way, so that
+ * the plan's pen waits for it ([cameraBusy]).
  */
 @Stable
 class UmwegMapState internal constructor(
@@ -37,6 +38,7 @@ class UmwegMapState internal constructor(
     restoredLastMove: Int? = null,
     restoredRevealedRoute: Int? = null,
     restoredShownStops: Set<String> = emptySet(),
+    restoredRevealedRevision: Int? = null,
 ) {
     /** Where the camera came to rest last; null until the map has moved at all. */
     var camera: MapCamera? by mutableStateOf(restoredCamera)
@@ -65,6 +67,23 @@ class UmwegMapState internal constructor(
     /** The route drawn in already, as its hashCode; the map's own, kept here to be saved. */
     internal var revealedRoute: Int? = restoredRevealedRoute
 
+    /**
+     * The revision of the plan's route drawn in already (see [MapOverlay.routeRevision]), with
+     * [revealedRoute]: a view model made again after the process ended counts from the start.
+     */
+    internal var revealedRevision: Int? = restoredRevealedRevision
+
+    /**
+     * True from an animated move asked for until the camera has come to rest there, or the flight
+     * was cut short (by a hand on the map, or by the next move). An instant move, with the
+     * system's animations off, holds nothing up.
+     */
+    internal var cameraBusy: Boolean by mutableStateOf(false)
+        private set
+
+    /** Counts the moves; only the end of the latest one frees [cameraBusy]. */
+    private var flight = 0
+
     /** The stops that popped in already. */
     internal var shownStops: Set<String> = restoredShownStops
 
@@ -88,6 +107,9 @@ class UmwegMapState internal constructor(
 
     private fun request(move: Move) {
         if (!accept(move)) return
+        // Until it has run, a flight to come holds things up as one under way does.
+        flight++
+        cameraBusy = move.animate && ValueAnimator.areAnimatorsEnabled()
         val map = map
         val view = view
         if (map == null || view == null) {
@@ -122,6 +144,8 @@ class UmwegMapState internal constructor(
     internal fun detach() {
         map = null
         view = null
+        flight++
+        cameraBusy = false
     }
 
     internal fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
@@ -129,11 +153,12 @@ class UmwegMapState internal constructor(
     }
 
     private fun run(map: MapLibreMap, width: Int, height: Int, move: Move) {
+        val id = ++flight
         val insets = insets(width, height)
         val update: CameraUpdate = when (move) {
             is Move.Center -> centerUpdate(move.point, move.zoom, insets)
             is Move.Fit -> {
-                val box = BoundingBox.around(move.points) ?: return
+                val box = BoundingBox.around(move.points) ?: return landed(id)
                 if (box.north - box.south < MIN_SPAN_DEGREES && box.east - box.west < MIN_SPAN_DEGREES) {
                     centerUpdate(LatLon((box.north + box.south) / 2, (box.east + box.west) / 2), STREET_ZOOM, insets)
                 } else {
@@ -143,7 +168,28 @@ class UmwegMapState internal constructor(
             }
         }
         // No camera flight when the system turns animations off.
-        if (move.animate && ValueAnimator.areAnimatorsEnabled()) map.animateCamera(update, CAMERA_MOVE_MS) else map.moveCamera(update)
+        if (move.animate && ValueAnimator.areAnimatorsEnabled()) {
+            cameraBusy = true
+            // MapLibre calls back on the main thread, at the end, when cut short, or at once for
+            // a move to where the camera is.
+            map.animateCamera(
+                update,
+                CAMERA_MOVE_MS,
+                object : MapLibreMap.CancelableCallback {
+                    override fun onCancel() = landed(id)
+
+                    override fun onFinish() = landed(id)
+                },
+            )
+        } else {
+            map.moveCamera(update)
+            landed(id)
+        }
+    }
+
+    /** The move [id] has ended: unless a later one is on its way, nothing waits for the camera. */
+    private fun landed(id: Int) {
+        if (id == flight) cameraBusy = false
     }
 
     private fun centerUpdate(point: LatLon, zoom: Double, insets: IntArray): CameraUpdate =
@@ -189,11 +235,12 @@ class UmwegMapState internal constructor(
         /** About a dozen blocks across: the scale for one place or the current position. */
         const val STREET_ZOOM = 15.0
 
-        private const val CAMERA_MOVE_MS = 700
+        /** How long an animated camera move takes. */
+        internal const val CAMERA_MOVE_MS = 700
         private const val MIN_SPAN_DEGREES = 1e-5
         private const val MIN_VISIBLE_FRACTION = 0.25f
 
-        /** Saved as a list of plain values: the camera (lat, lon, zoom or nulls), the rest. */
+        /** Saved as a list of plain values: the camera (lat, lon, zoom or nulls), the rest (the last one added in 1.2.0). */
         internal val Saver: Saver<UmwegMapState, ArrayList<Any?>> = Saver(
             save = { state ->
                 val camera = state.camera
@@ -204,6 +251,7 @@ class UmwegMapState internal constructor(
                     state.lastMove,
                     state.revealedRoute,
                     ArrayList(state.shownStops),
+                    state.revealedRevision,
                 )
             },
             restore = { saved ->
@@ -216,6 +264,7 @@ class UmwegMapState internal constructor(
                     restoredLastMove = saved[3] as Int?,
                     restoredRevealedRoute = saved[4] as Int?,
                     restoredShownStops = (saved[5] as List<String>).toSet(),
+                    restoredRevealedRevision = saved.getOrNull(6) as Int?,
                 )
             },
         )

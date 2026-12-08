@@ -9,6 +9,13 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
  * overlays, so it stays put while the map pans (docs/SPEC.md, section 3).
  *
  * @property route the walking route. A new route is drawn in like a pen line.
+ * @property routeRevision counts the routes put into [route] (the plan's), so that each one that
+ *   comes is drawn in once, also one that is the same as the route before it: once the camera has
+ *   come to rest, a pen draws it from the start to the destination and [stops] pop in as it
+ *   reaches them; the dashed [baseline] it replaces stays until the pen has drawn over it. A map
+ *   made again for a revision it has drawn in (the screen came back, the device turned, the theme
+ *   changed) shows it at once. Null (the walk): a new [route] is drawn in at once, and new [stops]
+ *   pop in one after another.
  * @property baseline the direct walk, a thin dashed line under [route] while that is a detour.
  * @property start the start marker, for a walk that does not start at [position].
  * @property stops places drawn with their category glyph; new ones pop in one after another.
@@ -16,6 +23,7 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 @Immutable
 data class MapOverlay(
     val route: List<LatLon> = emptyList(),
+    val routeRevision: Int? = null,
     val baseline: List<LatLon> = emptyList(),
     val start: LatLon? = null,
     val destination: LatLon? = null,

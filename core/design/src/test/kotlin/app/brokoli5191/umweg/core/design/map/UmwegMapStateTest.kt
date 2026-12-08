@@ -1,8 +1,10 @@
 package app.brokoli5191.umweg.core.design.map
 
+import android.animation.ValueAnimator
 import androidx.compose.runtime.saveable.SaverScope
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -89,6 +91,66 @@ class UmwegMapStateTest {
         val state = UmwegMapState().restored()
         assertNull(state.camera)
         assertNull(state.revealedRoute)
+        assertNull(state.revealedRevision)
         assertTrue(state.shownStops.isEmpty())
+    }
+
+    @Test
+    fun thePlansRouteRevisionDrawnInIsSavedWithTheRoute() {
+        val state = shown().apply { revealedRevision = 3 }.restored()
+        assertEquals(3, state.revealedRevision)
+        assertEquals(route.hashCode(), state.revealedRoute)
+    }
+
+    @Test
+    fun aStateSavedWithoutTheRevisionRestores() {
+        // As 1.1.0 saved it: six values.
+        val saved = arrayListOf<Any?>(camera.center.lat, camera.center.lon, camera.zoom, null, route.hashCode(), arrayListOf("a"))
+        val state = checkNotNull(UmwegMapState.Saver.restore(saved))
+        assertEquals(camera, state.camera)
+        assertEquals(route.hashCode(), state.revealedRoute)
+        assertNull(state.revealedRevision)
+    }
+
+    @Test
+    fun aCameraFlightAskedForHoldsThePenUntilItHasRun() {
+        val state = UmwegMapState()
+        assertFalse(state.cameraBusy)
+        state.showAll(route)
+        // The map is not ready yet: the flight is still to come.
+        assertTrue(state.cameraBusy)
+        state.detach()
+        // A map that is gone flies nowhere: nothing waits for it.
+        assertFalse(state.cameraBusy)
+    }
+
+    @Test
+    fun aDroppedRepeatHoldsNothingUp() {
+        val state = shown().restored()
+        state.showAll(route)
+        assertNull(state.pending)
+        assertFalse(state.cameraBusy)
+    }
+
+    @Test
+    fun withAnimationsOffTheCameraHoldsNothingUp() {
+        withAnimatorScale(0f) {
+            val state = UmwegMapState()
+            state.showAll(route)
+            assertEquals(UmwegMapState.Move.Fit(route), state.pending)
+            assertFalse(state.cameraBusy)
+        }
+    }
+
+    /** Runs [block] with the system's animator duration scale (developer options) at [scale]. */
+    private fun withAnimatorScale(scale: Float, block: () -> Unit) {
+        // Hidden, test API; Robolectric does not set it back between tests.
+        val set = ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+        set.invoke(null, scale)
+        try {
+            block()
+        } finally {
+            set.invoke(null, 1f)
+        }
     }
 }
