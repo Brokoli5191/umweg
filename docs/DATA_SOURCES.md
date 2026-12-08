@@ -130,19 +130,19 @@ gets no request from the app until that time has passed (at most an hour;
   holds as many places and trees of the source in the square as the largest answer of it that
   came back cut off since the app started: then only the cells it lacks are asked for, one
   rectangle for each run of them along a row (merged with the same run in the rows below). So
-  an area whose answers are never cut off asks as many requests as with whole squares. POIs
-  are kept 7 days, and stale ones still serve when the source is unreachable. The blocks of a source are asked for two at a
-  time; once a request fails, no other request of that load starts, whichever thread it waits
-  on, and the one still running is cancelled.
-  An answer that reaches the output limit is asked for again in quarters, down to single
-  cells, so a dense center is not cut off on one side. A city source whose answer says how
-  many features match (WFS `numberMatched`, GeoServer `totalFeatures`) is asked straight away
-  in as many parts as that count needs. A source is not asked again for 3 minutes after one of
-  its requests failed after 10 s or more (a timeout; each request is timed on its own, from
-  when the HTTP client lets it go, not the whole load nor a wait behind other requests to the
-  same server) or was answered with HTTP 429, 503 or 504 (the server is busy), however fast; the cache
-  answers meanwhile. Any other failure that comes at once (no network for a moment) starts no
-  back-off, so the next load asks again. "Try again" on the plan screen ends a back-off at once.
+  an area whose answers are never cut off asks as many requests as with whole squares. POIs are
+  kept 7 days, and stale ones still serve when the source is unreachable. The blocks of a
+  source are asked for two at a time; once a request fails, no other request of that load
+  starts, whichever thread it waits on, and the one still running is cancelled. An answer that
+  reaches the output limit is asked for again in quarters, down to single cells, so a dense
+  center is not cut off on one side. A city source whose answer says how many features match
+  (WFS `numberMatched`, GeoServer `totalFeatures`) is asked straight away in as many parts as
+  that count needs. A source is not asked again for 3 minutes after one of its requests failed
+  after 10 s or more (a timeout; each request is timed on its own, from when the HTTP client
+  lets it go, not the whole load nor a wait behind other requests to the same server) or was
+  answered with HTTP 429, 503 or 504 (the server is busy), however fast; the cache answers
+  meanwhile. Any other failure that comes at once (no network for a moment) starts no back-off,
+  so the next load asks again. "Try again" on the plan screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,
