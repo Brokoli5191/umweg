@@ -637,13 +637,13 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
 }
 
 /**
- * What the plan's map shows (flow A in docs/SPEC.md): the route with its stops, drawn in once per
- * [PlanUiState.routeRevision]; while a new walk is planned, only the direct walk, dashed, and
- * never stops without their route. [label] names a place.
+ * What the plan's map shows (flow A in docs/SPEC.md): the route with its stops and the stumbling
+ * stones on it, drawn in once per [PlanUiState.routeRevision]; while a new walk is planned, only
+ * the direct walk, dashed, and never stops without their route. [label] names a place.
  */
 internal fun planOverlay(state: PlanUiState, label: (Poi) -> String): MapOverlay {
     val shown = (state.route as? RouteState.Ready)?.takeUnless { state.replanning }
-    val places = if (shown == null) emptyList() else state.stops
+    val places = if (shown == null) emptyList() else state.stops + state.stones
     return MapOverlay(
         route = shown?.route?.path.orEmpty(),
         routeRevision = state.routeRevision,

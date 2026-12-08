@@ -24,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -37,7 +38,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -684,6 +687,113 @@ class PlanViewModelTest {
         assertEquals("states with the last walk back on the map", 0, seen.count { it.route == last && !it.replanning })
         val ready = vm.state.value.route as RouteState.Ready
         assertEquals(LatLon(48.215, 16.36), ready.route.path.last())
+    }
+
+    // The stumbling stones on the route: drawn and opened like stops, never stops themselves.
+
+    /** A stumbling stone at its own address, as Overpass reads one. */
+    private fun stone(id: String, position: LatLon) = poi(id, Category.Historic, position, name = null).copy(group = "stolperstein|gasse|$id")
+
+    /** On the direct walk, a quarter of the way: on every route of these tests. */
+    private val stoneOnTheWay = stone("osm:stone-on", LatLon(48.2025, 16.3725))
+
+    /** Among the places the walk is chosen from, a few hundred metres from it. */
+    private val stoneOffTheWay = stone("osm:stone-off", LatLon(48.2025, 16.3775))
+
+    /** Plans the walk to [There] with [compute] run by hand: the main thread and the worker by turns, until the walk is there. */
+    private fun TestScope.plannedWith(vm: PlanViewModel, worker: TestCoroutineScheduler) {
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        untilWalkIsThere(vm, worker)
+    }
+
+    /** Runs the main thread and [worker] by turns until a walk is there and not being planned again, checked after each turn of the main thread. */
+    private fun TestScope.untilWalkIsThere(vm: PlanViewModel, worker: TestCoroutineScheduler) {
+        repeat(100) {
+            advanceUntilIdle()
+            if (vm.state.value.route is RouteState.Ready && !vm.state.value.replanning) return
+            worker.advanceUntilIdle()
+        }
+        fail("no walk came")
+    }
+
+    @Test
+    fun theStonesOnTheRouteAreFoundOffTheMainThreadJustAfterIt() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay, stoneOffTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = viewModel(compute = StandardTestDispatcher(worker, "worker"))
+        plannedWith(vm, worker)
+        // The walk is there; the main thread does not look for its stones, and does not wait for them.
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(listOf("osm:stone-on"), vm.state.value.stones.map { it.id })
+        // Never a stop, and the walk is the same.
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(listOf("osm:statue"), vm.walk?.plan?.stops?.map { it.poi.id })
+    }
+
+    @Test
+    fun theStonesLeaveWithTheirRouteAndComeBackOnlyWhenFoundForTheNext() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = viewModel(compute = StandardTestDispatcher(worker, "worker"))
+        plannedWith(vm, worker)
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(listOf("osm:stone-on"), vm.state.value.stones.map { it.id })
+
+        vm.onDetourChange(3)
+        runCurrent()
+        // The walk leaves the map, and its stones with it, at once.
+        assertTrue(vm.state.value.replanning)
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+        // The next walk is there: the stones found for the last one are not its, until found for it.
+        untilWalkIsThere(vm, worker)
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(listOf("osm:stone-on"), vm.state.value.stones.map { it.id })
+    }
+
+    @Test
+    fun theStonesAreLookedForOncePerRoute() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val vm = viewModel()
+        planned(vm)
+        val found = vm.state.value.stones
+        assertEquals(listOf("osm:stone-on"), found.map { it.id })
+        // The screen's state changes, the walk does not: the same stones, not looked for again.
+        location.fixes.emit(Fix(LatLon(48.2001, 16.3701), bearing = null, accuracyMeters = 8f))
+        vm.onMapMoved(There, 15.0)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.position != null)
+        assertSame(found, vm.state.value.stones)
+    }
+
+    @Test
+    fun aStoneOnTheRouteOpensItsSheet() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val vm = viewModel()
+        planned(vm)
+        vm.onStopClick("osm:stone-on")
+        runCurrent()
+        assertEquals("osm:stone-on", vm.state.value.selected?.id)
+        advanceUntilIdle()
+        assertEquals(listOf("osm:stone-on"), places.details.map { it.first })
+        // A place that is neither a stop nor a stone on the route opens nothing.
+        vm.onStopDismiss()
+        vm.onStopClick("osm:stone-off")
+        runCurrent()
+        assertNull(vm.state.value.selected)
     }
 
     @Test

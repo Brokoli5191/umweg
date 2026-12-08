@@ -13,24 +13,33 @@ class PlanOverlayTest {
     private val direct = listOf(Here, There)
     private val detour = listOf(Here, LatLon(48.205, 16.375), There)
     private val statue = poi("osm:statue", Category.Art, LatLon(48.205, 16.375))
+    private val stone = poi("osm:stone", Category.Historic, LatLon(48.2025, 16.3725), name = null).copy(group = "stolperstein|gasse|1")
     private val planned = PlanUiState(
         destination = place("Fairground"),
         route = RouteState.Ready(route(detour), baselineSeconds = 500.0),
         baseline = direct,
         routeRevision = 4,
         stops = listOf(statue),
+        stones = listOf(stone),
     )
 
     private fun overlay(state: PlanUiState) = planOverlay(state) { "label ${it.id}" }
 
     @Test
-    fun aWalkComesWithItsRevisionAndItsStops() {
+    fun aWalkComesWithItsRevisionItsStopsAndTheStonesOnIt() {
         val overlay = overlay(planned)
         assertEquals(detour, overlay.route)
         assertEquals(4, overlay.routeRevision)
         assertEquals(direct, overlay.baseline)
         assertEquals(There, overlay.destination)
-        assertEquals(listOf(MapStop("osm:statue", statue.position, Category.Art.glyph, "label osm:statue")), overlay.stops)
+        // The stones are drawn like the stops, and tapped like them (by id): they pop in as the pen reaches them.
+        assertEquals(
+            listOf(
+                MapStop("osm:statue", statue.position, Category.Art.glyph, "label osm:statue"),
+                MapStop("osm:stone", stone.position, Category.Historic.glyph, "label osm:stone"),
+            ),
+            overlay.stops,
+        )
     }
 
     @Test
@@ -43,8 +52,8 @@ class PlanOverlayTest {
 
     @Test
     fun whileTheWalkIsPlannedAgainOnlyTheDirectWalkShows() {
-        // As the view model has it then: the last walk for its numbers, no stops, the direct walk.
-        val overlay = overlay(planned.copy(replanning = true, stops = emptyList()))
+        // As the view model has it then: the last walk for its numbers, no stops or stones, the direct walk.
+        val overlay = overlay(planned.copy(replanning = true, stops = emptyList(), stones = emptyList()))
         assertTrue(overlay.route.isEmpty())
         assertTrue(overlay.stops.isEmpty())
         assertEquals(direct, overlay.baseline)

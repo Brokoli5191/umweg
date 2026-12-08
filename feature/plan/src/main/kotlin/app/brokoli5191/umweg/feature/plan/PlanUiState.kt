@@ -86,13 +86,16 @@ sealed interface RouteState {
  * @property replanning a new walk is on its way for the same start and destination: the detour
  *   changed, a category was switched, or the places are tried again. True from the change on,
  *   the slider's rest included; [route] is the last walk until then, for its numbers: the map
- *   no longer shows it, nor its [stops] (there are none meanwhile), only the [baseline]. It
- *   turns false in the same update that brings the new route (or the failure,
+ *   no longer shows it, nor its [stops] (there are none meanwhile) or [stones], only the
+ *   [baseline]. It turns false in the same update that brings the new route (or the failure,
  *   or the end of the plan).
  * @property routeRevision counts the routes put into [route], the first walk of a plan and
  *   every one planned again, also when a new route is the same as the one before: a new
  *   value says a route has come. A new plan does not count it back.
  * @property stops the stops on the route in walking order, drawn with their glyphs.
+ * @property stones the stumbling stones on the shown route (within 15 m of it), drawn with
+ *   their glyph and opening their sheet like the stops; never stops themselves. Found just after
+ *   their route, so a moment later than it.
  * @property selected the stop whose sheet is open, as complete as its details are so far.
  * @property selectedLoading the details of [selected] are still being looked up.
  */
@@ -116,6 +119,7 @@ data class PlanUiState(
     val replanning: Boolean = false,
     val routeRevision: Int = 0,
     val stops: List<Poi> = emptyList(),
+    val stones: List<Poi> = emptyList(),
     val selected: Poi? = null,
     val selectedLoading: Boolean = false,
 ) {
@@ -163,7 +167,7 @@ interface PlanActions {
     /** The map came to rest; a center far enough in biases the search when there is no position. */
     fun onMapMoved(center: LatLon, zoom: Double)
 
-    /** A stop's glyph was tapped: its sheet opens. */
+    /** A stop's glyph, or a stumbling stone's, was tapped: its sheet opens. */
     fun onStopClick(id: String)
 
     /** The stop sheet was closed. */

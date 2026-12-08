@@ -25,7 +25,9 @@ import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.bundle
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.dedupe
+import app.brokoli5191.umweg.core.wander.poi.stonesOnRoute
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -69,7 +72,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   out, and a change plans the walk again.
  * @param language the app language, for search results and place texts.
  * @param compute runs the work that takes a while: reading the places (their answers are parsed
- *   and the cache decoded on it), merging them, finding the tree-lined stretches, choosing the stops.
+ *   and the cache decoded on it), merging them, finding the tree-lined stretches, choosing the
+ *   stops, finding the stumbling stones on the route.
  * @param saved what survives the process being ended: the places picked, the detour, the start
  *   field. A plan is made again from what it holds.
  * @param elapsedRealtime milliseconds since boot, asleep or not; tells how old a position is.
@@ -99,9 +103,18 @@ class PlanViewModel(
     /** The ends and the direct walk of the current plan. */
     private var planned: Planned? = null
 
+    /**
+     * The walk planned for the current detour; [walk]. A plain class: each walk planned is a new
+     * value, also one the same as the walk before.
+     */
+    private val walks = MutableStateFlow<Walk?>(null)
+
     /** The walk planned for the current detour, ready to start; null until there is one. */
-    var walk: Walk? = null
-        private set
+    var walk: Walk?
+        get() = walks.value
+        private set(value) {
+            walks.value = value
+        }
 
     /** The language order the shown places were picked in; their details use it too. */
     private var placeLanguages: List<String> = emptyList()
@@ -126,10 +139,31 @@ class PlanViewModel(
         .onEach { fix -> if (fix != null) remember(fix) }
         .onStart { emit(null) }
 
+    /** The stumbling [stones] found on [route], the path they were looked for on (null: none looked for yet). */
+    private class RouteStones(val route: List<LatLon>?, val stones: List<Poi>)
+
+    /**
+     * The stumbling stones on the planned route, found once per route off the main thread among
+     * the places the walk was chosen from. It starts with none, so the plan does not wait for the
+     * first search, and each result says which route it is for: the state shows it only while
+     * that route is shown.
+     */
+    private val stones: Flow<RouteStones> = walks
+        .map { walk -> walk?.let { it.others to it.plan.route.path } }
+        .distinctUntilChanged { a, b -> a?.first === b?.first && a?.second === b?.second }
+        .map { found -> if (found == null) NO_STONES else RouteStones(found.second, stonesOnRoute(found.first, found.second)) }
+        .flowOn(compute)
+        .onStart { emit(NO_STONES) }
+
     // A position is shown while it is recent: the newest fix may be old by the time anything else changes.
     // Before the first collector there is only the initial value, and that is what the screen
     // builds its fields from: a restored plan's places, not an empty plan.
-    val state: StateFlow<PlanUiState> = combine(local, positions) { state, _ -> state.copy(position = recentFix()?.takeIf { state.locationAccess == LocationAccess.Granted && it.isPrecise() }) }
+    val state: StateFlow<PlanUiState> = combine(local, positions, stones) { state, _, found ->
+        state.copy(
+            position = recentFix()?.takeIf { state.locationAccess == LocationAccess.Granted && it.isPrecise() },
+            stones = if (!state.replanning && found.route === (state.route as? RouteState.Ready)?.route?.path) found.stones else emptyList(),
+        )
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value)
 
     init {
@@ -270,7 +304,8 @@ class PlanViewModel(
     }
 
     override fun onStopClick(id: String) {
-        val stop = local.value.stops.firstOrNull { it.id == id } ?: return
+        // A stop, or a stumbling stone on the route.
+        val stop = local.value.stops.firstOrNull { it.id == id } ?: state.value.stones.firstOrNull { it.id == id } ?: return
         local.update { it.copy(selected = stop, selectedLoading = true) }
         // Counted before the old lookup is cancelled: on the immediate main dispatcher its end
         // can run inside cancel(), and must then see that it was replaced.
@@ -664,6 +699,7 @@ class PlanViewModel(
         /** A position older than this is not where the walker is: not a start, not shown. */
         const val FIX_MAX_AGE_MS = 120_000L
         const val STOP_TIMEOUT_MS = 5_000L
+        private val NO_STONES = RouteStones(null, emptyList())
 
         /** The slider re-plans once it has rested this long (docs/SPEC.md, flow A). */
         const val REPLAN_DEBOUNCE_MS = 400L
