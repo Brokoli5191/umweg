@@ -15,7 +15,9 @@ import androidx.compose.ui.unit.LayoutDirection
  * the layout's. So the type roles align to the layout's start edge ([startAlign]): the app's own
  * texts, names and titles stand where the rest of the screen starts. A data paragraph that is
  * read line by line (a place's description, a license text) asks for TextAlign.Start, its own
- * start: there its lines begin, also when it is not in the layout's direction.
+ * start: there its lines begin, also when it is not in the layout's direction. It also fills
+ * the width it is given: an alignment places the lines only inside the text's box, and the box
+ * of a paragraph of one line is as wide as its text, at the layout's start.
  */
 
 /** The layout's start edge as a text alignment: left, and right in a right-to-left layout. */
