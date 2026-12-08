@@ -304,11 +304,11 @@ class WalkMapButtonsTest {
         assertTrue("$case: the \"i\" ($icon) is under the banner (to ${banner.bottom}, its surface ${BANNER_MARGIN} dp less)", icon.top >= banner.bottom - BANNER_MARGIN * d - SLACK)
         assertFalse("$case: the \"i\" ($icon) is under the bar ($bar)", icon meets bar)
         if (card != null) assertFalse("$case: the \"i\" ($icon) is under the card ($card)", icon meets card)
-        val rail = one(hasContentDescription(string(R.string.nav_progress)))!!.boundsInRoot
+        val rail = shownRail()?.boundsInRoot
         val others = if (overTheEdges) {
-            barTexts() + bannerTexts() + listOf("the rail" to rail)
+            barTexts() + bannerTexts() + listOfNotNull(rail?.let { "the rail" to it })
         } else {
-            listOfNotNull("the banner" to banner, "the bar" to bar, card?.let { "the card" to it }, "the rail" to rail)
+            listOfNotNull("the banner" to banner, "the bar" to bar, card?.let { "the card" to it }, rail?.let { "the rail" to it })
         }
         for ((other, r) in others) assertFalse("$case: the \"i\"'s target ($target) meets $other ($r)", target meets r)
     }
@@ -340,7 +340,7 @@ class WalkMapButtonsTest {
         assertButtonsWhole(case, buttons, widthDp, heightDp, bars)
         val banner = one(hasTestTag(BannerTag))!!.boundsInRoot
         val bar = one(hasTestTag(BarTag))!!.boundsInRoot
-        val rail = one(hasContentDescription(string(R.string.nav_progress)))!!.boundsInRoot
+        val rail = shownRail()?.boundsInRoot
         // The card as it is drawn: inside its place, which keeps the end bar's inset beside it.
         val cardBox = shownCard()?.boundsInRoot
         // The map's room ends where the card's place starts; where no card is placed, at the bar's top.
@@ -350,7 +350,7 @@ class WalkMapButtonsTest {
         val others = listOfNotNull(
             "the banner" to banner,
             "the bar" to bar,
-            "the rail" to rail,
+            rail?.let { "the rail" to it },
             cardBox?.let { "the card" to it },
             "the attribution's \"i\"" to target,
             text?.let { "the attribution" to it },
@@ -359,6 +359,18 @@ class WalkMapButtonsTest {
             for ((other, r) in others) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
         }
         assertAttributionLeadsTheButtons(case, widthDp, heightDp, bars, direction, buttons, overTheEdges = false)
+    }
+
+    /** The rail where it is shown (placed). A rail not placed is neither drawn nor read. */
+    private fun shownRail(): SemanticsNode? = one(hasContentDescription(string(R.string.nav_progress)))?.takeIf { it.layoutInfo.isPlaced }
+
+    /**
+     * The rail is read only where it is drawn: in no more height than a stop's glyph it draws
+     * nothing, and with no height at all it is not read either.
+     */
+    private fun assertRailReadOnlyWhereDrawn(case: String) {
+        val height = (shownRail() ?: return).size.height / density
+        assertFalse("$case: the rail is read, but $height dp tall, no taller than a stop's glyph ($RAIL_GLYPH dp), it is not drawn", height > 0 && height <= RAIL_GLYPH)
     }
 
     /** The card where it is shown (placed), by the label it says first. A card not placed is neither drawn nor read. */
@@ -534,6 +546,7 @@ class WalkMapButtonsTest {
                             }
                             assertCardAtItsLeastOrNotAtAll("$case [$fit]", card)
                             assertBarAndTitleWhole("$case [$fit]", fit, card)
+                            assertRailReadOnlyWhereDrawn("$case [$fit]")
                         }
                     }
                 }
@@ -953,6 +966,9 @@ class WalkMapButtonsTest {
 
         /** What the walk keeps for its rail at the start edge, in dp: the map's content padding there. */
         const val RAIL_ROOM = 32f
+
+        /** A stop's glyph on the rail, in dp: the rail draws nothing in no more height than that. */
+        const val RAIL_GLYPH = 16f
 
         /** The card's least, in dp: its 56 dp picture with 12 dp of its paper and a margin of [CARD_MARGIN] above and below. */
         const val CARD_LEAST = 96f

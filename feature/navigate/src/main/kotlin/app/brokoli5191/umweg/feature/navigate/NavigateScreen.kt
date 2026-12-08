@@ -707,6 +707,7 @@ private object BannerTextsPolicy : MeasurePolicy {
 /**
  * The walk as a thin line from the start (bottom) to the destination (top): the part walked in
  * pen, the rest dimmed, the stops as small glyphs (muted once passed), the walker as a dot.
+ * Where it gets no more height than a stop's glyph, it is not placed: neither drawn nor read.
  */
 @Composable
 private fun ProgressRail(stops: List<RailStop>, walked: Float, modifier: Modifier = Modifier) {
@@ -715,34 +716,44 @@ private fun ProgressRail(stops: List<RailStop>, walked: Float, modifier: Modifie
     val description = stringResource(R.string.nav_progress)
     // The places passed, not the percentage: that changes with every fix and TalkBack would keep talking.
     val passed = if (stops.isEmpty()) null else pluralStringResource(R.plurals.nav_progress_state, stops.size, stops.count { it.reached }, stops.size)
-    Canvas(
-        modifier
-            .width(RailWidth)
-            .semantics {
-                contentDescription = description
-                if (passed != null) stateDescription = passed
-            },
-    ) {
-        val x = size.width / 2
-        val glyph = Glyph.MarkerRailStop.size.toPx()
-        val top = glyph / 2
-        val bottom = size.height - glyph / 2
-        if (bottom <= top) return@Canvas
-        fun y(fraction: Float) = bottom - fraction * (bottom - top)
-        val here = Offset(x, y(walked))
-        // A paper halo keeps the line readable over any part of the map.
-        drawLine(colors.paper.copy(alpha = HALO_ALPHA), Offset(x, top), Offset(x, bottom), strokeWidth = 7.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(colors.penDim, Offset(x, top), here, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(colors.pen, here, Offset(x, bottom), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-        for (stop in stops) {
-            translate(left = x - glyph / 2, top = y(stop.fraction) - glyph / 2) {
-                with(stopGlyph) {
-                    draw(Size(glyph, glyph), colorFilter = ColorFilter.tint(if (stop.reached) colors.inkMuted else colors.pen))
+    Layout(
+        content = {
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .semantics {
+                        contentDescription = description
+                        if (passed != null) stateDescription = passed
+                    },
+            ) {
+                val x = size.width / 2
+                val glyph = Glyph.MarkerRailStop.size.toPx()
+                val top = glyph / 2
+                val bottom = size.height - glyph / 2
+                fun y(fraction: Float) = bottom - fraction * (bottom - top)
+                val here = Offset(x, y(walked))
+                // A paper halo keeps the line readable over any part of the map.
+                drawLine(colors.paper.copy(alpha = HALO_ALPHA), Offset(x, top), Offset(x, bottom), strokeWidth = 7.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(colors.penDim, Offset(x, top), here, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(colors.pen, here, Offset(x, bottom), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                for (stop in stops) {
+                    translate(left = x - glyph / 2, top = y(stop.fraction) - glyph / 2) {
+                        with(stopGlyph) {
+                            draw(Size(glyph, glyph), colorFilter = ColorFilter.tint(if (stop.reached) colors.inkMuted else colors.pen))
+                        }
+                    }
                 }
+                drawCircle(colors.paper, radius = 8.dp.toPx(), center = here)
+                drawCircle(colors.pen, radius = 5.dp.toPx(), center = here)
             }
+        },
+        modifier = modifier.width(RailWidth),
+    ) { measurables, constraints ->
+        val placeable = measurables.single().measure(constraints)
+        layout(placeable.width, placeable.height) {
+            // Not placed, it is neither drawn nor read: a screen reader says only what can be seen.
+            if (placeable.height > Glyph.MarkerRailStop.size.toPx()) placeable.place(0, 0)
         }
-        drawCircle(colors.paper, radius = 8.dp.toPx(), center = here)
-        drawCircle(colors.pen, radius = 5.dp.toPx(), center = here)
     }
 }
 
