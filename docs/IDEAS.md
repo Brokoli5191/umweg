@@ -151,20 +151,15 @@ the owner decides.
   plan takes 1.9 s. Loading the cells around the position while the destination is typed would
   bring walks that start where one stands close to that, at the cost of a download each time
   the app opens somewhere it has not been in the last seven days.
-- **Parks as part of the walk.** A park is one place among the others, at the centre Overpass
-  gives for it and with the lowest weight (0.7), and the planner picks stops by worth per extra
-  distance. On the places of the recorded walks (`LiveWalksTest`), cut into walks of 1.2 to
-  2.4 km and planned with detours of 15 to 80 %, 2 of 144 plans had a park among their stops,
-  although 143 had a park in their corridor. A via point inside a park near the direct line put
-  10 to 46 % of the walk into the park for 2 to 12 % more length (five walks in Vienna,
-  2026-12-07), far more than the costing options do where a park lies beside the way rather
-  than on it. A park could enter a walk as a tree-lined stretch does, by two waypoints where the
-  walk goes in and out (from its outline, `out geom` or `out bb`, which makes the Overpass answer
-  bigger); a short walk could keep one stop for the best park in reach; or a park's worth could
-  grow with its size. None of these needs another router call.
 - **Parks at night.** Since 1.2.0 walks lean towards footways, and so into parks, also when a
   park is closed. Valhalla does not read `opening_hours`, and it obeys `access:conditional` only
   for a request with a `date_time`: asked for 23:30, it still sent a walk 46 % through the
   Augarten (2026-12-07), which its `opening_hours` in OSM close at 17:30 from November to
-  February. The places query already brings a park's tags; with its outline (`out geom`), a park
-  closed at the time of the walk could go to Valhalla as an `exclude_polygons` ring.
+  February. The planner keeps its stops out of a park that may be closed (docs/SPEC.md,
+  section 5), and the places query brings the park's outline: a park closed at the time of the
+  walk could also go to Valhalla as an `exclude_polygons` ring, so that the way between two
+  stops keeps out of it too.
+- **Opening hours with holidays and the sun.** 4 of the 23 named parks with `opening_hours` around
+  the recorded walks (2026-12-08) use `PH` or `sunset`, which the app does not read, so they are
+  never stops. A list of public holidays in the city pack, and sunrise and sunset worked out
+  for the date and the place, would make them readable.

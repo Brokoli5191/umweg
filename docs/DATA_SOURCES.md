@@ -94,7 +94,9 @@ gets no request from the app until that time has passed (at most an hour;
   next step waits for that answer rather than for the pacing: the walk through the stops, and
   the direct walk when the places still have to be loaded.
   Valhalla does not read `opening_hours`, so a walk can lead through a park that is closed at
-  the time (docs/IDEAS.md, "Parks at night").
+  the time. The planner keeps its stops out of a park that may be closed (docs/SPEC.md,
+  section 5), but the walk between two stops can still cross one (docs/IDEAS.md, "Parks at
+  night").
 - The FOSSGIS instance takes at most 10 locations a request and answers more with HTTP 400,
   error 150 ("Exceeded max locations: 10", seen on 2026-12-04). So a walk has at most 8
   waypoints between start and destination (`WanderPlanner.MAX_WAYPOINTS`). A tree-lined
@@ -132,6 +134,24 @@ gets no request from the app until that time has passed (at most an hour;
   the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
   areas of the active city packs that have a tree inventory: cells wholly inside such an area
   are not asked for, and the OSM trees that fall inside one are dropped.
+- Parks come with their ground. The places query has two more outputs: named parks mapped as
+  ways (`out tags geom`) and as relations (`out geom`: a multipolygon with its member ways and
+  their points), each with the output limit of its own; a park mapped as a point stays one.
+  Overpass does not cut that geometry to the box (checked on `maps.mail.ru`, 2026-12-08), so a
+  park that reaches into a block comes whole. The app joins member ways into rings (a point is
+  in the park if it lies inside an odd number of them), leaves out the points that lie within
+  1 m of the outline without them, and keeps `opening_hours`. A park that is also a monument
+  (`heritage`, `historic`) comes in the places output too, with its middle; the one with the
+  ground stays. In the box of the recorded walks (66 km² of Vienna, 2026-12-08), the 302 named
+  parks' ground takes their part of the answer from about 68 KB to 448 KB (as compact JSON;
+  10,012 points); simplified and stored as polylines it is 22 KB. A place cached before 1.2.0 has no
+  ground and counts as before until it is 7 days old.
+- Opening hours (`OpeningHours`): only what can be read for sure is read (`24/7`, months,
+  weekdays, times, `off`/`closed`, as <https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification>
+  writes them); anything else (public holidays, sunrise and sunset, fallbacks, comments) means
+  possibly closed. In that box 23 of the 302 named parks had the tag on 2026-12-08, and 4 of
+  those use `PH` or `sunset`, so they are never stops. The phone's own clock and time zone stand for the
+  park's.
 - Stumbling stones (`memorial=stolperstein`) at one address become one place, never a stop, shown only within 15 m of the route. The address comes
   from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
   `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
@@ -162,8 +182,9 @@ gets no request from the app until that time has passed (at most an hour;
   back-off, so the next load asks again. "Try again" on the plan screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
-  2026-12-04 from another public instance running the same software (`maps.mail.ru`,
-  Overpass 0.7.62.4). The app never calls that instance. **Domain to allow for live checks:
+  2026-12-04 (the parks of `overpass_places_parks_volksgarten.json` on 2026-12-08, and those
+  around the recorded walks in `core/wander/src/test/resources/live/parks.json`) from another
+  public instance running the same software (`maps.mail.ru`, Overpass 0.7.62.4). The app never calls that instance. **Domain to allow for live checks:
   `overpass-api.de`.**
 
 ## Wikipedia / Wikimedia
