@@ -134,8 +134,9 @@ gets no request from the app until that time has passed (at most an hour;
   cells, so a dense center is not cut off on one side. A city source whose answer says how
   many features match (WFS `numberMatched`, GeoServer `totalFeatures`) is asked straight away
   in as many parts as that count needs. A source is not asked again for 3 minutes after one of
-  its requests failed after 10 s or more (a timeout; each request is timed, not the whole load)
-  or was answered with HTTP 429, 503 or 504 (the server is busy), however fast; the cache
+  its requests failed after 10 s or more (a timeout; each request is timed on its own, from
+  when the HTTP client lets it go, not the whole load nor a wait behind other requests to the
+  same server) or was answered with HTTP 429, 503 or 504 (the server is busy), however fast; the cache
   answers meanwhile. Any other failure that comes at once (no network for a moment) starts no
   back-off, so the next load asks again. "Try again" on the plan screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in

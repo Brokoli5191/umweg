@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.fixture
 import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
+import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.PoiSource
@@ -29,6 +30,7 @@ import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +40,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -642,6 +646,39 @@ class PoiRepositoryTest {
         assertFalse(loaded.failed)
         assertEquals(3, source.attempts.size)
         assertEquals(1, loaded.batch.places.size)
+    }
+
+    @Test
+    fun aWaitInTheHttpClientsQueueIsNoPartOfARequestsTime() = runTest {
+        // The client sends one call to a host at a time. The first block's request takes 1 s,
+        // 12 s on a monotonic clock that runs 12 times faster; the second waits for it in the
+        // client's queue and then fails at once. That is no slow failure: no back-off.
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse.Builder().code(200).body("{}").headersDelay(1_000, TimeUnit.MILLISECONDS).build())
+            server.enqueue(MockResponse.Builder().code(500).build())
+            server.enqueue(MockResponse.Builder().code(200).body("{}").build())
+            val client = OkHttpClient.Builder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 1 }).build()
+            val source = object : PoiSource {
+                override val id = "http"
+
+                override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+                    client.fetch(Request.Builder().url(server.url("/")).build()).successBody("test")
+                    return PoiBatch.Empty
+                }
+            }
+            val fast = PoiRepository(database.dao(), clock = { now }, ticker = { System.nanoTime() / 83_333 }, maxBlockCells = 1)
+            val twoCells = BoundingBox(south = 48.2035, west = 16.3720, north = 48.2065, east = 16.3880)
+            assertTrue(fast.load(source, twoCells, listOf("de")).failed)
+            assertEquals(2, server.requestCount)
+            // Asked again at once.
+            val again = fast.load(source, twoCells, listOf("de"))
+            assertEquals(3, server.requestCount)
+            assertFalse(again.failed)
+        } finally {
+            server.close()
+        }
     }
 
     /**

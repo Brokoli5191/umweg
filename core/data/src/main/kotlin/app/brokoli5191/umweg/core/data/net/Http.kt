@@ -1,6 +1,8 @@
 package app.brokoli5191.umweg.core.data.net
 
 import java.io.IOException
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +10,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Dispatcher
+import okhttp3.EventListener
 import okhttp3.Request
 import okhttp3.Response
 
@@ -44,12 +48,15 @@ class QueryTooBigException(message: String) : SourceUnavailableException(message
  * Everything that touches the response happens on [io], closing it included: closing a body that
  * was not read to the end reads the rest from the socket, which the main thread must not do. So
  * the call is awaited on [io] too, and a response that arrives as the caller is cancelled is
- * closed there, not on the caller's thread.
+ * closed there, not on the caller's thread. A [CallTimes] in the caller's context is told when
+ * the call left the client's queue and when it ended.
  */
 internal suspend fun Call.Factory.fetch(request: Request, io: CoroutineDispatcher = Dispatchers.IO): HttpResult =
     withContext(io) {
+        val call = newCall(request)
+        coroutineContext[CallTimes]?.let { call.addEventListener(it.listener) }
         // No suspension between the call's answer and the read: the response is always closed.
-        newCall(request).await().use { response ->
+        call.await().use { response ->
             HttpResult(response.code, response.body.string(), response.receivedResponseAtMillis - response.sentRequestAtMillis)
         }
     }
@@ -67,4 +74,51 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { conti
             }
         },
     )
+}
+
+/**
+ * How long the HTTP calls made in a coroutine with this in its context took on their own: from
+ * the start of a call, or from when it left the client's queue if it had to wait there behind
+ * other calls to the same host, to its end. By [ticker], milliseconds on a monotonic clock.
+ */
+internal class CallTimes(private val ticker: () -> Long) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<CallTimes>
+
+    @Volatile
+    private var started: Long? = null
+
+    @Volatile
+    private var ended: Long? = null
+
+    /** The time of the last call that ended since [clear]; null if none did. */
+    fun millis(): Long? {
+        val start = started ?: return null
+        val end = ended ?: return null
+        return end - start
+    }
+
+    fun clear() {
+        started = null
+        ended = null
+    }
+
+    val listener: EventListener = object : EventListener() {
+        override fun callStart(call: Call) {
+            started = ticker()
+            ended = null
+        }
+
+        // Only a call that waited in the queue gets this, as it leaves it.
+        override fun dispatcherQueueEnd(call: Call, dispatcher: Dispatcher) {
+            started = ticker()
+        }
+
+        override fun callEnd(call: Call) {
+            ended = ticker()
+        }
+
+        override fun callFailed(call: Call, ioe: IOException) {
+            ended = ticker()
+        }
+    }
 }
