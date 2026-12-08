@@ -13,6 +13,7 @@ import androidx.core.view.doOnLayout
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.math.roundToInt
+import kotlin.random.Random
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -69,9 +70,11 @@ class UmwegMapState internal constructor(
 
     /**
      * The revision of the plan's route drawn in already (see [MapOverlay.routeRevision]), with
-     * [revealedRoute]: a view model made again after the process ended counts from the start.
+     * [revealedRoute]. Saved, but not across the end of the process: the view model made again
+     * then counts its revisions from the start, and its first route is drawn in.
      */
     internal var revealedRevision: Int? = restoredRevealedRevision
+        private set
 
     /**
      * True from an animated move asked for until the camera has come to rest there, or the flight
@@ -86,6 +89,19 @@ class UmwegMapState internal constructor(
 
     /** The stops that popped in already. */
     internal var shownStops: Set<String> = restoredShownStops
+
+    /**
+     * Whether the plan's [route] of [revision] is to be drawn in: one with a line that this map
+     * has not drawn in, nor one before it in this process. Counted as drawn in from now on, so a
+     * draw-in cut short (the theme changed, the map was made again) is not started again.
+     */
+    internal fun drawIn(revision: Int, route: List<LatLon>): Boolean {
+        val key = route.hashCode()
+        if (route.size < 2 || (revision == revealedRevision && key == revealedRoute)) return false
+        revealedRevision = revision
+        revealedRoute = key
+        return true
+    }
 
     /** Content padding in px (left, top, right, bottom), kept up to date by [UmwegMap]. */
     private var padding = IntArray(4)
@@ -240,7 +256,13 @@ class UmwegMapState internal constructor(
         private const val MIN_SPAN_DEGREES = 1e-5
         private const val MIN_VISIBLE_FRACTION = 0.25f
 
-        /** Saved as a list of plain values: the camera (lat, lon, zoom or nulls), the rest (the last one added in 1.2.0). */
+        /** Tells this process from the ones before it: see [revealedRevision]. */
+        private val ProcessToken = Random.nextLong()
+
+        /**
+         * Saved as a list of plain values: the camera (lat, lon, zoom or nulls), the rest (the
+         * last two added in 1.2.0: the revision drawn in, and the process that drew it).
+         */
         internal val Saver: Saver<UmwegMapState, ArrayList<Any?>> = Saver(
             save = { state ->
                 val camera = state.camera
@@ -252,6 +274,7 @@ class UmwegMapState internal constructor(
                     state.revealedRoute,
                     ArrayList(state.shownStops),
                     state.revealedRevision,
+                    ProcessToken,
                 )
             },
             restore = { saved ->
@@ -264,7 +287,7 @@ class UmwegMapState internal constructor(
                     restoredLastMove = saved[3] as Int?,
                     restoredRevealedRoute = saved[4] as Int?,
                     restoredShownStops = (saved[5] as List<String>).toSet(),
-                    restoredRevealedRevision = saved.getOrNull(6) as Int?,
+                    restoredRevealedRevision = (saved.getOrNull(6) as Int?).takeIf { saved.getOrNull(7) == ProcessToken },
                 )
             },
         )

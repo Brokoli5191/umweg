@@ -96,10 +96,38 @@ class UmwegMapStateTest {
     }
 
     @Test
-    fun thePlansRouteRevisionDrawnInIsSavedWithTheRoute() {
-        val state = shown().apply { revealedRevision = 3 }.restored()
+    fun aPlansRouteIsDrawnInOncePerRevision() {
+        val state = UmwegMapState()
+        assertTrue(state.drawIn(1, route))
+        // The map made again for it (the theme changed): there at once.
+        assertFalse(state.drawIn(1, route))
+        // The same walk planned again is a route that comes, and is drawn in again.
+        assertTrue(state.drawIn(2, route))
+        assertTrue(state.drawIn(3, otherRoute))
+        // No line, nothing to draw in.
+        assertFalse(state.drawIn(4, emptyList()))
+    }
+
+    @Test
+    fun aRouteDrawnInIsNotDrawnInAgainWhenTheScreenComesBack() {
+        val drawn = shown().apply { drawIn(3, route) }
+        val state = drawn.restored()
         assertEquals(3, state.revealedRevision)
+        assertFalse(state.drawIn(3, route))
+    }
+
+    @Test
+    fun afterTheProcessEndedTheFirstRouteIsDrawnInWhateverItsRevision() {
+        val drawn = shown().apply { drawIn(1, route) }
+        val saved = checkNotNull(with(UmwegMapState.Saver) { SaverScope { true }.save(drawn) })
+        // As a process before this one saved it: its token is another. The view model made again
+        // counts from the start, and its first route may well be the same, as revision 1.
+        saved[7] = (saved[7] as Long) + 1
+        val state = checkNotNull(UmwegMapState.Saver.restore(saved))
+        assertEquals(camera, state.camera)
         assertEquals(route.hashCode(), state.revealedRoute)
+        assertNull(state.revealedRevision)
+        assertTrue(state.drawIn(1, route))
     }
 
     @Test

@@ -259,10 +259,12 @@ fun UmwegMap(
         }
     } else {
         // The plan: each route that comes is drawn in by a pen, with its stops (see MapOverlay).
+        // Stops that change meanwhile (the stones, found just after their route) join the pen.
         val dashed = remember { DashedLine() }
-        LaunchedEffect(layers, revision, overlay.route, overlay.stops, overlay.baseline) {
+        val stops by rememberUpdatedState(overlay.stops)
+        LaunchedEffect(layers, revision, overlay.route, overlay.baseline) {
             val current = layers ?: return@LaunchedEffect
-            drawPlanRoute(current, overlay, revision, state, dashed)
+            drawPlanRoute(current, overlay.route, overlay.baseline, { stops }, revision, state, dashed)
         }
     }
     // The attribution text counts its five seconds while it can be seen: the map drawn and
@@ -465,41 +467,64 @@ private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutin
 }
 
 /**
- * The plan's route (see [MapOverlay.routeRevision]). No route, or a revision drawn in before, as it
- * is; a new one is hidden until the camera has come to rest, then drawn by the pen, its stops
- * popping in as the pen reaches them ([PenDrawIn]). When it is the direct walk shown dashed until
- * now, the dashed line stays until the pen has drawn over it.
+ * The plan's route (see [MapOverlay.routeRevision]). A new one is hidden until the camera has come
+ * to rest, then drawn by the pen ([drawWithPen]). No route, or a revision drawn in before, is
+ * shown as it is. Once it is there, the stops follow [stops] at once.
  */
-private suspend fun drawPlanRoute(layers: OverlayLayers, overlay: MapOverlay, revision: Int, state: UmwegMapState, dashed: DashedLine) {
-    val route = overlay.route
-    val stops = overlay.stops
-    val key = route.hashCode()
-    if (route.size < 2 || (revision == state.revealedRevision && key == state.revealedRoute)) {
-        dashed.show(layers, overlay.baseline)
+private suspend fun drawPlanRoute(
+    layers: OverlayLayers,
+    route: List<LatLon>,
+    baseline: List<LatLon>,
+    stops: () -> List<MapStop>,
+    revision: Int,
+    state: UmwegMapState,
+    dashed: DashedLine,
+) {
+    if (state.drawIn(revision, route)) {
+        drawWithPen(layers, route, baseline, stops, state, dashed)
+    } else {
         layers.setRoute(route)
         layers.setReveal(1f)
-        layers.setStops(stops)
-        return
     }
-    // Counted as drawn in from here on: interrupted (the theme changed, the map was made again),
-    // it is simply there.
-    state.revealedRevision = revision
-    state.revealedRoute = key
-    val kept = if (overlay.baseline.isEmpty() && dashed.path == route) dashed.path else overlay.baseline
+    dashed.show(layers, baseline)
+    snapshotFlow(stops).collect { layers.setStops(it) }
+}
+
+/**
+ * Draws [route] with the pen once the camera has come to rest, its [stops] popping in as the pen
+ * reaches them ([PenDrawIn]); stops that change meanwhile join in, at the time the pen has got to.
+ * When the route is the direct walk shown dashed until now, the dashed line stays until the pen
+ * has drawn over it.
+ */
+private suspend fun drawWithPen(
+    layers: OverlayLayers,
+    route: List<LatLon>,
+    baseline: List<LatLon>,
+    stops: () -> List<MapStop>,
+    state: UmwegMapState,
+    dashed: DashedLine,
+) {
+    val kept = if (baseline.isEmpty() && dashed.path == route) dashed.path else baseline
     val scale = motionScale()
-    val pen = PenDrawIn(route, stops, animate = scale > 0f)
+    var drawn = stops()
+    var pen = PenDrawIn(route, drawn, animate = scale > 0f)
     layers.setRoute(route)
-    fun show(frame: PenFrame) {
+    fun show(elapsedMillis: Float): Boolean {
+        val now = stops()
+        if (now != drawn) {
+            drawn = now
+            pen = PenDrawIn(route, now, animate = scale > 0f)
+        }
+        val frame = pen.frame(elapsedMillis)
         layers.setReveal(frame.reveal)
-        layers.setStops(stops.filter { it.id in frame.pops }) { id -> frame.pops[id] ?: 1f }
-        dashed.show(layers, if (frame.done) overlay.baseline else kept)
+        layers.setStops(drawn.filter { it.id in frame.pops }) { id -> frame.pops[id] ?: 1f }
+        dashed.show(layers, if (frame.done) baseline else kept)
+        return !frame.done
     }
     // With the system's animations off, the first frame is the whole route with its stops.
-    val first = pen.frame(0f)
-    show(first)
-    if (first.done) return
+    if (!show(0f)) return
     awaitCamera(state)
-    everyFrame(scale) { elapsed -> !pen.frame(elapsed).also(::show).done }
+    everyFrame(scale, ::show)
 }
 
 /**

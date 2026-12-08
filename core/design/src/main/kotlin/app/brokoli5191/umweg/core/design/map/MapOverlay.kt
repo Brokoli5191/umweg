@@ -12,7 +12,8 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
  * @property routeRevision counts the routes put into [route] (the plan's), so that each one that
  *   comes is drawn in once, also one that is the same as the route before it: once the camera has
  *   come to rest, a pen draws it from the start to the destination and [stops] pop in as it
- *   reaches them; the dashed [baseline] it replaces stays until the pen has drawn over it. A map
+ *   reaches them (stops that change while it draws join in); the dashed [baseline] it replaces
+ *   stays until the pen has drawn over it. A map
  *   made again for a revision it has drawn in (the screen came back, the device turned, the theme
  *   changed) shows it at once. Null (the walk): a new [route] is drawn in at once, and new [stops]
  *   pop in one after another.
