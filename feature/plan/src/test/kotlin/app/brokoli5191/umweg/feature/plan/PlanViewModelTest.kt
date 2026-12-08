@@ -575,6 +575,117 @@ class PlanViewModelTest {
         assertEquals(3, vm.state.value.routeRevision)
     }
 
+    // What the map is given while a walk is planned again, and around it (see PlanOverlayTest).
+
+    @Test
+    fun aReplanTakesTheWalkAndItsStopsOffTheMapAndShowsTheDirectWalk() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        val last = vm.state.value
+        assertEquals(listOf("osm:statue"), last.stops.map { it.id })
+
+        vm.onDetourChange(3)
+        runCurrent()
+        val replanning = vm.state.value
+        assertTrue(replanning.replanning)
+        // The numbers stay, for the faded summary; the stops leave at once; the direct walk shows, dashed.
+        assertEquals(last.route, replanning.route)
+        assertTrue(replanning.stops.isEmpty())
+        assertEquals(listOf(Here, There), replanning.baseline)
+        assertEquals(last.routeRevision, replanning.routeRevision)
+
+        advanceUntilIdle()
+        assertFalse(vm.state.value.replanning)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(last.routeRevision + 1, vm.state.value.routeRevision)
+    }
+
+    @Test
+    fun aReplanOfTheDirectWalkShowsItDashedToo() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        planned(vm)
+        // Nothing to visit: the direct walk itself, solid, with no dashed line under it.
+        assertTrue(vm.state.value.baseline.isEmpty())
+
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        assertEquals(listOf(Here, There), vm.state.value.baseline)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.baseline.isEmpty())
+    }
+
+    @Test
+    fun aFailedReplanLeavesTheDirectWalkDashedWithoutARouteOrStops() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        router.answer = { waypoints ->
+            if (waypoints.size > 2) throw RoutingException(RoutingException.Reason.Unavailable, "offline")
+            walked(waypoints)
+        }
+        vm.onDetourChange(3)
+        advanceUntilIdle()
+        val failed = vm.state.value
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), failed.route)
+        assertFalse(failed.replanning)
+        assertTrue(failed.stops.isEmpty())
+        assertEquals(listOf(Here, There), failed.baseline)
+    }
+
+    @Test
+    fun theSliderMovedAgainBeforeTheWalkCameKeepsTheMapClearUntilTheLastOneComes() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        val first = vm.state.value
+        places.findMillis = 1_000
+        vm.onDetourChange(3)
+        advanceTimeBy(PlanViewModel.REPLAN_DEBOUNCE_MS + 500)
+        // The places for 50 % are on their way when the slider moves on.
+        vm.onDetourChange(4)
+        runCurrent()
+        val waiting = vm.state.value
+        assertTrue(waiting.replanning)
+        assertTrue(waiting.stops.isEmpty())
+        assertEquals(listOf(Here, There), waiting.baseline)
+        assertEquals(first.routeRevision, waiting.routeRevision)
+
+        advanceUntilIdle()
+        // One route has come, the last one asked for.
+        assertEquals(first.routeRevision + 1, vm.state.value.routeRevision)
+        assertFalse(vm.state.value.replanning)
+        assertEquals(4, vm.state.value.detourStop)
+    }
+
+    @Test
+    fun aNewDestinationWhileReplanningNeverBringsTheLastWalkBack() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        val last = vm.state.value.route
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+
+        // Every state, as a screen collecting them would get it: none may say the last walk is
+        // there again, which the map would draw at once (its revision was drawn in before).
+        val seen = mutableListOf<PlanUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { seen += it } }
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Zoo", LatLon(48.215, 16.36)))
+        advanceUntilIdle()
+        assertEquals("states with the last walk back on the map", 0, seen.count { it.route == last && !it.replanning })
+        val ready = vm.state.value.route as RouteState.Ready
+        assertEquals(LatLon(48.215, 16.36), ready.route.path.last())
+    }
+
     @Test
     fun anUnreachableRouterWhileWanderingCanBeRetried() = runTest(dispatcher) {
         places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))

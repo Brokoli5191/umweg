@@ -82,11 +82,13 @@ sealed interface RouteState {
  * @property askForLocation the screen should ask for the location permission now.
  * @property detourStop index into the detour levels of the detour control.
  * @property baseline the direct walk, drawn as a thin dashed line while the route takes a
- *   detour or is being planned.
+ *   detour or is being planned, also planned again.
  * @property replanning a new walk is on its way for the same start and destination: the detour
  *   changed, a category was switched, or the places are tried again. True from the change on,
- *   the slider's rest included; [route] is the last walk until then. It turns false in the
- *   same update that brings the new route (or the failure, or the end of the plan).
+ *   the slider's rest included; [route] is the last walk until then, for its numbers: the map
+ *   no longer shows it, nor its [stops] (there are none meanwhile), only the [baseline]. It
+ *   turns false in the same update that brings the new route (or the failure,
+ *   or the end of the plan).
  * @property routeRevision counts the routes put into [route], the first walk of a plan and
  *   every one planned again, also when a new route is the same as the one before: a new
  *   value says a route has come. A new plan does not count it back.

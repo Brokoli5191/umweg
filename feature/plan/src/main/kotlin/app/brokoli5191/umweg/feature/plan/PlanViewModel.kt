@@ -426,18 +426,24 @@ class PlanViewModel(
         detailsJob?.cancel()
         planned = null
         walk = null
-        local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null, selectedLoading = false) }
+        // The route goes with it: a re-plan's last walk would else be shown again, no longer being planned again.
+        local.update { it.copy(route = RouteState.Idle, baseline = emptyList(), replanning = false, stops = emptyList(), selected = null, selectedLoading = false) }
     }
 
     /**
      * The walk through the stops for the current detour. After a detour change, waits for the
-     * slider to rest. While [replanning], the last plan stays on the map until the new one is
-     * there, and cannot be started.
+     * slider to rest. While [replanning], the last plan's numbers stay, and it cannot be started;
+     * its route and stops leave the map, which shows the direct walk, dashed, until the new one
+     * is there.
      */
     private fun wander(debounce: Boolean, replanning: Boolean = debounce) {
         wanderJob?.cancel()
         val planned = planned ?: return
-        if (replanning) local.update { it.copy(replanning = it.route is RouteState.Ready) }
+        if (replanning) {
+            local.update {
+                if (it.route is RouteState.Ready) it.copy(replanning = true, baseline = planned.baseline.path, stops = emptyList()) else it.copy(replanning = false)
+            }
+        }
         wanderJob = viewModelScope.launch {
             if (debounce) delay(REPLAN_DEBOUNCE_MS)
             val detour = DetourPercents[local.value.detourStop] / 100.0
