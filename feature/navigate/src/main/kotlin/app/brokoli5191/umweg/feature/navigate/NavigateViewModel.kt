@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,18 +57,24 @@ class NavigateViewModel(
     /** Counts the details lookups, so one that was replaced does not end the loading of the next. */
     private var detailsRequest = 0
 
+    /** The stumbling [stones] found on [route], the path they were looked for on (null: none looked for yet). */
+    private class RouteStones(val route: List<LatLon>?, val stones: List<Poi>)
+
     /**
      * The stumbling stones on the route, found once per route (a re-route is another one) off the
-     * main thread; they are always on the map, whether the eye is on or not.
+     * main thread. It starts with none, so the screen does not wait for the first search, and
+     * each result says which route it is for: the screen uses it only while that route is the
+     * current one.
      */
-    private val stones: Flow<List<Poi>> = session.state
+    private val stones: Flow<RouteStones> = session.state
         .map { (it as? NavigationState.Walking)?.let { walking -> walking.walk.others to walking.route.path } }
         .distinctUntilChanged { a, b -> a?.first === b?.first && a?.second === b?.second }
-        .map { found -> found?.let { (others, route) -> stonesOnRoute(others, route) }.orEmpty() }
+        .map { found -> if (found == null) NO_STONES else RouteStones(found.second, stonesOnRoute(found.first, found.second)) }
         .flowOn(compute)
+        .onStart { emit(NO_STONES) }
 
     val state: StateFlow<NavigateUiState> = combine(session.state, local, stones, ::uiState)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), uiState(session.state.value, local.value, emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), uiState(session.state.value, local.value, NO_STONES))
 
     init {
         // A new walk starts with a clean screen.
@@ -135,7 +142,7 @@ class NavigateViewModel(
         }
     }
 
-    private fun uiState(navigation: NavigationState, local: Local, stonesOnRoute: List<Poi>): NavigateUiState = when (navigation) {
+    private fun uiState(navigation: NavigationState, local: Local, found: RouteStones): NavigateUiState = when (navigation) {
         NavigationState.Idle -> NavigateUiState(selected = local.selected, selectedLoading = local.selectedLoading)
         is NavigationState.Arrived -> NavigateUiState(
             route = navigation.walk.plan.route.path,
@@ -148,6 +155,7 @@ class NavigateViewModel(
         )
         is NavigationState.Walking -> {
             val progress = navigation.progress
+            val stonesOnRoute = if (found.route === navigation.route.path) found.stones else emptyList()
             val remainingSeconds = progress?.remainingSeconds ?: navigation.route.durationSeconds
             // Stops already on the rail, from this route or one left behind, are not "others".
             val onRoute = (navigation.stops + navigation.behind).map { it.poi.id }.toSet()
@@ -188,6 +196,7 @@ class NavigateViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
+        private val NO_STONES = RouteStones(null, emptyList())
 
         /** Less extra time than this is no detour, as on the plan screen. */
         const val DIRECT_BELOW_SECONDS = 30.0
