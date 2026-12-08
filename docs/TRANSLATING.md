@@ -33,7 +33,10 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
 5. For a right-to-left language, check the `locale = "ar"` previews of each screen. Each
    paragraph runs in the direction of its first letter that has one (digits and signs have
    none), so a string that starts with a Latin word, or with a placeholder a Latin name can
-   fill, would run left to right: start it with a right-to-left mark, `\u200F`.
+   fill, would run left to right: start it with a right-to-left mark, `\u200F`. The other way
+   round, a left-to-right string that starts with a placeholder right-to-left text can fill,
+   such as a street name, would run right to left, in the app as in its notifications: start
+   it with a left-to-right mark, `\u200E`.
 6. The pseudo-locale previews (`en-rXA`, `ar-rXB`) show where longer or mirrored text breaks
    a layout. Debug builds carry both pseudo locales; with the developer options on, a device
    lists them among its languages as English (XA) and Arabic (XB).
