@@ -243,6 +243,19 @@ class WalkReadingOrderTest {
         listOf("map", "distance", "instruction", "card", "recenter", "eye", "time", "extra", "end"),
     )
 
+    /**
+     * With a gesture bar at font 1.8 the room between the banner and the bar is lower than the
+     * card's least, not than its smallest: the card takes all of it, its picture lower, with the
+     * buttons beside it, and TalkBack reads it in its place, after the banner and before the
+     * buttons, not first. No room is left for the rail.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun whereTheCardIsLowerThanItsLeastTalkBackReadsItInItsPlace() = assertReadAsShown(
+        800, 360, gesture16, 1.8f, card = true, short, "beside the card",
+        listOf("map", "distance", "instruction", "card", "recenter", "eye", "time", "extra", "end"),
+    )
+
     /** The room left between a two-line instruction and the bar is too low for the rail here: it is neither drawn nor read. */
     @Test
     @Config(qualifiers = "w640dp-h320dp")
@@ -252,8 +265,9 @@ class WalkReadingOrderTest {
     )
 
     /**
-     * Passing a stop where the buttons sit beside the bar, the card has no room for its least: it is
-     * not shown, so TalkBack does not read it either, neither first nor anywhere else.
+     * Passing a stop where the buttons sit beside the bar, the card has no room for its smallest (a
+     * touch target round one line of its title): it is not shown, so TalkBack does not read it
+     * either, neither first nor anywhere else.
      */
     @Test
     @Config(qualifiers = "w640dp-h320dp")
@@ -285,8 +299,8 @@ class WalkReadingOrderTest {
 
     /**
      * Passing a stop in a window too short for the buttons (a split screen), the card has no room
-     * either: it is not shown, nor read. Nor is the rail, which has no more height than a stop's
-     * glyph here.
+     * for its smallest either: it is not shown, nor read. Nor is the rail, which has no more height
+     * than a stop's glyph here.
      */
     @Test
     @Config(qualifiers = "w360dp-h320dp")

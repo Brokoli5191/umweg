@@ -283,8 +283,11 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  * card, the map's room. The banner gives up lines of its instruction only where the buttons would
  * otherwise cover text ([WalkFit.TooShort]). The bar may take everything below the banner and is
  * never cut while it fits there. The card and the bar take at most [BottomShare] of the window
- * together, so the bar is never cut for the card. The card shows at its least (its picture and one
- * line of its title) or not at all: below it, it would show neither, and as a button lower than a
+ * together, so the bar is never cut for the card; the card keeps its least (its whole picture and
+ * one line of its title) beyond that. Where the room between the banner and the bar is lower than
+ * the card's least, the card takes all of it, its picture lower, down to the card's smallest: its
+ * paper a whole touch target round one line of its title ([ThumbnailPolicy]). Lower than that the
+ * card shows not at all: it would show no whole line of its title, and as a button lower than a
  * touch target, which screen readers read out of turn (squeezed to no height, first of all), it
  * would only be in the way. Not placed, it is neither drawn nor read nor focused, and the buttons
  * sit as without it; a screen reader still opens the stop through the map's actions, and the card
@@ -298,7 +301,8 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  *   at the end); the margin above gives way first, then the one below. With a card they sit above
  *   it where their row fits above the card's least (its picture and one line of the title), and
  *   the card gives up its label, its category and the second line of its title, in that order,
- *   for them (see [PassingTexts]); else they sit beside it, at the end, and the card is narrower.
+ *   for them (see [PassingTexts]); else they sit beside it, at the end, and the card is narrower
+ *   (and lower than its least where the room is).
  * - [WalkFit.WholeBeside]: the bar is narrower and the buttons sit side by side beside it, where
  *   it holds every value whole there and is no taller than at the window's width, so nothing in
  *   it wraps more.
@@ -309,20 +313,20 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  *   line. Screen readers say the whole line after the time left, whatever the bar shows of it.
  * - [WalkFit.TooShort]: the window is too short for the banner, the bar's least and a row of
  *   buttons. The bar keeps its least, as wide as the window (no card shows here, a row being lower
- *   than its least). The buttons stay whole, at the end, in the middle of the room's height, and
- *   are drawn above the rest: what their row lacks of that height it takes from under the banner's
- *   text and from above the bar's first text alike, from the padding and the margin round the
- *   banner's surface and the bar's top padding, so it covers no text and no other target. Where the
- *   room is shorter than a row less those, the banner's instruction keeps only the lines that leave
- *   the room that tall, at least one, and ends the last of them with an ellipsis ([BannerTexts]);
- *   screen readers still say it whole. The bar's line and the card have given way before, so the
- *   bar then keeps its least, and the buttons sit beside it where it holds its values there
- *   ([WalkFit.LeastBeside]), else over the room's edges as above. Only where even one line leaves
- *   less (no window the tests sweep) does the row cover text: the banner's, never the bar's values
- *   or its end button. Of the windows the tests sweep, only those 320 dp tall come to this: a split
- *   screen from the normal text size, where the buttons stay over the room's edges, and a phone on
- *   its side at the largest text, under a two-line instruction and with a gesture bar, where the
- *   banner keeps one line of it and the buttons sit beside the bar.
+ *   than the card's smallest). The buttons stay whole, at the end, in the middle of the room's
+ *   height, and are drawn above the rest: what their row lacks of that height it takes from under
+ *   the banner's text and from above the bar's first text alike, from the padding and the margin
+ *   round the banner's surface and the bar's top padding, so it covers no text and no other target.
+ *   Where the room is shorter than a row less those, the banner's instruction keeps only the lines
+ *   that leave the room that tall, at least one, and ends the last of them with an ellipsis
+ *   ([BannerTexts]); screen readers still say it whole. The bar's line and the card have given way
+ *   before, so the bar then keeps its least, and the buttons sit beside it where it holds its
+ *   values there ([WalkFit.LeastBeside]), else over the room's edges as above. Only where even one
+ *   line leaves less (no window the tests sweep) does the row cover text: the banner's, never the
+ *   bar's values or its end button. Of the windows the tests sweep, only those 320 dp tall come to
+ *   this: a split screen from the normal text size, where the buttons stay over the room's edges,
+ *   and a phone on its side at the largest text, under a two-line instruction and with a gesture
+ *   bar, where the banner keeps one line of it and the buttons sit beside the bar.
  *
  * The map attribution's "i" (MapLibre's control, drawn under everything laid over the map) leads
  * the buttons wherever they go: its 48 dp target a gap before the first of them, beside the last
@@ -451,10 +455,14 @@ private fun WalkLayout(
         // What the card and the map's room share.
         val free = (barTop - top).coerceAtLeast(0)
 
-        val cardLeast = cardMeasurable.minIntrinsicHeight(width)
-        // At its least or not at all: below it the card has no room for its picture and a line of its title, and as a
-        // button lower than a touch target, read out of turn, it would only be in the way (see the KDoc above).
-        val cardShown = !shortened && cardLeast > 0 && free >= cardLeast
+        // The card's smallest: its paper a touch target round one line of its title, its picture lower (ThumbnailPolicy).
+        val cardSmallest = cardMeasurable.minIntrinsicHeight(width)
+        // Its least, with its whole picture: where the buttons go and what it keeps beyond the cap are decided on that.
+        val wholePicture = ThumbnailSize.roundToPx() + 2 * (CardPadding.roundToPx() + CardMargin.roundToPx())
+        val cardLeast = if (cardSmallest == 0) 0 else max(cardSmallest, wholePicture)
+        // Down to its smallest or not at all: below it the card has no room for a line of its title, and as a button lower
+        // than a touch target, read out of turn, it would only be in the way (see the KDoc above).
+        val cardShown = !shortened && cardSmallest > 0 && free >= cardSmallest
         // No bare row of buttons fits above the card at its least: they go beside the card.
         val besideCard = cardShown && (fit == WalkFit.Whole || fit == WalkFit.Part || fit == WalkFit.Least) && free - cardLeast < rowHeight
         val inRoom = fit != null && !besideBar && !besideCard
@@ -812,8 +820,9 @@ private fun OthersToggle(shown: Boolean, onChange: (Boolean) -> Unit) {
 /**
  * "You're passing": picture, title and category of the stop within reach; opens its sheet. With
  * little room (large text) the card gives up its label first, then the category, then the
- * title's second line ([PassingTexts]). Screen readers get the label, the whole title and the
- * category all the same.
+ * title's second line ([PassingTexts]), then the height of its picture, down to its smallest: its
+ * paper a whole touch target with one line of the title ([ThumbnailPolicy]). Screen readers get
+ * the label, the whole title and the category all the same.
  */
 @Composable
 private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -828,7 +837,7 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
         modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = CardMargin)
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
@@ -838,7 +847,7 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
                 liveRegion = LiveRegionMode.Polite
                 text = AnnotatedString(said)
             }
-            .padding(12.dp),
+            .padding(CardPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Thumbnail(stop)
@@ -858,8 +867,8 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
  * edge, in the height the card has. When they do not all fit, the label is left out first, then
  * the category; the title keeps what is left, at least one line (ellipsized). A text left out is
  * still measured, only not placed, and so not said by a screen reader: the card says all three
- * itself ([PassingCard]). The least height, one line of the title, is the [WalkLayout]'s measure
- * of how small the card may get.
+ * itself ([PassingCard]). The least height, one line of the title, and the picture's least
+ * ([ThumbnailPolicy]) make the card's smallest: how small [WalkLayout] lets the card get.
  */
 @Composable
 private fun PassingTexts(modifier: Modifier, content: @Composable () -> Unit) {
@@ -909,26 +918,60 @@ private object PassingTextsPolicy : MeasurePolicy {
         measurables.maxOf { it.maxIntrinsicWidth(height) }
 }
 
-/** The stop's picture once its license is known, else its category glyph. */
+/**
+ * The stop's picture once its license is known, else its category glyph. Given less height than
+ * its own, it is as wide and that much lower: it shows the middle of the picture, and the glyph
+ * smaller where it is lower than the glyph ([ThumbnailPolicy]).
+ */
 @Composable
 private fun Thumbnail(stop: Poi) {
     val colors = UmwegTheme.colors
     // A picture that fails to load gives way to the category glyph, as a place without one has.
     var failedUrl by remember(stop.id) { mutableStateOf<String?>(null) }
     val image = stop.image?.takeIf { it.license != null && it.url != failedUrl }
-    Box(
-        Modifier
-            .size(ThumbnailSize)
-            .clip(MaterialTheme.shapes.small)
-            .background(colors.paper),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (image != null && !LocalInspectionMode.current) {
-            WebPicture(image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize), onFailed = { failedUrl = image.url })
-        } else {
-            GlyphIcon(stop.category.glyph, contentDescription = null)
-        }
+    Layout(
+        content = {
+            Box(
+                Modifier
+                    .size(ThumbnailSize)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(colors.paper),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (image != null && !LocalInspectionMode.current) {
+                    WebPicture(image.url, contentDescription = null, modifier = Modifier.size(ThumbnailSize), onFailed = { failedUrl = image.url })
+                } else {
+                    GlyphIcon(stop.category.glyph, contentDescription = null)
+                }
+            }
+        },
+        measurePolicy = ThumbnailPolicy,
+    )
+}
+
+/**
+ * The picture in the height it is given, up to its own. Asked how low it can be (its minimum
+ * intrinsic height), it says as low as leaves the card's paper round it a whole [TouchTarget]:
+ * with one line of the title beside it, that is the card's smallest, below which [WalkLayout] does
+ * not show the card. Its other measures are the picture's own.
+ */
+private object ThumbnailPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val picture = measurables.single().measure(constraints)
+        return layout(picture.width, picture.height) { picture.placeRelative(0, 0) }
     }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        TouchTarget.roundToPx() - 2 * CardPadding.roundToPx()
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables.single().maxIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.single().minIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.single().maxIntrinsicWidth(height)
 }
 
 /**
@@ -1287,6 +1330,15 @@ private val MapButtonSize = 48.dp
 private val MapButtonMargin = 12.dp
 private val MapButtonGap = 12.dp
 private val ThumbnailSize = 56.dp
+
+/** Above and below the passing card's paper. */
+private val CardMargin = 8.dp
+
+/** Inside the passing card's paper, round its picture and its texts. */
+private val CardPadding = 12.dp
+
+/** The least height of a touch target: the passing card's paper is never lower ([ThumbnailPolicy]). */
+private val TouchTarget = 48.dp
 private val PanelRadius = 28.dp
 
 /** Above the bar's first text. */

@@ -179,8 +179,23 @@ private fun LongNameMovedBesideBarNoLineNightPreview() = NavigatePreview(Palette
 @Composable
 private fun LongNameMovedBesideBarNoLineGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
 
-// Where the card would be lower than its least, it does not show: under a two-line instruction on a small phone on its
-// side at large text. The stop is still on the map.
+// Where the room between the banner and the bar is lower than the card's least, the card takes all of it, its picture
+// lower: a small phone on its side, 640 x 360 dp less a status bar and a 48 dp navigation bar (previews have no bars).
+
+@Preview(name = "passing, moved by hand, 640x288", showBackground = true, widthDp = 640, heightDp = 288)
+@Composable
+private fun PassingMovedBelowLeastPreview() = NavigatePreview(Palette.Light, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, night, 640x288, de", showBackground = true, widthDp = 640, heightDp = 288, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedBelowLeastNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, grey, 640x288, rtl", showBackground = true, widthDp = 640, heightDp = 288, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedBelowLeastGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
+
+// Where the card would be lower than its smallest (a touch target with one line of its title), it does not show: under a
+// two-line instruction on a small phone on its side at large text. The stop is still on the map.
 
 @Preview(name = "long name, passing, moved by hand, 640x360, font 2.0", showBackground = true, widthDp = 640, heightDp = 360, fontScale = 2f)
 @Composable
