@@ -356,7 +356,9 @@ class WalkMapButtonsTest {
         assertFalse("$case: '$text' is cut at the bottom of its box", layout.didOverflowHeight)
         for (line in 0 until layout.lineCount) {
             assertFalse("$case: '$text' line $line is ellipsized", layout.isLineEllipsized(line))
-            assertTrue("$case: '$text' line $line is wider than its box", layout.getLineRight(line) <= layout.size.width + 1f)
+            // GetTextLayoutResult lays the text out again in all the width it may take, and a line set at the
+            // layout's start ends at the right of that width right to left: what has to fit the box is its width.
+            assertTrue("$case: '$text' line $line is wider than its box", layout.getLineRight(line) - layout.getLineLeft(line) <= layout.size.width + 1f)
         }
         if (oneLine) assertEquals("$case: '$text' takes one line", 1, layout.lineCount)
     }
