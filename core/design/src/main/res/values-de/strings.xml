@@ -4,8 +4,8 @@
     <string name="ui_language">de</string>
 
     <string name="map_content_description">Karte</string>
-    <string name="map_open_stop">%1$s öffnen</string>
-    <string name="map_open_stop_numbered">%1$s (%2$d) öffnen</string>
+    <string name="map_open_stop">\u200E%1$s öffnen</string>
+    <string name="map_open_stop_numbered">\u200E%1$s (%2$d) öffnen</string>
     <string name="link_open_page">im Browser öffnen</string>
     <string name="link_open_license">Lizenz öffnen</string>
 
