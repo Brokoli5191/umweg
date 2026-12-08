@@ -10,6 +10,7 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.Route
@@ -70,6 +71,30 @@ private fun ReplanningPaperPreview() = PlanPreview(Palette.Light, PreviewStates.
 @Preview(name = "replanning, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun ReplanningNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
+
+@Preview(name = "replanning the direct walk, paper", showBackground = true)
+@Composable
+private fun ReplanningDirectPaperPreview() = PlanPreview(Palette.Light, PreviewStates.replanningDirect)
+
+@Preview(name = "replanning the direct walk, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanningDirectNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanningDirect)
+
+@Preview(name = "replan failed, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun ReplanFailedPaperPreview() = PlanPreview(Palette.Light, PreviewStates.replanFailed)
+
+@Preview(name = "replan failed, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanFailedNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanFailed)
+
+@Preview(name = "stones on the route, paper", showBackground = true)
+@Composable
+private fun StonesPaperPreview() = PlanPreview(Palette.Light, PreviewStates.stones)
+
+@Preview(name = "stones on the route, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun StonesNightPreview() = PlanPreview(Palette.Dark, PreviewStates.stones)
 
 @Preview(name = "no start, paper", showBackground = true)
 @Composable
@@ -156,6 +181,18 @@ private fun DetourGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.detour
 @Preview(name = "replanning, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun ReplanningGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanning)
+
+@Preview(name = "replanning the direct walk, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanningDirectGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanningDirect)
+
+@Preview(name = "replan failed, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanFailedGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanFailed)
+
+@Preview(name = "stones on the route, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun StonesGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.stones)
 
 @Preview(name = "no start, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
@@ -318,8 +355,38 @@ private object PreviewStates {
         },
     )
 
-    /** The slider moved: the last plan stays, its summary faded, until the new one is there. */
-    val replanning = detour.copy(detourStop = 4, replanning = true)
+    /**
+     * The slider moved: until the new walk is there, the last one's numbers stay, faded, and the
+     * map shows the direct walk, dashed, without the last walk's route or stops.
+     */
+    val replanning = detour.copy(detourStop = 4, replanning = true, stops = emptyList())
+
+    /** The slider moved off the direct walk: it shows dashed until the new walk is there. */
+    val replanningDirect = route.copy(detourStop = 3, replanning = true, baseline = path)
+
+    /** The router did not answer for the new walk: the direct walk stays, dashed, and it can be tried again. */
+    val replanFailed = detour.copy(detourStop = 4, route = RouteState.Failed(RouteFailure.Unavailable), stops = emptyList())
+
+    /** Two stumbling stones on the detour, drawn like its stops (a bundle of three, and one alone). */
+    val stones = detour.copy(
+        stones = listOf(
+            Poi(
+                id = "preview:stones:3",
+                category = Category.Historic,
+                position = detourPath[34],
+                attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+                group = "stolperstein",
+                members = List(3) { i -> Member("preview:stone:$i", "Preview Stone $i") },
+            ),
+            Poi(
+                id = "preview:stone",
+                category = Category.Historic,
+                position = detourPath[61],
+                attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+                group = "stolperstein",
+            ),
+        ),
+    )
 
     val noStart = PlanUiState(
         destinationQuery = there.name,
