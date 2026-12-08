@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -17,6 +20,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -34,6 +38,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -42,6 +47,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -426,6 +432,63 @@ class PlanScreenTest {
     }
 
     private fun hex(color: Color) = "#%08X".format(color.toArgb())
+
+    // The sideways column's hairline.
+
+    /**
+     * Where the sideways column's hairline shows, by direction: the x of the column's last pixel at
+     * its end, and the x of the pixels near the column's two edges that show the line, on the row
+     * [row] picks from the column's bounds, in px. In each direction the screen is made anew, and
+     * its column scrolled by [scrollPx].
+     */
+    private fun hairlineAt(state: PlanUiState, fontScale: Float = 1f, scrollPx: Float = 0f, row: (Rect) -> Int): Map<LayoutDirection, Pair<Int, List<Int>>> {
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var colors: UmwegColors
+        compose.setContent {
+            key(direction) {
+                CompositionLocalProvider(
+                    LocalInspectionMode provides true,
+                    LocalLayoutDirection provides direction,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale),
+                ) {
+                    UmwegTheme {
+                        colors = UmwegTheme.colors
+                        PlanScreen(state, Recorder(), onStart = {}, onSettings = {})
+                    }
+                }
+            }
+        }
+        return LayoutDirection.entries.associateWith { shown ->
+            direction = shown
+            compose.waitForIdle()
+            if (scrollPx > 0f) {
+                val column = compose.onNode(hasAnyAncestor(hasTestTag(PlanColumnTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                val range = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+                assertTrue("the column scrolls by more than $scrollPx px: ${range.maxValue()}", range.maxValue() > scrollPx)
+                column.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, scrollPx) }
+                compose.waitForIdle()
+            }
+            val bounds = compose.onNodeWithTag(PlanColumnTag).fetchSemanticsNode().boundsInRoot
+            val image = compose.onRoot().captureToImage().toPixelMap()
+            val line = colors.hairline.compositeOver(colors.paper)
+            val y = row(bounds)
+            val left = bounds.left.roundToInt()
+            val right = bounds.right.roundToInt()
+            val edges = ((left - 2)..(left + 2)) + ((right - 3)..(right + 1))
+            val lines = edges.filter { x ->
+                x in 0 until image.width && image[x, y].let { maxOf(abs(it.red - line.red), abs(it.green - line.green), abs(it.blue - line.blue)) <= 2f / 255 }
+            }
+            (if (shown == LayoutDirection.Ltr) right - 1 else left) to lines
+        }
+    }
+
+    /** On its side, the column's hairline stands at its end, between the column and the map, in either direction. */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun theSidewaysColumnsHairlineStandsBesideTheMapInEitherDirection() {
+        val seen = hairlineAt(PlanUiState()) { ((it.top + it.bottom) / 2).roundToInt() }
+        assertEquals("the hairline's x in px, by direction", seen.mapValues { listOf(it.value.first) }, seen.mapValues { it.value.second })
+    }
 
     // Process death.
 
