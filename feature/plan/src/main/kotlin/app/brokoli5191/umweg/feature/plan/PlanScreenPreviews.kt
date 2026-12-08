@@ -322,6 +322,30 @@ private fun SidewaysNothingFoundKeyboardNightPreview() = SidewaysPreview(Palette
 @Composable
 private fun SidewaysNothingFoundKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.nothingFound, keyboardDp = SidewaysKeyboard)
 
+@Preview(name = "search failed, on its side, keyboard, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysSearchFailedKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.searchFailed, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "search failed, on its side, keyboard, night, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchFailedKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.searchFailed, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "search failed, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchFailedKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.searchFailed, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "searching, on its side, keyboard, paper, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de")
+@Composable
+private fun SidewaysSearchingKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.searching, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "searching, on its side, keyboard, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchingKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.searching, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "searching, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchingKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.searching, keyboardDp = SidewaysKeyboard)
+
 @Composable
 private fun PlanPreview(palette: Palette, state: PlanUiState) {
     UmwegTheme(palette) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
@@ -409,6 +433,9 @@ private object PreviewStates {
     val searchFailed = PlanUiState(destinationQuery = "Elm", editing = PlanField.Destination, search = SearchStatus.Failed)
 
     val nothingFound = searchFailed.copy(search = SearchStatus.NoResults)
+
+    /** A first search under way: rows to come, which a preview shows at once. */
+    val searching = searchFailed.copy(search = SearchStatus.Searching)
 
     /** The start typed, with the destination picked. */
     val startSuggestions = PlanUiState(
