@@ -3,6 +3,8 @@ package app.brokoli5191.umweg.core.wander.poi
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.Month
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
 /**
@@ -23,15 +25,23 @@ class OpeningHours private constructor(private val rules: List<Rule>) {
         fun selects(month: Month, day: DayOfWeek) = (months == null || month in months) && (days == null || day in days)
     }
 
-    /** Whether the place is open at every minute from [from] to [to]. */
-    fun isOpenThroughout(from: LocalDateTime, to: LocalDateTime): Boolean {
+    /**
+     * Whether the place is open at every minute from [from] to [to], each read on the clocks of
+     * [from]'s time zone: a minute the clocks skip in spring is not there, and one they repeat
+     * in autumn counts twice.
+     */
+    fun isOpenThroughout(from: ZonedDateTime, to: ZonedDateTime): Boolean {
         var t = from.truncatedTo(ChronoUnit.MINUTES)
         while (!t.isAfter(to)) {
-            if (!isOpenAt(t)) return false
+            if (!isOpenAt(t.toLocalDateTime())) return false
             t = t.plusMinutes(1)
         }
         return true
     }
+
+    /** Whether the place is open at every minute from [from] to [to], on clocks that are never put forward or back. */
+    fun isOpenThroughout(from: LocalDateTime, to: LocalDateTime): Boolean =
+        isOpenThroughout(from.atZone(ZoneOffset.UTC), to.atZone(ZoneOffset.UTC))
 
     /** Whether the place is open at [time], to the minute. */
     fun isOpenAt(time: LocalDateTime): Boolean {

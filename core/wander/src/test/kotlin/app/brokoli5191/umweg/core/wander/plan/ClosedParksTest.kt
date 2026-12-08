@@ -14,6 +14,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 class ClosedParksTest {
     private val frame = LocalFrame(LatLon(48.2, 16.37))
@@ -30,10 +33,10 @@ class ClosedParksTest {
         Poi(id, category, at(x, y), Attribution(SourceKind.OpenStreetMap, "ODbL"))
 
     // 2026-12-07 is a Monday.
-    private fun monday(hour: Int, minute: Int = 0) = LocalDateTime.of(2026, 12, 7, hour, minute)
+    private fun monday(hour: Int, minute: Int = 0) = LocalDateTime.of(2026, 12, 7, hour, minute).atZone(ZoneOffset.UTC)
 
-    private fun kept(candidates: List<Candidate>, places: List<Poi>, from: LocalDateTime, until: LocalDateTime) =
-        withoutClosedParks(candidates, places, from, until).map { it.poi.id }
+    private fun kept(candidates: List<Candidate>, places: List<Poi>, from: ZonedDateTime, until: ZonedDateTime) =
+        withoutClosedParks(candidates, closedParks(places, from, until)).map { it.poi.id }
 
     @Test
     fun aParkClosedForTheWalkTakesWhatLiesInItAlong() {
@@ -71,6 +74,26 @@ class ClosedParksTest {
         val historic = place("castle park", 60.0, 60.0, Category.Historic).copy(park = ParkArea(listOf(Polyline.encode(l)), "closed"))
         assertEquals(emptyList<String>(), kept(listOf(Candidate(historic)), listOf(historic), monday(12), monday(13)))
         assertEquals(emptyList<String>(), kept(listOf(Candidate(historic.copy(park = null))), listOf(historic), monday(12), monday(13)))
+    }
+
+    /**
+     * The minutes of the walk as the clocks show them where the park is: on the night the clocks
+     * go forward, an hour's walk from 01:50 ends at 03:50 and meets a park that closes at 03:00;
+     * on the night they go back, two hours from 01:30 end at the second 02:30, before it closes.
+     */
+    @Test
+    fun theWalksMinutesAreReadOnTheParksClocks() {
+        val vienna = ZoneId.of("Europe/Vienna")
+        val night = ParkArea(emptyList(), "Mo-Su 06:00-03:00")
+        val spring = LocalDateTime.of(2027, 3, 28, 1, 50).atZone(vienna)
+        assertTrue(night.mayBeClosed(spring, spring.plusSeconds(3600)))
+        assertFalse(night.mayBeClosed(spring, spring.plusSeconds(9 * 60)))
+        val autumn = LocalDateTime.of(2026, 10, 25, 1, 30).atZone(vienna)
+        assertFalse(night.mayBeClosed(autumn, autumn.plusSeconds(7200)))
+        assertTrue(night.mayBeClosed(autumn, autumn.plusSeconds(7200 + 30 * 60)))
+        // An hour from 01:50 on a night without a change of clocks ends at 02:50.
+        val november = LocalDateTime.of(2026, 11, 1, 1, 50).atZone(vienna)
+        assertFalse(night.mayBeClosed(november, november.plusSeconds(3600)))
     }
 
     /** The ground counts wherever its place lies: a park out of the corridor still closes what is in it. */

@@ -20,8 +20,10 @@ import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.Candidate
+import app.brokoli5191.umweg.core.wander.plan.STOPS_MARGIN_SECONDS
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
+import app.brokoli5191.umweg.core.wander.plan.closedParks
 import app.brokoli5191.umweg.core.wander.plan.withoutClosedParks
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Scoring
@@ -57,7 +59,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDateTime
+import java.time.Clock
+import java.time.DateTimeException
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -75,7 +80,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @param saved what survives the process being ended: the places picked, the detour, the start
  *   field. A plan is made again from what it holds.
  * @param elapsedRealtime milliseconds since boot, asleep or not; tells how old a position is.
- * @param localTime the date and time on the phone's clock, for the opening hours of parks.
+ * @param clock the time now, for the opening hours of parks; they are read in the time zone of
+ *   the city pack the walk starts in, else in the clock's.
  */
 class PlanViewModel(
     private val geocoder: Geocoder,
@@ -88,7 +94,7 @@ class PlanViewModel(
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
-    private val localTime: () -> LocalDateTime = LocalDateTime::now,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel(), PlanActions {
     private val local = MutableStateFlow(Picks.from(saved).toState())
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
@@ -534,8 +540,10 @@ class PlanViewModel(
         }
         val scoring = Scoring(weights, language = found.languages.first(), visited = { it in recent })
         val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
-        val from = localTime()
-        val until = from.plusSeconds((baseline.durationSeconds * (1 + detour)).toLong())
+        // The walk at its longest, and the time at its stops, on the clocks of where it starts.
+        val zone = found.packs.firstOrNull { planned.start in it.area }?.let { zoneOf(it.timezone) } ?: clock.zone
+        val from = ZonedDateTime.now(clock).withZoneSameInstant(zone)
+        val until = from.plusSeconds((baseline.durationSeconds * (1 + detour)).toLong() + STOPS_MARGIN_SECONDS)
         val candidates = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
             // Merged first: the category of a place two sources know is the merged one's. Then the
@@ -545,7 +553,7 @@ class PlanViewModel(
                 .map { Candidate(if (Category.Park in hidden) it.copy(park = null) else it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
             // Every park found counts, also one whose place lies outside the corridor.
-            withoutClosedParks(places + stretches, found.batch.places, from, until)
+            withoutClosedParks(places + stretches, closedParks(found.batch.places, from, until))
         }
         // Measuring every place against the whole walk takes a while on a long one.
         val plan = withContext(compute) { planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity) }
@@ -678,4 +686,11 @@ private fun RoutingException.Reason.toFailure(): RouteFailure = when (this) {
     RoutingException.Reason.NoRoute -> RouteFailure.NoRoute
     RoutingException.Reason.TooFar -> RouteFailure.TooFar
     RoutingException.Reason.Unavailable -> RouteFailure.Unavailable
+}
+
+/** The time zone a city pack names, or null for a name the phone does not know. */
+private fun zoneOf(id: String): ZoneId? = try {
+    ZoneId.of(id)
+} catch (_: DateTimeException) {
+    null
 }

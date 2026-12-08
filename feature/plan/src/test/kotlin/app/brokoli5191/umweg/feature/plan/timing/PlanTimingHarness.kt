@@ -37,7 +37,9 @@ import app.brokoli5191.umweg.feature.plan.PlanViewModel
 import app.brokoli5191.umweg.feature.plan.RouteState
 import app.brokoli5191.umweg.feature.plan.place
 import java.io.File
-import java.time.LocalDateTime
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -198,7 +200,7 @@ class PlanTimingHarness {
             // As the app does when it starts (`UmwegApplication`): the cache is opened, and trimmed, long before a plan.
             withContext(Dispatchers.IO) { repository.purge(olderThan = CACHE_KEPT) }
             vm = withContext(main) {
-                PlanViewModel(FakeGeocoder(), router, FakeLocationSource(), catalog, FakeVisits(), MutableStateFlow(emptySet()), language = { city.language }, localTime = { MONDAY_MORNING })
+                PlanViewModel(FakeGeocoder(), router, FakeLocationSource(), catalog, FakeVisits(), MutableStateFlow(emptySet()), language = { city.language }, clock = MONDAY_MORNING)
             }
             scope.launch { vm.state.collect { states += System.nanoTime() to it } }
         }
@@ -370,7 +372,7 @@ class PlanTimingHarness {
         /** The slider: to +50 %, +80 %, back to +15 % and to +30 %. */
         val SLIDES = listOf(3 to "slider to +50 %", 4 to "slider to +80 %", 1 to "slider to +15 %", 2 to "slider to +30 %")
 
-        /** The phone's clock: a Monday at ten, when parks are open. */
-        val MONDAY_MORNING: LocalDateTime = LocalDateTime.of(2026, 12, 7, 10, 0)
+        /** The phone's clock: a Monday at ten in the city's time zone (nine in UTC), when parks are open. */
+        val MONDAY_MORNING: Clock = Clock.fixed(Instant.parse("2026-12-07T09:00:00Z"), ZoneOffset.UTC)
     }
 }

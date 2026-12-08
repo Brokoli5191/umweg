@@ -20,7 +20,9 @@ import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import java.time.Clock
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,8 +60,10 @@ class PlanViewModelTest {
     /** The elapsed-realtime clock of the view model, in milliseconds. */
     private var now = 0L
 
-    /** The phone's date and time: a Monday morning. */
-    private var localTime = LocalDateTime.of(2026, 12, 7, 10, 0)
+    /** The phone's clock: a Monday morning, the phone in a time zone without summer time. */
+    private var clock = at(LocalDateTime.of(2026, 12, 7, 10, 0))
+
+    private fun at(time: LocalDateTime) = Clock.fixed(time.toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -72,7 +76,7 @@ class PlanViewModelTest {
      * main dispatcher, so a test lets it run ([runCurrent]) before reading it.
      */
     private fun TestScope.viewModel(saved: SavedStateHandle = SavedStateHandle(), compute: CoroutineDispatcher = dispatcher): PlanViewModel {
-        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = compute, saved = saved, elapsedRealtime = { now }, localTime = { localTime })
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = compute, saved = saved, elapsedRealtime = { now }, clock = clock)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()
         return vm
@@ -770,11 +774,11 @@ class PlanViewModelTest {
     }
 
     /** A park that closes at nine at night, a statue in it, and a fountain outside. */
-    private fun parkAndStatue() = listOf(
+    private fun parkAndStatue(hours: String = "Mo-Su 06:00-21:00") = listOf(
         poi("osm:garden", Category.Park, LatLon(48.2055, 16.3745), name = "Garden").copy(
             park = ParkArea(
                 listOf(Polyline.encode(listOf(LatLon(48.2051, 16.3739), LatLon(48.2051, 16.3751), LatLon(48.2059, 16.3751), LatLon(48.2059, 16.3739), LatLon(48.2051, 16.3739)))),
-                "Mo-Su 06:00-21:00",
+                hours,
             ),
         ),
         poi("osm:statue", Category.Art, LatLon(48.2058, 16.3749), name = "Statue"),
@@ -797,12 +801,56 @@ class PlanViewModelTest {
         places.places = parkAndStatue()
         // A quarter to nine: the direct walk takes 22 minutes, and the 30 % detour 29, so the
         // walk could still be under way when the gates close.
-        localTime = LocalDateTime.of(2026, 12, 7, 20, 45)
+        clock = at(LocalDateTime.of(2026, 12, 7, 20, 45))
         val vm = viewModel()
         planned(vm)
         assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
         // Nor are they shown as places the walk leaves out.
         assertEquals(setOf("osm:fountain"), vm.walk?.others.orEmpty().map { it.id }.toSet())
+    }
+
+    /**
+     * The time at the stops counts too: from twenty past eight the walk takes 29 minutes and is
+     * over before nine, but not with a stop or two on the way.
+     */
+    @Test
+    fun aWalkKeepsOutOfAParkThatClosesWhileItsWalkerIsAtTheStops() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        clock = at(LocalDateTime.of(2026, 12, 7, 20, 20))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
+    }
+
+    /** The hours are read on the clocks of the city the walk is in: a phone on UTC shows 19:45 when it is 20:45 there. */
+    @Test
+    fun aParksHoursAreReadOnTheClocksOfItsCity() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        clock = at(LocalDateTime.of(2026, 12, 7, 19, 45))
+        val vm = viewModel()
+        planned(vm)
+        // Without a city pack, the phone's clock: open until the walk and its stops are over.
+        assertTrue(vm.state.value.stops.map { it.id }.toString(), "osm:garden" in vm.state.value.stops.map { it.id })
+
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK))
+        val inTheCity = viewModel()
+        planned(inTheCity)
+        assertEquals(listOf("osm:fountain"), inTheCity.state.value.stops.map { it.id })
+    }
+
+    /** On the night the clocks go forward, 45 minutes from 01:50 end at 03:35, after a park open until three has closed. */
+    @Test
+    fun theWalkOfTheNightTheClocksGoForwardEndsAnHourLaterOnThem() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue("Mo-Su 06:00-03:00")
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK))
+        // 01:50 in the city.
+        clock = at(LocalDateTime.of(2027, 3, 28, 0, 50))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
     }
 
     /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
