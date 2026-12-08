@@ -79,6 +79,18 @@ internal object GalleryWorld {
 
     val start = Place("gallery:start", "Hauptbahnhof Elmwyn, Gleis 3 bis 9", listOf("Bahnhofsvorplatz 1"), here)
 
+    /**
+     * One made-up name, Kelmarin, in several scripts the hand font lacks (Greek, Hebrew, Thai,
+     * Devanagari) and once in Latin with signs it lacks: what a search typed in Greek could find.
+     */
+    val scriptSuggestions = listOf(
+        Place("gallery:scripts:1", "Πλατεία Κελμαρίνης", listOf("Οδός Βάλτου 12", "Κελμαρίνη"), LatLon(47.011, 9.021)),
+        Place("gallery:scripts:2", "גן קלמרין", listOf("רחוב הערבה 4", "קלמרין"), LatLon(47.012, 9.022)),
+        Place("gallery:scripts:3", "สวนเคลมาริน", listOf("ซอย 3", "เคลมาริน"), LatLon(47.013, 9.023)),
+        Place("gallery:scripts:4", "केलमारिन बाग़", listOf("गली 7", "केलमारिन"), LatLon(47.014, 9.024)),
+        Place("gallery:scripts:5", "Kelmarin-Hof 💧", listOf("Ufer № 5 {Nord}", "Kelmarin"), LatLon(47.015, 9.025)),
+    )
+
     /** A wavy direct walk of about 3.4 km. */
     val direct: List<LatLon> = List(60) { i ->
         val t = i / 59.0
@@ -251,6 +263,13 @@ internal object GalleryPlan {
             suggestionsFor = "Bürger",
             locationAccess = LocationAccess.Granted,
         ),
+        "typing-results-scripts" to PlanUiState(
+            destinationQuery = "Κελμ",
+            editing = PlanField.Destination,
+            suggestions = w.scriptSuggestions,
+            suggestionsFor = "Κελμ",
+            locationAccess = LocationAccess.Granted,
+        ),
         "typing-searching" to PlanUiState(destinationQuery = "Bürger", editing = PlanField.Destination, search = SearchStatus.Searching, locationAccess = LocationAccess.Granted),
         "typing-no-results" to PlanUiState(
             destinationQuery = "Xyzzyplatz",
@@ -378,6 +397,13 @@ internal object GalleryWalk {
         "passing-unnamed" to walking.copy(passing = stops[0]),
         "passing-long-name" to walking.copy(walked = 0.85f, passing = stops[3]),
         "passing-stones" to walking.copy(walked = 0.5f, passing = w.stones(3)),
+        // A made-up stop with a Greek name ("Kelmarin fountain"), the next street a made-up Hebrew one ("Kelmarin Street").
+        "passing-scripts" to walking.copy(
+            position = Fix(path[29], bearing = 60f, accuracyMeters = 5f),
+            walked = 0.37f,
+            passing = stop(6, Category.Fountain, "Κρήνη της Κελμαρίνης", at = 30),
+            next = UpcomingManeuver(index = 3, maneuver = turn.copy(instruction = "רחוב קלמרין"), distanceMeters = 120.0),
+        ),
         "others-moved-by-hand" to walking.copy(showOthers = true, following = false, others = others),
         "waiting-for-position" to walking.copy(position = null, next = null, walked = 0f, stops = rail.map { it.copy(reached = false) }, remainingMeters = 4_390.0, remainingSeconds = 3_190.0),
         "rerouting" to walking.copy(rerouting = true),

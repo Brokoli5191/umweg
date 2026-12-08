@@ -15,8 +15,8 @@ What it renders, in `app/src/test/kotlin/app/brokoli5191/umweg/gallery`:
 
 | Screen | States |
 |---|---|
-| `plan` | empty, typing with results, searching, no results, search failed, locating, planning, direct walk, detour 0 to +80 % with stops, many stops, re-planning, every failure and note, the start field open and typed, the stop sheet with and without picture or text, and with an inscription in two scripts (Hebrew and German) |
-| `walk` | walking (banner, rail, bottom bar), direct, passing card (with and without picture or name), places off the route, waiting for a position, re-routing, detours walked, arrived, the stop sheet |
+| `plan` | empty, typing with results (also in a Greek search, with made-up names in several scripts), searching, no results, search failed, locating, planning, direct walk, detour 0 to +80 % with stops, many stops, re-planning, every failure and note, the start field open and typed, the stop sheet with and without picture or text, and with an inscription in two scripts (Hebrew and German) |
+| `walk` | walking (banner, rail, bottom bar), direct, passing card (with and without picture or name, and with a name and the next street in scripts the hand font lacks), places off the route, waiting for a position, re-routing, detours walked, arrived, the stop sheet |
 | `starter` | the walk starter's dialogs: notifications question, precise location needed, location off, no Play services |
 | `settings`, `cities`, `attribution`, `licenses`, `license` | the settings (theme, language, icon, categories in their states), the cities, data and attribution, the open-source licenses and one license page of each kind |
 
