@@ -1,8 +1,23 @@
 package app.brokoli5191.umweg.feature.plan
 
 import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.design.theme.Palette
@@ -251,9 +266,122 @@ private fun SuggestionsPseudoPreview() = PlanPreview(Palette.Light, PreviewState
 @Composable
 private fun ReplanningPseudoRtlPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
 
+// On its side, under the status bar and over the gesture bar: the header and the suggestions in a
+// column at the start. With the keyboard open the column scrolls the field to its top, and the
+// suggestions fill the room under it, down to the keyboard, here a plain block.
+
+@Preview(name = "suggestions, on its side, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysSuggestionsPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.suggestions)
+
+@Preview(name = "suggestions, on its side, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSuggestionsNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.suggestions)
+
+@Preview(name = "suggestions, on its side, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSuggestionsGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.suggestions)
+
+@Preview(name = "suggestions, on its side, keyboard, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "suggestions, on its side, keyboard, night, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "suggestions, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "suggestions, on its side, keyboard, font 2.0, de", showBackground = true, widthDp = 891, heightDp = 411, fontScale = 2f, locale = "de")
+@Composable
+private fun SidewaysKeyboardLargeFontPreview() = SidewaysPreview(Palette.Light, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "start field, on its side, keyboard, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysStartKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.startSuggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "start field, on its side, keyboard, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysStartKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.startSuggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "start field, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysStartKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.startSuggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "nothing found, on its side, keyboard, paper, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de")
+@Composable
+private fun SidewaysNothingFoundKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.nothingFound, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "nothing found, on its side, keyboard, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysNothingFoundKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.nothingFound, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "nothing found, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysNothingFoundKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.nothingFound, keyboardDp = SidewaysKeyboard)
+
 @Composable
 private fun PlanPreview(palette: Palette, state: PlanUiState) {
     UmwegTheme(palette) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+}
+
+/** On a phone on its side, with its bars, and over the keyboard unless [keyboardDp] is 0. */
+@Composable
+private fun SidewaysPreview(palette: Palette, state: PlanUiState, keyboardDp: Int = 0) {
+    UmwegTheme(palette) {
+        WithBars(keyboardDp) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+    }
+}
+
+/** A keyboard on a phone on its side, with its row of suggested words, in dp. */
+private const val SidewaysKeyboard = 200
+
+/**
+ * [content] under a 24 dp status bar, over a 16 dp gesture bar and, unless [keyboardDp] is 0,
+ * over an open keyboard that tall, drawn as a plain block. On a phone the window tells the screen
+ * about them as insets; a preview's window has none, so a view in between hands its content
+ * made-up ones.
+ */
+@Composable
+private fun WithBars(keyboardDp: Int, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val insets = with(density) {
+        WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24.dp.roundToPx(), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 16.dp.roundToPx()))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardDp.dp.roundToPx()))
+            .setVisible(WindowInsetsCompat.Type.ime(), keyboardDp > 0)
+            .build()
+            .toWindowInsets()!!
+    }
+    val current by rememberUpdatedState(content)
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { context ->
+                object : AbstractComposeView(context) {
+                    @Composable
+                    override fun Content() = current()
+
+                    override fun dispatchApplyWindowInsets(platform: android.view.WindowInsets): android.view.WindowInsets {
+                        for (i in 0 until childCount) getChildAt(i).dispatchApplyWindowInsets(android.view.WindowInsets(insets))
+                        return WindowInsetsCompat.CONSUMED.toWindowInsets()!!
+                    }
+
+                    // The screen asks for the insets when it is attached.
+                    @Deprecated("Deprecated in Java")
+                    override fun requestFitSystemWindows() {
+                        dispatchApplyWindowInsets(insets)
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (keyboardDp > 0) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(keyboardDp.dp).background(UmwegTheme.colors.inkMuted))
+        }
+    }
 }
 
 private object PreviewStates {
@@ -281,6 +409,16 @@ private object PreviewStates {
     val searchFailed = PlanUiState(destinationQuery = "Elm", editing = PlanField.Destination, search = SearchStatus.Failed)
 
     val nothingFound = searchFailed.copy(search = SearchStatus.NoResults)
+
+    /** The start typed, with the destination picked. */
+    val startSuggestions = PlanUiState(
+        destinationQuery = there.name,
+        destination = there,
+        startFieldShown = true,
+        startQuery = "Elm",
+        editing = PlanField.Start,
+        suggestions = suggestions.suggestions.drop(1),
+    )
 
     val route = PlanUiState(
         destinationQuery = there.name,
