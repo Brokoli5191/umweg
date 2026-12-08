@@ -11,8 +11,12 @@ import okhttp3.Callback
 import okhttp3.Request
 import okhttp3.Response
 
-/** A finished HTTP exchange with its body read. */
-internal class HttpResult(val code: Int, val body: String) {
+/**
+ * A finished HTTP exchange with its body read. [servedMillis] is the time from sending the
+ * request to its answer's headers, as the HTTP client noted them; 0 for an answer that came
+ * from no network.
+ */
+internal class HttpResult(val code: Int, val body: String, val servedMillis: Long = 0) {
     val isSuccessful: Boolean get() = code in 200..299
 
     /** The body, or [SourceUnavailableException] if the server did not answer with success. */
@@ -45,7 +49,9 @@ class QueryTooBigException(message: String) : SourceUnavailableException(message
 internal suspend fun Call.Factory.fetch(request: Request, io: CoroutineDispatcher = Dispatchers.IO): HttpResult =
     withContext(io) {
         // No suspension between the call's answer and the read: the response is always closed.
-        newCall(request).await().use { response -> HttpResult(response.code, response.body.string()) }
+        newCall(request).await().use { response ->
+            HttpResult(response.code, response.body.string(), response.receivedResponseAtMillis - response.sentRequestAtMillis)
+        }
     }
 
 private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
