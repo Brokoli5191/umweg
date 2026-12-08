@@ -22,10 +22,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.TextMarks
 import app.brokoli5191.umweg.core.design.component.InkSlider
 import app.brokoli5191.umweg.core.design.component.InkSliderDefaults
 import app.brokoli5191.umweg.core.design.map.MapAttribution
@@ -164,32 +166,64 @@ class TextDirectionTest {
         }
     }
 
+    /**
+     * A place's description stands at the start of its own direction, in a paragraph of several
+     * lines and in one of a single line alike: a line's box is only as wide as its text, and
+     * would stand at the layout's start if the text did not fill the sheet's width.
+     */
     @Test
     fun aPlacesDescriptionStandsAtTheStartOfItsOwnDirection() {
-        // The two halves of the plaque in the gallery (OpenStreetMap node 9233234967, © OpenStreetMap contributors, ODbL).
+        // The two halves of the plaque in the gallery (OpenStreetMap node 9233234967, © OpenStreetMap contributors, ODbL),
+        // each with a line of its own script.
         val hebrew = "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט."
         val german = "Hier stand eine um 1900 nach Plänen des Architekten Jakob Gartner erbaute Synagoge, zerstört in der Reichskristallnacht am 10. November 1938."
-        val texts = listOf(hebrew to "right", german to "left")
+        class Script(val name: String, val long: String, val line: String, val start: String)
+        val scripts = listOf(Script("Hebrew", hebrew, "כאן עמד בית כנסת.", "right"), Script("German", german, "Hier stand eine Synagoge.", "left"))
+        var shown by mutableStateOf(scripts.first())
         show {
-            for ((text, _) in texts) {
+            for (text in listOf(shown.long, shown.line)) {
                 StopDetails(Poi("osm:node/1", Category.Historic, LatLon(48.2, 16.37), Attribution(SourceKind.OpenStreetMap), name = "Gedenktafel", text = PoiText(text, inscription = true)))
             }
         }
-        val drawn = bothWays { texts.associate { (text, _) -> text to compose.marks(bounds(text)) } }
-        for ((text, start) in texts) {
-            for (direction in LayoutDirection.entries) {
-                val marks = drawn.getValue(direction).getValue(text)
-                val name = "${text.take(12)}… $direction"
-                assertTrue("$name: more than one line", marks.lines.size > 1)
-                assertEquals("$name: the edge its lines keep to", start, marks.flushEdge())
+        // Each paragraph's rows across the whole window, so that its marks are counted from the window's left edge.
+        fun rows(text: String): TextMarks {
+            val node = bounds(text)
+            return compose.marks(Rect(0f, node.top, compose.onRoot().fetchSemanticsNode().boundsInRoot.right, node.bottom))
+        }
+        val astray = mutableListOf<String>()
+        for (script in scripts) {
+            shown = script
+            val drawn = bothWays { rows(script.long) to rows(script.line) }
+            for ((direction, both) in drawn) {
+                val (long, line) = both
+                val name = "${script.name}, $direction"
+                assertTrue("$name: the paragraph takes more than one line", long.lines.size > 1)
+                assertEquals("$name: the edge the paragraph's lines keep to", script.start, long.flushEdge())
+                assertEquals("$name: the line takes one line", 1, line.lines.size)
+                val extent = line.extent(line.lines.single())
+                // Only a line well short of the paragraph's lines shows which edge it keeps to.
+                val lineWidth = extent.last - extent.first + 1
+                val widest = long.lines.maxOf { long.extent(it).let { e -> e.last - e.first + 1 } }
+                assertTrue("$name: the line, $lineWidth px, is well short of the paragraph's widest line, $widest px", widest - lineWidth > 100)
+                val (edge, paragraphEdge) = if (script.start == "left") {
+                    extent.first to long.lines.minOf { long.extent(it).first }
+                } else {
+                    extent.last to long.lines.maxOf { long.extent(it).last }
+                }
+                if (abs(edge - paragraphEdge) > 3) {
+                    astray += "$name: the line's ${script.start} end at $edge px, the paragraph's lines' ${script.start} edge at $paragraphEdge px from the window's left"
+                }
+            }
+            // Right to left, the Hebrew sentence ends at the left of its last line.
+            if (script.start == "right") {
+                for ((direction, both) in drawn) {
+                    val marks = both.first
+                    val last = marks.lines.last()
+                    assertTrue("${script.name}, $direction: the full stop is the first mark from the left on the last line", marks.isStop(marks.pieces(last).first(), last))
+                }
             }
         }
-        // Right to left, the Hebrew sentence ends at the left of its last line.
-        for (direction in LayoutDirection.entries) {
-            val marks = drawn.getValue(direction).getValue(hebrew)
-            val last = marks.lines.last()
-            assertTrue("Hebrew, $direction: the full stop is the first mark from the left on the last line", marks.isStop(marks.pieces(last).first(), last))
-        }
+        assertEquals("lines that do not keep to the edge of their script's paragraph", emptyList<String>(), astray)
     }
 
     @Test

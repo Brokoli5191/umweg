@@ -14,10 +14,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,15 +75,52 @@ class TextDirectionTest {
         assertEquals("\"$name\" right to left: lines", 1, drawn.getValue(LayoutDirection.Rtl).first)
     }
 
+    /**
+     * A license text keeps to the start of its own direction, in a paragraph of several lines and
+     * in one of a single line alike, in either layout: a line's box is only as wide as its text,
+     * and would stand at the layout's start if the text did not fill the page's width.
+     */
     @Test
-    fun rightToLeftALicenseTextKeepsToItsOwnStart() {
-        val paragraph = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and " +
+    fun aLicenseTextKeepsToItsOwnStart() {
+        val english = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and " +
             "associated documentation files, to deal in the Software without restriction, subject to the following conditions."
-        show { LicenseScreen(LicenseNotice("sniffer", "Brightwater Sniffer", null, emptyList(), listOf(NoticeText(paragraph))), onBack = {}) }
-        val drawn = bothWays { compose.marks(bounds("Permission is hereby granted")) }
-        for ((direction, marks) in drawn) {
-            assertEquals("$direction: the license text takes more than one line", true, marks.lines.size > 1)
-            assertEquals("$direction: the edge the license text's lines keep to", "left", marks.flushEdge())
+        val englishLine = "Copyright (c) 2026 Brightwater contributors"
+        // No license is in Hebrew yet; a plaque's words (OpenStreetMap node 9233234967, © OpenStreetMap contributors, ODbL) stand in for one.
+        val hebrewLine = "כאן עמד בית כנסת."
+        val hebrew = "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט. כאן עמד בית כנסת שנבנה בשנת 1900."
+        class Script(val name: String, val long: String, val line: String, val start: String)
+        val scripts = listOf(Script("English", english, englishLine, "left"), Script("Hebrew", hebrew, hebrewLine, "right"))
+        val text = listOf(englishLine, english, hebrewLine, hebrew).joinToString("\n\n")
+        show { LicenseScreen(LicenseNotice("sniffer", "Brightwater Sniffer", null, emptyList(), listOf(NoticeText(text))), onBack = {}) }
+        // Each paragraph's rows across the whole window, so that its marks are counted from the window's left edge.
+        fun rows(paragraph: String): TextMarks {
+            val node = compose.onNodeWithText(paragraph, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            return compose.marks(Rect(0f, node.top, compose.onRoot().fetchSemanticsNode().boundsInRoot.right, node.bottom))
         }
+        val drawn = bothWays { scripts.associateWith { rows(it.long) to rows(it.line) } }
+        val astray = mutableListOf<String>()
+        for ((direction, byScript) in drawn) {
+            for ((script, both) in byScript) {
+                val (long, line) = both
+                val name = "${script.name}, $direction"
+                assertTrue("$name: the paragraph takes more than one line", long.lines.size > 1)
+                assertEquals("$name: the edge the paragraph's lines keep to", script.start, long.flushEdge())
+                assertEquals("$name: the line takes one line", 1, line.lines.size)
+                val extent = line.extent(line.lines.single())
+                // Only a line well short of the paragraph's lines shows which edge it keeps to.
+                val lineWidth = extent.last - extent.first + 1
+                val widest = long.lines.maxOf { long.extent(it).let { e -> e.last - e.first + 1 } }
+                assertTrue("$name: the line, $lineWidth px, is well short of the paragraph's widest line, $widest px", widest - lineWidth > 100)
+                val (edge, paragraphEdge) = if (script.start == "left") {
+                    extent.first to long.lines.minOf { long.extent(it).first }
+                } else {
+                    extent.last to long.lines.maxOf { long.extent(it).last }
+                }
+                if (abs(edge - paragraphEdge) > 3) {
+                    astray += "$name: the line's ${script.start} end at $edge px, the paragraph's lines' ${script.start} edge at $paragraphEdge px from the window's left"
+                }
+            }
+        }
+        assertEquals("lines that do not keep to the edge of their script's paragraph", emptyList<String>(), astray)
     }
 }

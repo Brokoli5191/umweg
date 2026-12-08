@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.LayoutDirection
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.data.location.Fix
@@ -28,6 +30,7 @@ import app.brokoli5191.umweg.core.wander.route.Maneuver
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,11 +61,12 @@ class WalkBannerTest {
     /** Short instructions that end in "t.", a pair the hand font kerns. */
     private val instructions = listOf("Turn left.", "Walk east.")
 
-    private fun walking(instruction: String) = NavigateUiState(
+    /** On the way to the next turn, or with none in sight while the position is not known yet ([instruction] null). */
+    private fun walking(instruction: String?) = NavigateUiState(
         route = listOf(TestWalk.start, TestWalk.end),
         destination = TestWalk.end,
         position = Fix(TestWalk.start, bearing = 0f, accuracyMeters = 5f),
-        next = UpcomingManeuver(index = 1, maneuver = Maneuver(ManeuverKind.Left, instruction, 100.0, 80.0, pathIndex = 1), distanceMeters = 120.0),
+        next = instruction?.let { UpcomingManeuver(index = 1, maneuver = Maneuver(ManeuverKind.Left, it, 100.0, 80.0, pathIndex = 1), distanceMeters = 120.0) },
         remainingMeters = 3_080.0,
         remainingSeconds = 41 * 60.0,
         arrivalMillis = 1_780_324_500_000L,
@@ -77,7 +81,7 @@ class WalkBannerTest {
         override fun onStopDismiss() = Unit
     }
 
-    private var instruction by mutableStateOf(instructions.first())
+    private var instruction by mutableStateOf<String?>(instructions.first())
     private var direction by mutableStateOf(LayoutDirection.Ltr)
 
     private val density get() = RuntimeEnvironment.getApplication().resources.displayMetrics.density
@@ -165,6 +169,38 @@ class WalkBannerTest {
                 abs(rtl.fromRight - ltr.fromLeft) <= 3,
             )
         }
+    }
+
+    /**
+     * A screen reader learns where each character of the banner's text is (to mark the word it
+     * reads, or to find text by touch) from GetTextLayoutResult, which lays the text out again in
+     * all the width its box may take, and drops each place outside the box
+     * (AndroidComposeViewAccessibilityDelegateCompat.getBoundingBoxes). Right to left, a line set
+     * at the right of that width lies outside a box only as wide as the text.
+     */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun theBannerTellsWhereEachOfItsCharactersIsBothWays() {
+        show(411, 891, 1f)
+        val waiting = RuntimeEnvironment.getApplication().getString(R.string.nav_waiting)
+        val astray = mutableListOf<String>()
+        for (direction in LayoutDirection.entries) {
+            this.direction = direction
+            for (shown in listOf(instructions.first(), null)) {
+                instruction = shown
+                compose.waitForIdle()
+                val text = shown ?: waiting
+                val node = compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(BannerTag)), useUnmergedTree = true).fetchSemanticsNode()
+                val layout = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+                val places = text.indices.map(layout::getBoundingBox)
+                val outside = places.count { it.left < -1f || it.right > node.size.width + 1f }
+                if (outside > 0) {
+                    astray += "$direction \"$text\": $outside of ${text.length} characters placed outside the text's box, ${node.size.width} px wide " +
+                        "(the places reach from ${places.minOf { it.left }.roundToInt()} to ${places.maxOf { it.right }.roundToInt()} px)"
+                }
+            }
+        }
+        assertEquals("texts whose characters are placed outside their box", emptyList<String>(), astray)
     }
 
     @Test
