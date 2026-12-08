@@ -76,6 +76,22 @@ class OpeningHoursTest {
         assertTrue(h.isOpenAt(at(10, 1))) // Thursday 01:00, from Wednesday
     }
 
+    /**
+     * A later rule that names a day replaces all of it, also the part a span of the day before
+     * ran into (the specification's own example: `Sa 16:00-03:00; Su 16:00-23:00` is closed early
+     * on Sunday). Where the night's rule is the later one, the night stays open.
+     */
+    @Test
+    fun aLaterRuleForTheDayEndsTheNightBefore() {
+        assertFalse(hours("Sa 16:00-03:00; Su 16:00-23:00").isOpenAt(at(6, 1))) // Sunday 01:00
+        assertFalse(hours("Mo-Su 08:00-02:00; Su 10:00-20:00").isOpenAt(at(6, 1)))
+        assertFalse(hours("Mo-Su 08:00-02:00; Mo 08:00-18:00").isOpenAt(at(7, 1))) // Monday 01:00
+        assertFalse(hours("Fr 22:00-02:00; Sa 10:00-12:00").isOpenAt(at(12, 1))) // Saturday 01:00
+        assertFalse(hours("Su 10:00-01:00; Mo 08:00-18:00").isOpenThroughout(at(6, 23, 30), at(7, 0, 59)))
+        assertTrue(hours("Su 10:00-20:00; Sa 16:00-03:00").isOpenAt(at(6, 1)))
+        assertTrue(hours("Mo-Su 08:00-02:00").isOpenAt(at(6, 1)))
+    }
+
     @Test
     fun closedAlone() {
         val h = hours("closed")

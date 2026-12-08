@@ -40,9 +40,11 @@ class OpeningHours private constructor(private val rules: List<Rule>) {
         if (today != null && today.spans.any { minute in it }) return true
         // A day that is off is off all day, also where a span of the day before runs into it.
         if (today != null && today.spans.isEmpty()) return false
-        // A span of the day before that runs past midnight.
+        // A span of the day before that runs past midnight, unless a later rule names today: that
+        // rule replaces all of today, also what the night before ran into it.
         val before = time.minusDays(1)
         val yesterday = ruleFor(before.month, before.dayOfWeek) ?: return false
+        if (today != null && rules.indexOf(today) > rules.indexOf(yesterday)) return false
         return yesterday.spans.any { minute + MINUTES_A_DAY in it }
     }
 
