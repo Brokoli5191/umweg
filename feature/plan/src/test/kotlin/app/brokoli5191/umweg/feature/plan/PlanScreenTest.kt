@@ -490,6 +490,15 @@ class PlanScreenTest {
         assertEquals("the hairline's x in px, by direction", seen.mapValues { listOf(it.value.first) }, seen.mapValues { it.value.second })
     }
 
+    /** Scrolled, the column fades at its top, under a line: its hairline at the end runs on over the fade. */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun theSidewaysColumnsHairlineRunsOverTheFadeAtItsTop() {
+        val density = context.resources.displayMetrics.density
+        val seen = hairlineAt(state(RouteNote.NoPlaces), fontScale = 2f, scrollPx = 40 * density) { it.top.roundToInt() + (4 * density).roundToInt() }
+        assertEquals("the hairline's x in px, 4 dp into the fade, by direction", seen.mapValues { listOf(it.value.first) }, seen.mapValues { it.value.second })
+    }
+
     // Process death.
 
     @Test

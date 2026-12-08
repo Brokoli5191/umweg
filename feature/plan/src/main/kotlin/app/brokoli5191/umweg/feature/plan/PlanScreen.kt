@@ -76,7 +76,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -278,7 +277,9 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                     .width(columnWidth)
                     .fillMaxHeight()
                     .background(colors.paper)
-                    .drawBehind {
+                    // Over what the column draws, so that the fades at its top and bottom do not cover it.
+                    .drawWithContent {
+                        drawContent()
                         // At the column's end, beside the map, in either direction.
                         val stroke = 1.dp.toPx()
                         val x = if (layoutDirection == LayoutDirection.Ltr) size.width - stroke / 2 else stroke / 2
