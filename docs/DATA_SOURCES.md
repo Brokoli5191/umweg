@@ -128,7 +128,8 @@ gets no request from the app until that time has passed (at most an hour;
   cells it lacks, in blocks of at most 6 × 6 cells that hold no cell it has (cells it lacks
   around ones it has are asked for as a few rectangles); POIs are kept 7 days, and stale ones
   still serve when the source is unreachable. The blocks of a source are asked for two at a
-  time; a failure starts no further request of that load and cancels the one still running.
+  time; once a request fails, no other request of that load starts, whichever thread it waits
+  on, and the one still running is cancelled.
   An answer that reaches the output limit is asked for again in quarters, down to single
   cells, so a dense center is not cut off on one side. A city source whose answer says how
   many features match (WFS `numberMatched`, GeoServer `totalFeatures`) is asked straight away

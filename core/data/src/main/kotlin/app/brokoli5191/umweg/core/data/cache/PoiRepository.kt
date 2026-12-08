@@ -52,8 +52,8 @@ class PoiRepository internal constructor(
     /**
      * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
      * still holds is returned with [Loaded.failed] set, even if it is older than the source's TTL.
-     * A failure stops the load at once: no request of it starts after that, and those still
-     * running are cancelled. The exception is a query the server found too big: the first such
+     * A failed request stops the load at once: no request of it starts after that, on whatever
+     * thread, and those still running are cancelled. The exception is a query the server found too big: the first such
      * answer of a load makes that block be asked again in quarters, and every later block of
      * the load is asked in quarters straight away. A quarter, a part or a single cell that is
      * too big fails the load. So a load waits for at most three too-big answers: the first, one
@@ -147,7 +147,9 @@ class PoiRepository internal constructor(
 
     /**
      * One load of a source: what its requests share. [tooBig] says whether the server has found
-     * a block of it too big; [gate] lets [parallelRequests] requests run at once.
+     * a block of it too big, and [failed] whether one of its requests has failed; both are set
+     * while that request still holds its turn at the [gate], which lets [parallelRequests]
+     * requests run at once, so a request that gets its turn after them sees them.
      */
     private class Load(
         val source: PoiSource,
@@ -159,6 +161,9 @@ class PoiRepository internal constructor(
     ) {
         @Volatile
         var tooBig = false
+
+        @Volatile
+        var failed = false
     }
 
     /**
@@ -181,17 +186,28 @@ class PoiRepository internal constructor(
      */
     private suspend fun fetch(load: Load, block: Cells.Block, retry: Boolean) {
         val counted = load.gate.withPermit {
-            // Looked at once the request may go: another block may have been found too big meanwhile.
+            // Looked at once the request may go: another request may have failed, or found its
+            // block too big, meanwhile. A failure cancels the load, but a request waiting for
+            // its turn on another thread could get it before the cancellation reaches it.
+            if (load.failed) return
             if (retry && load.tooBig && block.cells.size > 1) {
                 null
             } else {
                 try {
                     timed(load.timing) { load.source.fetchCounted(block.box, load.languages) }
                 } catch (e: QueryTooBigException) {
-                    if (!retry || block.cells.size == 1) throw e
+                    if (!retry || block.cells.size == 1) {
+                        load.failed = true
+                        throw e
+                    }
                     load.timing.handled(e)
                     load.tooBig = true
                     null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    load.failed = true
+                    throw e
                 }
             }
         }
@@ -206,12 +222,20 @@ class PoiRepository internal constructor(
         }
         val b = block.box
         val key = load.key
-        dao.replace(
-            key, b.south, b.west, b.north, b.east,
-            places = placeRows(key, batch.places, load.now),
-            trees = treeRows(key, batch.trees, load.now),
-            cells = block.cells.map { CoverageRow(key, it, load.now) },
-        )
+        try {
+            dao.replace(
+                key, b.south, b.west, b.north, b.east,
+                places = placeRows(key, batch.places, load.now),
+                trees = treeRows(key, batch.trees, load.now),
+                cells = block.cells.map { CoverageRow(key, it, load.now) },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A full disk fails the load as a failed request does.
+            load.failed = true
+            throw e
+        }
     }
 
     /** How many parts of equal size hold what a cut-off answer left out; four without a count to go by. */

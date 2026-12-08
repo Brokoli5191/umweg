@@ -31,7 +31,10 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -416,6 +419,35 @@ class PoiRepositoryTest {
         // The first failed; only the one on its way with it was asked too.
         assertEquals(2, source.attempts.size)
         assertTrue(source.done.size <= 1)
+    }
+
+    /** Fails its first request after 20 ms; the others take 300 ms. Real time, for real threads. */
+    private class FirstFailsSource : PoiSource {
+        override val id = "first-fails"
+        val started = java.util.concurrent.atomic.AtomicInteger()
+
+        override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+            if (started.incrementAndGet() == 1) {
+                kotlinx.coroutines.delay(20)
+                throw IOException("refused")
+            }
+            kotlinx.coroutines.delay(300)
+            return PoiBatch.Empty
+        }
+    }
+
+    @Test
+    fun noRequestStartsAfterAFailureOnTheAppsThreads() = runBlocking {
+        // The plan screen loads on Dispatchers.Default: there a request waiting for its turn on
+        // another thread could get it between the failure and the cancellation of the load.
+        val loadsWithALateRequest = (1..50).count {
+            val single = PoiRepository(database.dao(), maxBlockCells = 1)
+            val source = FirstFailsSource()
+            val loaded = withContext(Dispatchers.Default) { single.load(source, sixCells, listOf("de")) }
+            assertTrue(loaded.failed)
+            source.started.get() > 2
+        }
+        assertEquals(0, loadsWithALateRequest)
     }
 
     @Test
