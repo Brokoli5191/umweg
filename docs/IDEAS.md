@@ -135,3 +135,9 @@ the owner decides.
   price of a start that shows nothing until the app has drawn.
 - **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
   `walk.json`); a grey one would need that key to name the look.
+- **More suggestions over the keyboard on a phone on its side.** While the destination is typed
+  with the keyboard open on a phone on its side, the plan screen scrolls its header away and keeps
+  the field, the "from here" link and the suggestions above the keyboard. With a 200 dp keyboard on
+  a 411 dp high phone that is room for one suggestion at 100 % text and for part of one at 200 %.
+  Leaving the link out while the keyboard is open there would give its 57 dp to the suggestions,
+  most of a second one.
