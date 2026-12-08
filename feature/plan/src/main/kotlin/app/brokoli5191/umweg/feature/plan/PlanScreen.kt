@@ -232,11 +232,13 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
         // attribution, which stays readable (docs/SPEC.md, section 3).
         // The attribution sits under the keyboard while that is open. The keyboard's inset
         // includes the navigation bar's height. In the column at the side the attribution is
-        // beside the suggestions, not under them.
+        // beside the suggestions, not under them, and the status bar above them: the column
+        // starts below it, the header there does not hold it.
         val bottomBar = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
         val bottomReserve = suggestionsBottomReserve(keyboard, bottomBar + if (compact) 0.dp else AttributionClearance)
-        val suggestionsRoom = max(maxHeight - with(density) { headerHeight.toDp() } - bottomReserve, MinSuggestionsHeight)
+        val top = if (compact) WindowInsets.safeDrawing.getTop(density) else 0
+        val suggestionsRoom = max(maxHeight - with(density) { (top + headerHeight).toDp() } - bottomReserve, MinSuggestionsHeight)
         val onPick = { place: Place ->
             actions.onPlacePicked(place)
             focusManager.clearFocus()

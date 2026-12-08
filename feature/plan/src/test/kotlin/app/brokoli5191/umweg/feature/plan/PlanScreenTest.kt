@@ -376,23 +376,24 @@ class PlanScreenTest {
 
     /**
      * In the column at the side the header scrolls with the suggestions, which end at their last
-     * row, with no room after it. Under a status bar the column scrolls by the bar's height: it
-     * keeps clear of the bar, and the suggestions' room is counted from the window's top. While
-     * any of the last row is out of sight, the column's end fades, with its line; at the very end
-     * it does not.
+     * row, with no room after it. Over a 200 dp keyboard the column scrolls: the header does not
+     * fit above the keyboard with the suggestions. While any of the last row is out of sight, the
+     * column's end fades, with its line; at the very end it does not.
      */
     @Test
     @Config(qualifiers = "w891dp-h411dp-land")
     fun inTheSidewaysColumnTheEndFadesWhileAnyOfTheLastSuggestionIsOutOfSight() {
         val state = PlanUiState(editing = PlanField.Destination, destinationQuery = "Pl", suggestions = suggestions(12) { "Place number $it" })
         val density = context.resources.displayMetrics.density
-        val statusBar = WindowInsetsCompat.Builder()
+        val keyboardOpen = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (24 * density).roundToInt(), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (200 * density).roundToInt()))
+            .setVisible(WindowInsetsCompat.Type.ime(), true)
             .build()
         lateinit var colors: UmwegColors
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(statusBar)) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(keyboardOpen)) {
                     UmwegTheme {
                         colors = UmwegTheme.colors
                         PlanScreen(state, Recorder(), onStart = {}, onSettings = {})
@@ -405,13 +406,15 @@ class PlanScreenTest {
             hasAnyAncestor(hasTestTag(PlanColumnTag)) and hasAnyDescendant(hasTestTag(SuggestionsTag)) and
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
         )
-        fun left() = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].let { it.maxValue() - it.value() }
+        fun range() = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        fun left() = range().let { it.maxValue() - it.value() }
         // On the column's last row of pixels, in the margin beside the suggestions: paper, or the fade's line over it.
         fun end() = column.captureToImage().toPixelMap().let { it[(6 * density).roundToInt(), it.height - 1] }
         val line = colors.hairline.compositeOver(colors.paper)
         fun near(a: Color, b: Color) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) <= 2f / 255
         val hidden = 4 * density
-        assertTrue("the column scrolls by more than ${hidden / density} dp: ${left() / density} dp", left() > hidden)
+        assertTrue("the column scrolls by more than ${hidden / density} dp: ${range().maxValue() / density} dp", range().maxValue() > hidden)
+        // From wherever the column is, to 4 dp before its end.
         column.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, left() - hidden) }
         compose.waitForIdle()
         assertEquals("what is left to scroll, in px", hidden, left(), 0.5f)
