@@ -46,7 +46,8 @@ How it works:
 
 1. `GalleryStates` builds the states from the screens' public state types, with made-up
    places: long German names, a long place text, a picture (a placeholder: the sheet's picture
-   frame, as in the previews), many stops. No city or data of the app's own.
+   frame, as in the previews), many stops. No city or data of the app's own, except one place: the owner's plaque
+   (`stop-sheet-inscription`, OpenStreetMap node 9233234967, its name and inscription as tagged).
 2. `GalleryRenderer` sets the language, theme, font scale and window size, puts a phone's empty
    status and gesture bars in place before the first frame, and runs frames until the picture
    stops changing (1.2 s of them unseen, then until two pictures in a row are the same, at most 1.8 s more). What a screen measures in one frame and

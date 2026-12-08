@@ -96,6 +96,18 @@ private fun TwoScriptsNightRtlPreview() = StopPreview(Palette.Dark, PreviewStops
 @Composable
 private fun TwoScriptsGreyPreview() = StopPreview(Palette.Grey, PreviewStops.twoScripts)
 
+@Preview(name = "inscription, two-line title, paper", showBackground = true)
+@Composable
+private fun InscriptionPaperPreview() = StopPreview(Palette.Light, PreviewStops.inscription)
+
+@Preview(name = "inscription, two-line title, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InscriptionNightPreview() = StopPreview(Palette.Dark, PreviewStops.inscription)
+
+@Preview(name = "inscription, two-line title, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InscriptionGreyPreview() = StopPreview(Palette.Grey, PreviewStops.inscription)
+
 @Composable
 private fun StopPreview(palette: Palette, stop: Poi) {
     UmwegTheme(palette) {
@@ -165,6 +177,26 @@ private object PreviewStops {
         attribution = Attribution(SourceKind.OpenStreetMap, "ODbL", link = "https://example.org/node/6"),
         name = "Quillmere",
         text = Text(rightToLeftFiller + "\n" + LoremIpsum(24).values.first() + ".", inscription = true),
+    )
+
+    private val rows = filler.split(' ').chunked(7).take(5).map { it.joinToString(" ") }
+
+    /**
+     * A plaque: a title that wraps to two lines, and an inscription as a plaque sets it, rows
+     * with a space before the break: a first row in a script written right to left (made-up
+     * letters, in alphabet order), then rows in Latin that flow into one sentence.
+     */
+    val inscription = Poi(
+        id = "preview:7",
+        category = Category.Historic,
+        position = here,
+        attribution = Attribution(SourceKind.OpenStreetMap, "ODbL", link = "https://example.org/node/6"),
+        name = "Tarnwick Quillmere Brightwater Larkmoor Hollowfen",
+        text = Text(
+            ("אבג דהו זחט יכל מנס עפצ קרש." + "\n" + rows.joinToString(" \n")).trimEnd(),
+            inscription = true,
+        ),
+        image = Image(url = "https://example.org/plaque.jpg", license = "CC BY 4.0", credit = "Wren Holloway", page = "https://example.org/file/plaque.jpg"),
     )
 
     val curated = Poi(

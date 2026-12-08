@@ -52,8 +52,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 // The content of the gallery: made-up places with long German names, a long place text, a
-// picture that is a placeholder, many stops. Built from the screens' public state types only,
-// so a change inside a screen does not break it; a change to a state type does, on purpose.
+// picture that is a placeholder, many stops. The one exception is `plaque`, which is a real place
+// (OpenStreetMap node 9233234967, with its tags as they are): the owner's own case, a title that
+// wraps over an inscription in two scripts, belongs in the gallery as it is. Built from the
+// screens' public state types only, so a change inside a screen does not break it; a change to a
+// state type does, on purpose.
 
 /** Places, stops and routes shared by the plan and walk screens. */
 internal object GalleryWorld {
@@ -115,6 +118,44 @@ internal object GalleryWorld {
         article = Article("de", "Brunnen"),
         text = longText,
         image = picture,
+    )
+
+    /**
+     * A memorial with a two-line title and a plaque's inscription: a Hebrew paragraph and then the
+     * German lines as the plaque breaks them (a newline, with a space before it), and a picture.
+     * The tags are those of OpenStreetMap node 9233234967.
+     */
+    val plaque = Poi(
+        id = "gallery:plaque",
+        category = Category.Historic,
+        position = detourPath[36],
+        attribution = osm,
+        name = "Vereinssynagoge Kluckygasse",
+        text = Text(
+            "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des \n" +
+                "Architekten Jakob Gartner \nerbaute Synagoge, \nzerstört in der \"Reichskristallnacht\" \nam 10.November 1938.",
+            inscription = true,
+        ),
+        image = picture,
+        year = 1988,
+    )
+
+    /**
+     * A plaque whose inscription is a list of names, one per row: the flow cannot tell it from a
+     * sentence. All made up: a place (Tarnwick) that is not one, and founders of a society that
+     * never was.
+     */
+    val nameList = plaque.copy(
+        id = "gallery:names",
+        name = "Gründerdenkmal der Brunnengenossenschaft Tarnwick-Quillmere",
+        text = Text(
+            "Zur Erinnerung an die Gründer\n1887 – 1912\nAdele Brunnhuber\nBertold Eisenreich\nClara Feuchtwanger\nDavid Grünspan\nEmma Kornfeld\n" +
+                "Friedrich Löwensohn\nGisela Morgenthau\n\nSie haben das Wasser in die Stadt gebracht, und wir danken ihnen.",
+            language = "de",
+            inscription = true,
+        ),
+        image = null,
+        year = null,
     )
 
     val withoutPicture = fountain.copy(id = "gallery:no-picture", image = null, name = "Dreifaltigkeitssäule")
@@ -251,6 +292,8 @@ internal object GalleryPlan {
         ),
         "start-picked" to picked.copy(startFieldShown = true, startQuery = w.start.name, start = w.start, position = null, route = ready()),
         "stop-sheet" to many.copy(selected = w.fountain, stops = many.stops + w.fountain),
+        "stop-sheet-inscription" to many.copy(selected = w.plaque, stops = many.stops + w.plaque),
+        "stop-sheet-inscription-names" to many.copy(selected = w.nameList, stops = many.stops + w.nameList),
         "stop-sheet-no-picture" to many.copy(selected = w.withoutPicture, stops = many.stops + w.withoutPicture),
         "stop-sheet-no-text" to many.copy(selected = w.withoutText, stops = many.stops + w.withoutText),
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
@@ -351,6 +394,7 @@ internal object GalleryWalk {
         "arrived" to NavigateUiState(route = path, destination = w.there, arrived = true, reachedCount = 4),
         "arrived-no-stops" to NavigateUiState(route = path, destination = w.there, arrived = true, reachedCount = 0),
         "stop-sheet" to walking.copy(selected = stops[1]),
+        "stop-sheet-inscription" to walking.copy(selected = w.plaque),
         "stop-sheet-no-picture" to walking.copy(selected = w.withoutPicture),
         "stop-sheet-no-text" to walking.copy(selected = w.withoutText),
         "stop-sheet-bare" to walking.copy(selected = w.bare),
