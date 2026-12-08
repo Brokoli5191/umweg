@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.feature.navigate
 import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,6 +58,7 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.Maneuver
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -81,16 +83,18 @@ import app.brokoli5191.umweg.core.design.R as DesignR
  * and under no system bars, a status bar with a gesture bar of 16 or 24 dp, or a status bar with a
  * 3-button bar of 48 dp (at the bottom, or at either side with the phone on its side). Each button
  * keeps a whole 48 x 48 dp target inside the window and its bars, and covers nothing: not the
- * banner, the card, the bar, the rail, the other button, the map attribution or its "i". The bar
- * keeps its time left, extra time, "detour" and end button whole, and shows its distance and
- * arrival line where that fits whole with a row of buttons, else the line's arrival part where that
- * fits, else neither; screen readers still say the whole line. Only where the window is too short
- * for the banner, the bar without that line and a row of buttons ([WalkFit.TooShort], in the
- * windows of [tooShort]) do the buttons go over the room's edges, and there they cover no text
- * either: where they would, the banner leaves out lines of its instruction, which screen readers
- * still say whole. The bar's values are whole everywhere. Where everything goes is known from the
- * first frame, moving the buttons keeps the keyboard focus where it is, and the keyboard focus goes
- * through the screen in reading order.
+ * banner, the card, the bar, the rail, the other button, the map attribution or its "i". The "i"
+ * leads the buttons wherever they are: its 48 dp target is inside the window and its bars too,
+ * meets no button, and its icon shows over the map, not under the banner, the card or the bar, in
+ * either direction. The bar keeps its time left, extra time, "detour" and end button whole, and
+ * shows its distance and arrival line where that fits whole with a row of buttons, else the line's
+ * arrival part where that fits, else neither; screen readers still say the whole line. Only where
+ * the window is too short for the banner, the bar without that line and a row of buttons
+ * ([WalkFit.TooShort], in the windows of [tooShort]) do the buttons go over the room's edges, and
+ * there they cover no text either: where they would, the banner leaves out lines of its
+ * instruction, which screen readers still say whole. The bar's values are whole everywhere. Where
+ * everything goes is known from the first frame, moving the buttons keeps the keyboard focus where
+ * it is, and the keyboard focus goes through the screen in reading order.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -228,7 +232,21 @@ class WalkMapButtonsTest {
         return nodes.firstOrNull()
     }
 
-    private fun attributionInset(): Float = one(SemanticsMatcher.keyIsDefined(AttributionEndInsetKey))!!.config[AttributionEndInsetKey].value
+    /**
+     * The attribution's "i" (MapLibre's control, which does not run here) where the walk puts it, by
+     * what it tells the map: its 48 dp target, inset from the window's end and bottom edges.
+     */
+    private fun attributionTarget(widthDp: Int, heightDp: Int, direction: LayoutDirection): Rect {
+        val place = one(SemanticsMatcher.keyIsDefined(AttributionTargetKey))!!.config[AttributionTargetKey]
+        val d = density
+        val end = place.calculateEndPadding(direction).value
+        val bottom = heightDp - place.calculateBottomPadding().value
+        val (left, right) = if (direction == LayoutDirection.Ltr) widthDp - end - TARGET to widthDp - end else end to end + TARGET
+        return Rect(left * d, (bottom - TARGET) * d, right * d, bottom * d)
+    }
+
+    /** The attribution's icon: in the middle of its [target]. */
+    private fun icon(target: Rect): Rect = Rect(target.center, ICON * density / 2)
 
     /** How the walk fits the bar and the buttons under the banner, as it tells tests on the map. */
     private fun fit(): WalkFit = one(SemanticsMatcher.keyIsDefined(WalkFitKey))!!.config[WalkFitKey]
@@ -238,30 +256,61 @@ class WalkMapButtonsTest {
         left < other.right - SLACK && other.left < right - SLACK && top < other.bottom - SLACK && other.top < bottom - SLACK
 
     /**
-     * Where the map puts its attribution's "i" (MapLibre's control, which does not run here) and
-     * the attribution text, by the rules of UmwegMap and AttributionTarget in core/design: the
-     * icon, 21 dp, ends 8 dp inside the bar at the end and the inset the walk screen gives the map
-     * for its buttons, and 8 dp above the card or the bar; its 48 dp target is 13.5 dp larger on
-     * each side, never past the window's edge. The text ends 8 dp before the icon, starts 12 dp
-     * after the rail's room and ends 10 dp above the card or the bar; how many lines it takes is
-     * not known here, so it is taken up to the top of the map's room.
+     * Where the map puts its attribution text, by the rules of UmwegMap in core/design: it starts
+     * 12 dp after the rail's room and ends 10 dp above the card or the bar, and 8 dp before the "i"'s
+     * [icon] where that is beside it (its top above the text's bottom), else 12 dp inside the bar at
+     * the end. How many lines it takes is not known here, so it is taken up to the top of the map's
+     * room.
      */
-    private fun attribution(widthDp: Int, heightDp: Int, bars: Bars, direction: LayoutDirection, inset: Float, roomTop: Float, roomBottom: Float): Pair<Rect, Rect?> {
+    private fun attributionText(widthDp: Int, heightDp: Int, bars: Bars, direction: LayoutDirection, icon: Rect, roomTop: Float, roomBottom: Float): Rect? {
         val d = density
         val ltr = direction == LayoutDirection.Ltr
         val endBar = (if (ltr) bars.right else bars.left).toFloat()
         val startBar = (if (ltr) bars.left else bars.right).toFloat()
-        val targetFromEnd = max(0f, endBar + inset + GAP - TARGET_PADDING)
-        val iconOuter = targetFromEnd + TARGET_PADDING
-        val iconInner = iconOuter + ICON
         val bottom = max(bars.bottom.toFloat(), heightDp - roomBottom / d)
-        val iconBottom = heightDp - max(0f, bottom + GAP - TARGET_PADDING) - TARGET_PADDING
-        fun across(fromStart: Float, fromEnd: Float, top: Float, bottom: Float) =
-            if (ltr) Rect(fromStart * d, top * d, (widthDp - fromEnd) * d, bottom * d) else Rect(fromEnd * d, top * d, (widthDp - fromStart) * d, bottom * d)
-        val icon = across(widthDp - iconInner, iconOuter, iconBottom - ICON, iconBottom)
         val textBottom = heightDp - (bottom + 10f)
-        val text = across(startBar + RAIL_ROOM + 12f, iconInner + GAP, roomTop / d, textBottom).takeIf { textBottom > roomTop / d }
-        return icon to text
+        if (textBottom <= roomTop / d) return null
+        val iconInner = if (ltr) widthDp - icon.left / d else icon.right / d
+        val fromEnd = if (icon.top / d < textBottom) iconInner + GAP else endBar + 12f
+        val fromStart = startBar + RAIL_ROOM + 12f
+        return if (ltr) Rect(fromStart * d, roomTop, (widthDp - fromEnd) * d, textBottom * d) else Rect(fromEnd * d, roomTop, (widthDp - fromStart) * d, textBottom * d)
+    }
+
+    /**
+     * The attribution's "i" leads the [buttons]: its target is inside the window and clear of its
+     * bars, a gap before a button on that button's start side and in line with it, and meets no
+     * button; its icon shows over the map, neither under the banner's surface (inside its margin)
+     * nor under the card or the bar. With the buttons in the room or beside the card or the bar,
+     * the target meets nothing else either; over the room's edges, it covers no text.
+     */
+    private fun assertAttributionLeadsTheButtons(case: String, widthDp: Int, heightDp: Int, bars: Bars, direction: LayoutDirection, buttons: List<Pair<String, Rect>>, overTheEdges: Boolean) {
+        val d = density
+        val target = attributionTarget(widthDp, heightDp, direction)
+        val safe = Rect(bars.left * d, bars.top * d, (widthDp - bars.right) * d, (heightDp - bars.bottom) * d)
+        assertTrue(
+            "$case: the \"i\"'s target ($target) is not inside the window and clear of its bars ($safe)",
+            target.left >= safe.left - SLACK && target.top >= safe.top - SLACK && target.right <= safe.right + SLACK && target.bottom <= safe.bottom + SLACK,
+        )
+        for ((name, b) in buttons) assertFalse("$case: the \"i\"'s target ($target) meets $name ($b)", target meets b)
+        val gapBefore = { b: Rect -> if (direction == LayoutDirection.Ltr) b.left - target.right else target.left - b.right }
+        assertTrue(
+            "$case: the \"i\"'s target ($target) is not $GAP_TO_BUTTON dp before a button in line with it: $buttons",
+            buttons.any { (_, b) -> abs(b.center.y - target.center.y) <= SLACK && abs(gapBefore(b) - GAP_TO_BUTTON * d) <= SLACK },
+        )
+        val icon = icon(target)
+        val banner = one(hasTestTag(BannerTag))!!.boundsInRoot
+        val bar = one(hasTestTag(BarTag))!!.boundsInRoot
+        val card = shownCard()?.boundsInRoot
+        assertTrue("$case: the \"i\" ($icon) is under the banner (to ${banner.bottom}, its surface ${BANNER_MARGIN} dp less)", icon.top >= banner.bottom - BANNER_MARGIN * d - SLACK)
+        assertFalse("$case: the \"i\" ($icon) is under the bar ($bar)", icon meets bar)
+        if (card != null) assertFalse("$case: the \"i\" ($icon) is under the card ($card)", icon meets card)
+        val rail = one(hasContentDescription(string(R.string.nav_progress)))!!.boundsInRoot
+        val others = if (overTheEdges) {
+            barTexts() + bannerTexts() + listOf("the rail" to rail)
+        } else {
+            listOfNotNull("the banner" to banner, "the bar" to bar, card?.let { "the card" to it }, "the rail" to rail)
+        }
+        for ((other, r) in others) assertFalse("$case: the \"i\"'s target ($target) meets $other ($r)", target meets r)
     }
 
     /** The map buttons shown, by name. */
@@ -296,19 +345,20 @@ class WalkMapButtonsTest {
         val cardBox = shownCard()?.boundsInRoot
         // The map's room ends where the card's place starts; where no card is placed, at the bar's top.
         val roomBottom = one(hasTestTag(PassingTag))!!.takeIf { it.layoutInfo.isPlaced }?.positionInRoot?.y ?: bar.top
-        val (icon, text) = attribution(widthDp, heightDp, bars, direction, attributionInset(), banner.bottom, roomBottom)
+        val target = attributionTarget(widthDp, heightDp, direction)
+        val text = attributionText(widthDp, heightDp, bars, direction, icon(target), banner.bottom, roomBottom)
         val others = listOfNotNull(
             "the banner" to banner,
             "the bar" to bar,
             "the rail" to rail,
             cardBox?.let { "the card" to it },
-            "the attribution's \"i\"" to icon,
+            "the attribution's \"i\"" to target,
             text?.let { "the attribution" to it },
         )
         for ((name, b) in buttons) {
             for ((other, r) in others) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
         }
-        assertTrue("$case: the attribution's \"i\" ($icon) is under the card or the bar (from $roomBottom)", icon.bottom <= roomBottom + SLACK)
+        assertAttributionLeadsTheButtons(case, widthDp, heightDp, bars, direction, buttons, overTheEdges = false)
     }
 
     /** The card where it is shown (placed), by the label it says first. A card not placed is neither drawn nor read. */
@@ -357,13 +407,14 @@ class WalkMapButtonsTest {
      * whole and apart as everywhere, over the room's edges, and cover no text, neither the bar's
      * nor the banner's, and not the end button.
      */
-    private fun assertButtonsWholeOverTheRoomsEdges(case: String, widthDp: Int, heightDp: Int, bars: Bars, movedByHand: Boolean) {
+    private fun assertButtonsWholeOverTheRoomsEdges(case: String, widthDp: Int, heightDp: Int, bars: Bars, direction: LayoutDirection, movedByHand: Boolean) {
         val buttons = buttons(movedByHand, case)
         assertButtonsWhole(case, buttons, widthDp, heightDp, bars)
         val texts = barTexts() + bannerTexts()
         for ((name, b) in buttons) {
             for ((other, r) in texts) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
         }
+        assertAttributionLeadsTheButtons(case, widthDp, heightDp, bars, direction, buttons, overTheEdges = true)
     }
 
     /** The banner's instruction: the node that draws it, inside the banner. */
@@ -477,7 +528,7 @@ class WalkMapButtonsTest {
                             if (fit == WalkFit.TooShort) {
                                 tooShortSeen = true
                                 assertTrue("$case: too short for a row of buttons, which only ${tooShort.joinToString { "${it.first} x ${it.second}" }} are", widthDp to heightDp in tooShort)
-                                assertButtonsWholeOverTheRoomsEdges(case, widthDp, heightDp, bars, movedByHand)
+                                assertButtonsWholeOverTheRoomsEdges(case, widthDp, heightDp, bars, direction, movedByHand)
                             } else {
                                 assertButtonsWholeAndClear(case, widthDp, heightDp, bars, direction, card, movedByHand)
                             }
@@ -543,16 +594,22 @@ class WalkMapButtonsTest {
     @Config(qualifiers = "w360dp-h320dp")
     fun inASplitScreenTheMapButtonsAreWhole() = sweep(360, 320)
 
-    /** Where the buttons are, the map's room, the bar, and the inset that keeps the attribution's "i" beside the buttons. */
-    private data class Arrangement(val eye: Rect, val recenter: Rect?, val room: Rect, val bar: Rect, val attributionInset: Float)
+    /** Where the buttons are, the map's room, the bar, and the target of the attribution's "i", which leads the buttons. */
+    private data class Arrangement(val eye: Rect, val recenter: Rect?, val room: Rect, val bar: Rect, val attribution: Rect)
 
-    private fun arrangement() = Arrangement(
+    private fun arrangement(widthDp: Int, heightDp: Int) = Arrangement(
         eye = one(hasContentDescription(string(R.string.nav_others)))!!.boundsInRoot,
         recenter = one(hasContentDescription(string(R.string.nav_recenter)))?.boundsInRoot,
         room = one(hasTestTag(MapRoomTag))!!.boundsInRoot,
         bar = one(hasTestTag(BarTag))!!.boundsInRoot,
-        attributionInset = attributionInset(),
+        attribution = attributionTarget(widthDp, heightDp, LayoutDirection.Ltr),
     )
+
+    /** The "i"'s target is [GAP_TO_BUTTON] dp before [button], in line with it, left to right. */
+    private fun assertAttributionBefore(button: Rect, target: Rect, name: String) {
+        assertEquals("the \"i\" ends a gap before $name: $target, $button", button.left - GAP_TO_BUTTON * density, target.right, SLACK)
+        assertEquals("the \"i\" is in line with $name: $target, $button", button.center.y, target.center.y, SLACK)
+    }
 
     /** The first frame, and no frame after it, already shows the arrangement the screen keeps. */
     private fun assertFirstFrameIsTheLast(widthDp: Int, heightDp: Int, bars: Bars, card: Boolean, scale: Scale = Scale(1f), turn: Maneuver = turns.last()): Arrangement {
@@ -562,10 +619,10 @@ class WalkMapButtonsTest {
         // Without frames after the first, what one frame measures and the next one reads would show.
         compose.mainClock.autoAdvance = false
         show(widthDp, heightDp)
-        val first = arrangement()
+        val first = arrangement(widthDp, heightDp)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals("the first frame differs from the last", arrangement(), first)
+        assertEquals("the first frame differs from the last", arrangement(widthDp, heightDp), first)
         return first
     }
 
@@ -574,7 +631,7 @@ class WalkMapButtonsTest {
     fun withoutACardTheFirstFrameHasTheButtonsOneAboveTheOther() {
         val first = assertFirstFrameIsTheLast(891, 411, gesture16, card = false)
         assertTrue("recenter is above the eye: ${first.recenter}, ${first.eye}", first.recenter!!.bottom <= first.eye.top)
-        assertEquals("the \"i\" is beside one button and its margin", 60f, first.attributionInset, 0.5f)
+        assertAttributionBefore(first.eye, first.attribution, "the eye, the lower button")
     }
 
     @Test
@@ -585,7 +642,8 @@ class WalkMapButtonsTest {
         val place = one(hasTestTag(PassingTag))!!.boundsInRoot
         assertTrue("the buttons are after the card's end: ${first.recenter}, $card", first.recenter!!.left >= card.right)
         assertTrue("the buttons are in the card's height: ${first.eye}, $place", first.eye.top >= place.top && first.eye.bottom <= place.bottom)
-        assertEquals("the \"i\" is at the end of the room above the card", 0f, first.attributionInset, 0.5f)
+        assertTrue("the \"i\" is after the card's end: ${first.attribution}, $card", first.attribution.left >= card.right)
+        assertAttributionBefore(first.recenter!!, first.attribution, "recenter, the first button")
     }
 
     @Test
@@ -594,7 +652,8 @@ class WalkMapButtonsTest {
         val first = assertFirstFrameIsTheLast(568, 320, gesture16, card = false, Scale(2f), turns.first())
         assertTrue("the buttons are after the bar's end: ${first.recenter}, ${first.bar}", first.recenter!!.left >= first.bar.right)
         assertTrue("the buttons are in the bar's height: ${first.eye}, ${first.bar}", first.eye.top >= first.bar.top && first.eye.bottom <= first.bar.bottom)
-        assertEquals("the \"i\" is at the end of the room above the bar", 0f, first.attributionInset, 0.5f)
+        assertTrue("the \"i\" is after the bar's end: ${first.attribution}, ${first.bar}", first.attribution.left >= first.bar.right)
+        assertAttributionBefore(first.recenter!!, first.attribution, "recenter, the first button")
     }
 
     /**
@@ -698,7 +757,7 @@ class WalkMapButtonsTest {
             this.scale = setting.scale
             state = walking(card = true, movedByHand = true, setting.turn)
             compose.waitForIdle()
-            val buttons = arrangement()
+            val buttons = arrangement(800, 360)
             val bar = buttons.bar
             val cardBox = shownCard()?.boundsInRoot
             val actual = when {
@@ -881,10 +940,16 @@ class WalkMapButtonsTest {
         /** Rounding, in px. */
         const val SLACK = 0.5f
 
-        /** The attribution's icon (MapLibre's), its target's padding round it and its gap, in dp. */
+        /** The attribution's icon (MapLibre's), its target round it, and the gap between the text and the icon, in dp. */
         const val ICON = 21f
-        const val TARGET_PADDING = 13.5f
+        const val TARGET = 48f
         const val GAP = 8f
+
+        /** Between the "i"'s target and the button it leads, as between the buttons, in dp. */
+        const val GAP_TO_BUTTON = 12f
+
+        /** Round the banner's surface, inside the banner's bounds, in dp: the map shows there. */
+        const val BANNER_MARGIN = 8f
 
         /** What the walk keeps for its rail at the start edge, in dp: the map's content padding there. */
         const val RAIL_ROOM = 32f

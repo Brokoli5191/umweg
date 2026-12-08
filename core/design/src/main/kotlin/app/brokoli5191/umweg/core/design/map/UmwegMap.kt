@@ -102,9 +102,14 @@ import org.maplibre.android.maps.Style
  *   target out from under them, and the attribution sits above the bottom part and after the
  *   start part. It is at most 1.3 times larger than the default text, whatever the font scale.
  * @param onStopClick a stop of [overlay] was tapped, or opened by a screen reader; gets its id.
- * @param attributionEndInset room kept free at the end edge for the attribution's "i" icon,
- *   for controls laid over the map there. The icon's touch target is 48 dp and reaches
- *   up to 13.5 dp further out than the icon, over this room, but not past the screen's edge.
+ * @param attributionTarget where the attribution's "i" goes, for a screen that places it among the
+ *   controls it lays over the map: its touch target, [AttributionTargetSize] square with the 21 dp
+ *   icon in its middle, sits in the map's bottom end corner inset by the end and the bottom of
+ *   these paddings (their start and top are not used). Where its icon's top is lower than the
+ *   attribution text's bottom, the text goes on to the end inset; else it ends before the icon.
+ *   Null: at the bottom end, with its icon 8 dp inside the system bars and above [contentPadding];
+ *   its target then reaches up to 13.5 dp further out than the icon, but not past the screen's
+ *   edge.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -114,7 +119,7 @@ fun UmwegMap(
     overlay: MapOverlay = MapOverlay(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onStopClick: (String) -> Unit = {},
-    attributionEndInset: Dp = 0.dp,
+    attributionTarget: PaddingValues? = null,
 ) {
     val colors = UmwegTheme.colors
     val description = stringResource(R.string.map_content_description)
@@ -123,15 +128,29 @@ fun UmwegMap(
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val attributionBottom = max(insets.calculateBottomPadding(), contentPadding.calculateBottomPadding())
-    // The text wraps before the "i" button at the other end, on the same row, however large the font:
-    // it keeps clear of the icon itself, not of the empty part of its 48 dp target.
+    // The "i" button's target, by its margins from the end and the bottom: where the screen puts it, else with the icon a
+    // gap inside the bars at the end and above what covers the map at the bottom.
+    val (attributionTargetEnd, attributionTargetBottom) = AttributionTarget.margins(
+        attributionTarget,
+        layoutDirection,
+        endMargin = insets.calculateEndPadding(layoutDirection) + AttributionGap,
+        bottomMargin = attributionBottom + AttributionGap,
+    )
+    // The text wraps before the "i" button at the other end where that is beside it, however large
+    // the font: it keeps clear of the icon itself, not of the empty part of its 48 dp target. Below
+    // the text's bottom, the button is not in its way, and the text goes on as far as it starts.
     // At the start it keeps clear of what the screen lays over the map there (the walk's rail,
     // which itself sits inside the insets).
-    val attributionIconMargin = insets.calculateEndPadding(layoutDirection) + attributionEndInset + AttributionGap
+    val attributionTextBottom = attributionBottom + 10.dp
+    val iconBesideText = AttributionTarget.iconTopOfTarget(attributionTargetBottom) > attributionTextBottom
     val attributionPadding = PaddingValues(
         start = insets.calculateStartPadding(layoutDirection) + contentPadding.calculateStartPadding(layoutDirection) + 12.dp,
-        end = AttributionTarget.iconInnerEdge(attributionIconMargin) + AttributionGap,
-        bottom = attributionBottom + 10.dp,
+        end = if (iconBesideText) {
+            AttributionTarget.iconInnerEdgeOfTarget(attributionTargetEnd) + AttributionGap
+        } else {
+            insets.calculateEndPadding(layoutDirection) + contentPadding.calculateEndPadding(layoutDirection) + 12.dp
+        },
+        bottom = attributionTextBottom,
     )
     val context = LocalContext.current
     if (LocalInspectionMode.current) {
@@ -307,15 +326,14 @@ fun UmwegMap(
 
     // MapLibre's attribution control ("i", opens the source list) sits at the bottom end. Its
     // left and right margins are start and end (the MapView takes Compose's layout direction),
-    // so the safe-area insets and the inset for the controls go by direction, not by side.
-    // The control is a 48 dp target around the 21 dp icon: its margins are smaller by the
-    // difference, so the icon stays where it was (see AttributionTarget.margin).
+    // so the safe-area insets and the target's place go by direction, not by side. The control
+    // is a 48 dp target around the 21 dp icon (see AttributionTarget).
     val margin = with(density) {
         intArrayOf(
             (insets.calculateStartPadding(layoutDirection) + AttributionGap).roundToPx(),
             0,
-            AttributionTarget.margin(attributionIconMargin).roundToPx(),
-            AttributionTarget.margin(attributionBottom + AttributionGap).roundToPx(),
+            attributionTargetEnd.roundToPx(),
+            attributionTargetBottom.roundToPx(),
         )
     }
     val attributionTint = MapAttributionColors.text(colors).toArgb()

@@ -94,7 +94,6 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
@@ -113,6 +112,7 @@ import app.brokoli5191.umweg.core.design.format.UnitSystem
 import app.brokoli5191.umweg.core.design.format.rememberSystemLocale
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
+import app.brokoli5191.umweg.core.design.map.AttributionTargetSize
 import app.brokoli5191.umweg.core.design.map.MapOverlay
 import app.brokoli5191.umweg.core.design.map.MapPosition
 import app.brokoli5191.umweg.core.design.map.MapStop
@@ -204,17 +204,17 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
         walkBar = walkBar,
         // A traversal group, so that screen readers read it in its own direction (see WalkLayout).
         modifier = modifier.fillMaxSize().background(colors.paper).semantics { isTraversalGroup = true },
-        map = { contentPadding, attributionEndInset, fit ->
+        map = { contentPadding, attributionTarget, fit ->
             UmwegMap(
                 Modifier.fillMaxSize().semantics {
-                    this[AttributionEndInsetKey] = attributionEndInset
+                    if (attributionTarget != null) this[AttributionTargetKey] = attributionTarget
                     if (fit != null) this[WalkFitKey] = fit
                 },
                 state = mapState,
                 overlay = overlay,
                 contentPadding = contentPadding,
                 onStopClick = actions::onStopClick,
-                attributionEndInset = attributionEndInset,
+                attributionTarget = attributionTarget,
             )
         },
         banner = { Banner(state, Modifier.testTag(BannerTag)) },
@@ -313,25 +313,31 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  *   its side at the largest text, under a two-line instruction and with a gesture bar, where the
  *   banner keeps one line of it and the buttons sit beside the bar.
  *
- * Which of these it is, and the inset of the map attribution's "i" that goes with it, are decided
- * here, while measuring, on the room the card leaves once it has arrived: no frame shows another
- * arrangement, the buttons do not change places while the card slides in or out, and as they are
- * only placed elsewhere, never composed again, keyboard focus on them stays where it was. Nor is
- * the bar composed again for it: beside the buttons it leaves out the end inset by the width it
- * is given ([WalkBar.width]). Everything is placed in reading order, which is the order of keyboard
- * focus: the buttons before the card in the room, after the card beside it, after the bar beside
- * that. Screen readers follow the order Compose gives them, by where things are: row by row from
- * the top, each row from the start edge. At the window's root Compose takes the left edge for the
- * start, whatever the language, so the screen is one traversal group, which it sorts in the
- * screen's own direction. The map is composed last, with the padding the banner and the card and
- * bar leave it.
+ * The map attribution's "i" (MapLibre's control, drawn under everything laid over the map) leads
+ * the buttons wherever they go: its 48 dp target a gap before the first of them, beside the last
+ * where they are one above the other. So it is always over the map, inside the safe area and as
+ * easy to reach as they are, and neither covers the other; the bar and the card beside the buttons
+ * end before it too. (At the bottom end of a room lower than its target, it would be under the
+ * banner.)
+ *
+ * Which of these it is, and where the "i" goes with the buttons, are decided here, while measuring,
+ * on the room the card leaves once it has arrived: no frame shows another arrangement, the buttons
+ * do not change places while the card slides in or out, and as they are only placed elsewhere,
+ * never composed again, keyboard focus on them stays where it was. Nor is the bar composed again
+ * for it: beside the buttons it leaves out the end inset by the width it is given
+ * ([WalkBar.width]). Everything is placed in reading order, which is the order of keyboard focus:
+ * the buttons before the card in the room, after the card beside it, after the bar beside that.
+ * Screen readers follow the order Compose gives them, by where things are: row by row from the top,
+ * each row from the start edge. At the window's root Compose takes the left edge for the start,
+ * whatever the language, so the screen is one traversal group, which it sorts in the screen's own
+ * direction. The map is composed last, with the padding the banner and the card and bar leave it.
  */
 @Composable
 private fun WalkLayout(
     arrived: Boolean,
     walkBar: WalkBar,
     modifier: Modifier,
-    map: @Composable (contentPadding: PaddingValues, attributionEndInset: Dp, fit: WalkFit?) -> Unit,
+    map: @Composable (contentPadding: PaddingValues, attributionTarget: PaddingValues?, fit: WalkFit?) -> Unit,
     banner: @Composable () -> Unit,
     room: @Composable () -> Unit,
     buttons: @Composable () -> Unit,
@@ -355,7 +361,9 @@ private fun WalkLayout(
         val gap = MapButtonGap.roundToPx()
         val margin = MapButtonMargin.roundToPx()
         val between = gap * (buttonPlaceables.size - 1).coerceAtLeast(0)
-        val rowWidth = buttonPlaceables.sumOf { it.width } + between
+        // The attribution's "i" leads the buttons, its target a gap before the first of them.
+        val target = if (buttonPlaceables.isEmpty()) 0 else AttributionTargetSize.roundToPx()
+        val rowWidth = buttonPlaceables.sumOf { it.width } + between + if (target > 0) target + gap else 0
         val rowHeight = buttonPlaceables.maxOfOrNull { it.height } ?: 0
         val columnWidth = buttonPlaceables.maxOfOrNull { it.width } ?: 0
         val columnHeight = buttonPlaceables.sumOf { it.height } + between
@@ -475,11 +483,13 @@ private fun WalkLayout(
             // The margin below gives way only should the room be a little short of a row after all.
             else -> row(buttonPlaceables, groupEnd, top = stackTop - rowHeight - min(margin, (roomHeight - rowHeight).coerceAtLeast(0)), gap)
         }
-        // The map attribution's "i" sits at the bottom end of the room: beside the buttons when they are there.
-        val attributionEndInset = when {
-            !inRoom -> 0
-            stacked -> columnWidth + margin
-            else -> rowWidth + margin
+        // The "i" a gap before the first button, or beside the last where they are one above the other; for the map, its
+        // target's end and bottom from the window's edges, which are the map's.
+        val attributionTarget = if (target == 0) null else {
+            val beside = if (stacked) buttonPlaceables.lastIndex else 0
+            val x = positions[beside].x - gap - target
+            val y = positions[beside].y + (buttonPlaceables[beside].height - target) / 2
+            PaddingValues(end = (width - x - target).toDp(), bottom = (height - y - target).toDp())
         }
 
         val roomPlaceable = roomMeasurable?.measure(Constraints.fixed(width, roomHeight))
@@ -488,7 +498,7 @@ private fun WalkLayout(
             top = top.toDp(),
             bottom = (height - stackTop).toDp(),
         )
-        val mapPlaceable = subcompose(WalkSlot.Map) { map(contentPadding, attributionEndInset.toDp(), fit) }.first()
+        val mapPlaceable = subcompose(WalkSlot.Map) { map(contentPadding, attributionTarget, fit) }.first()
             .measure(Constraints.fixed(width, height))
         layout(width, height) {
             // Placed in reading order, the map below the rest: keyboard focus follows the order things are placed in.
@@ -1232,8 +1242,11 @@ internal const val MapRoomTag = "walk-map-room"
 internal const val PassingTag = "walk-passing"
 internal const val BarTag = "walk-bar"
 
-/** For tests: the room the map keeps free for its attribution's "i" at the end edge, beside the map buttons. */
-internal val AttributionEndInsetKey = SemanticsPropertyKey<Dp>("AttributionEndInset")
+/**
+ * For tests: where the walk puts the map attribution's "i", as it tells the map: its target's end
+ * and bottom from the window's edges. Not set at the destination, where the map puts it itself.
+ */
+internal val AttributionTargetKey = SemanticsPropertyKey<PaddingValues>("AttributionTarget")
 
 /** For tests: how the walk fits the bar and the map buttons below the banner; not set at the destination. */
 internal val WalkFitKey = SemanticsPropertyKey<WalkFit>("WalkFit")
