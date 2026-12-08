@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.core.design.text
 
 import android.icu.text.BreakIterator
 import android.icu.util.ULocale
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,18 +37,22 @@ import app.brokoli5191.umweg.core.design.font.HandFont
  * size, in the order of the text:
  * - each grapheme cluster with a character the hand font lacks, other than one that draws nothing:
  *   the fallback font draws the whole cluster ("e" with a combining accent the hand font lacks is
- *   the fallback's, "e" included; a text-style selector, U+FE0E, leaves its base to the hand font);
+ *   the fallback's, "e" included; a text-style selector, U+FE0E, leaves its base to the hand
+ *   font). That holds for a sign as for a letter: a pound sign, a bullet or an emoji is set as
+ *   the fallback font sets it where it is the UI's font;
  * - what the text stack draws on in the same fallback font after such a cluster when that font
  *   has it: the punctuation `! , - . : ; ?` and the hyphens U+2010 and U+2011 that follow it
  *   directly (a Greek comma is Roboto's, not the hand font's);
- * - a stretch without a letter of the hand font's (digits, punctuation, signs, spaces, bidi marks,
- *   joiners) between two such runs, or between one and the start or end of its paragraph: the
- *   space between two Hebrew words, the year in a Hebrew sentence, the number after a Greek
- *   street. The hand font draws its digits there, at the size of the letters around them, where
- *   its own size would stand them half as tall again as those letters.
+ * - a stretch without letters (digits, punctuation, signs, spaces, bidi marks, joiners) whose
+ *   nearest letters, before and after it in its paragraph, are letters the hand font lacks, or
+ *   one is and the paragraph starts or ends on the other side: the space between two Hebrew
+ *   words, the year in a Hebrew sentence, the number after a Greek street. The hand font draws
+ *   its digits there at the size of the letters around them, where its own size would stand
+ *   them half as tall again as those letters.
  *
- * Next to the hand font's letters, digits and punctuation keep its size. Empty where the hand font
- * draws all of the text, which is found without looking at clusters.
+ * Next to the hand font's letters, its digits and punctuation keep its size, also beside a sign
+ * it lacks (the minutes and seconds of an angle, a numero sign). Empty where the hand font draws
+ * all of the text, which is found without looking at clusters.
  */
 internal fun fallbackRuns(text: String, coverage: HandCoverage): List<TextRange> {
     if (!lacksAny(text, coverage)) return emptyList()
@@ -63,29 +68,27 @@ internal fun fallbackRuns(text: String, coverage: HandCoverage): List<TextRange>
         bounds[++count] = end
         end = clusters.next()
     }
-    val inRun = BooleanArray(count) { kinds[it] == FALLBACK }
+    val inRun = BooleanArray(count) { kinds[it] == OTHER_LETTER || kinds[it] == OTHER_SIGN }
+    // Each stretch without letters, from i to j, between the letters (or paragraph edges) around it.
     var i = 0
     while (i < count) {
-        if (kinds[i] == FALLBACK || kinds[i] == BREAK) {
+        if (kinds[i] == LETTER || kinds[i] == OTHER_LETTER || kinds[i] == BREAK) {
             i++
             continue
         }
-        // A stretch of the hand font's clusters, from i to j.
         var j = i
-        var letters = false
-        while (j < count && kinds[j] != FALLBACK && kinds[j] != BREAK) {
-            if (kinds[j] == LETTER) letters = true
-            j++
-        }
-        val afterRun = i > 0 && kinds[i - 1] == FALLBACK
-        val beforeRun = j < count && kinds[j] == FALLBACK
-        if (!letters && (afterRun || beforeRun)) {
+        while (j < count && kinds[j] != LETTER && kinds[j] != OTHER_LETTER && kinds[j] != BREAK) j++
+        val before = if (i > 0) kinds[i - 1] else BREAK
+        val after = if (j < count) kinds[j] else BREAK
+        if (before != LETTER && after != LETTER && (before == OTHER_LETTER || after == OTHER_LETTER)) {
             for (k in i until j) inRun[k] = true
-        } else if (afterRun) {
-            var k = i
-            while (k < j && kinds[k] == STICKY) inRun[k++] = true
         }
         i = j
+    }
+    for (k in 0 until count) {
+        if (kinds[k] != OTHER_LETTER && kinds[k] != OTHER_SIGN) continue
+        var next = k + 1
+        while (next < count && kinds[next] == STICKY) inRun[next++] = true
     }
     val runs = mutableListOf<TextRange>()
     var start = -1
@@ -101,22 +104,24 @@ internal fun fallbackRuns(text: String, coverage: HandCoverage): List<TextRange>
 }
 
 // What a cluster is, for fallbackRuns.
-private const val FALLBACK: Byte = 0 // has a character the hand font lacks
-private const val LETTER: Byte = 1 // the hand font's, with a letter
-private const val STICKY: Byte = 2 // the hand font's, punctuation the text stack keeps in the font before it
-private const val SIGN: Byte = 3 // the hand font's, without a letter: digits, punctuation, signs
-private const val NOTHING: Byte = 4 // draws nothing: a space, a bidi mark, a joiner
-private const val BREAK: Byte = 5 // ends a line or paragraph
+private const val OTHER_LETTER: Byte = 0 // a letter, with a character the hand font lacks
+private const val OTHER_SIGN: Byte = 1 // no letter, with a character the hand font lacks: a sign, another script's digit, an emoji
+private const val LETTER: Byte = 2 // the hand font's, with a letter
+private const val STICKY: Byte = 3 // the hand font's, punctuation the text stack keeps in the font before it
+private const val SIGN: Byte = 4 // the hand font's, without a letter: digits, punctuation, signs
+private const val NOTHING: Byte = 5 // draws nothing: a space, a bidi mark, a joiner
+private const val BREAK: Byte = 6 // ends a line or paragraph
 
 /**
  * The punctuation that Android's text stack (Minikin) draws in the font of the character before it
  * when that font has it, instead of in the first font that has it.
  */
-private const val STICKY_PUNCTUATION = "!,-.:;?‐‑"
+private const val STICKY_PUNCTUATION = "!,-.:;?\u2010\u2011"
 
 /** What the cluster from [start] to [end] is: see the constants above. */
 private fun kind(text: String, start: Int, end: Int, coverage: HandCoverage): Byte {
     var drawn = false
+    var lacking = false
     var letter = false
     var i = start
     while (i < end) {
@@ -126,14 +131,15 @@ private fun kind(text: String, start: Int, end: Int, coverage: HandCoverage): By
             isBreak(point) -> return BREAK
             // A text-style selector asks for the base's own font, which draws the base as it is.
             point == TEXT_STYLE || HandFont.drawsNothing(point) -> Unit
-            !coverage.has(point) -> return FALLBACK
             else -> {
                 drawn = true
+                if (!coverage.has(point)) lacking = true
                 if (Character.isLetter(point)) letter = true
             }
         }
     }
     return when {
+        lacking -> if (letter) OTHER_LETTER else OTHER_SIGN
         !drawn -> NOTHING
         letter -> LETTER
         end - start == 1 && text[start] in STICKY_PUNCTUATION -> STICKY
@@ -205,6 +211,28 @@ fun rememberDataText(text: AnnotatedString, style: TextStyle): AnnotatedString {
     val coverage = rememberHandCoverage()
     val scale = style.fallbackScale()
     return remember(text, coverage, scale) { fallbackSized(text, coverage.takeIf { scale != null }, scale ?: 1f) }
+}
+
+/**
+ * What a person types into a text field in [style], set as [DataText] sets it: an output
+ * transformation that only adds size spans, so the field's text, cursor, selection and the IME's
+ * composition stay where they are (a span moves no offset). Null where nothing would change: a
+ * style that is not the hand font's, or the hand font's coverage unknown.
+ */
+@Composable
+fun rememberDataTextOutput(style: TextStyle): OutputTransformation? {
+    val coverage = rememberHandCoverage()
+    val scale = style.fallbackScale()
+    return remember(coverage, scale) {
+        if (coverage == null || scale == null) {
+            null
+        } else {
+            val size = SpanStyle(fontSize = scale.em)
+            OutputTransformation {
+                for (run in fallbackRuns(asCharSequence().toString(), coverage)) addStyle(size, run.start, run.end)
+            }
+        }
+    }
 }
 
 /**

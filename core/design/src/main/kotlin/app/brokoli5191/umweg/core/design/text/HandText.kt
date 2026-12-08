@@ -76,7 +76,8 @@ fun HandTitle(
     val hyphenate = hyphenatedAt != null
     val limited = maxLines != Int.MAX_VALUE
     Text(
-        text = lowercase,
+        // Letters the hand font lacks (a name in another script) at the fallback font's own size.
+        text = rememberDataText(lowercase, style),
         modifier = modifier.semantics { heading() },
         style = lines.copy(
             hyphens = if (hyphenate) Hyphens.Auto else Hyphens.None,

@@ -127,6 +127,7 @@ import app.brokoli5191.umweg.core.design.map.rememberUmwegMapState
 import app.brokoli5191.umweg.core.design.stop.StopSheet
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.title
+import app.brokoli5191.umweg.core.design.text.DataText
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.Wordmark
@@ -543,9 +544,9 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         // Two lines: with a large font the first words alone may be the same for several places.
-        Text(place.name, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        DataText(place.name, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (place.address.isNotEmpty()) {
-            Text(
+            DataText(
                 text = place.address.joinToString(", "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkMuted,

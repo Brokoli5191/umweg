@@ -78,6 +78,7 @@ import app.brokoli5191.umweg.core.design.component.rememberSkeletonShown
 import app.brokoli5191.umweg.core.design.component.skeletonStatus
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
+import app.brokoli5191.umweg.core.design.text.DataText
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.breakableAtHyphens
 import app.brokoli5191.umweg.core.design.text.PartsText
@@ -241,15 +242,15 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
             val language = text.language?.takeIf(String::isNotBlank)?.let(::LocaleList)
             // The style's locale list sets the hyphenation; the span tells a screen reader which voice to use.
             if (language == null) {
-                Text(text.value, Modifier.fillMaxWidth(), style = style)
+                DataText(text.value, Modifier.fillMaxWidth(), style = style)
             } else {
-                Text(buildAnnotatedString { withStyle(SpanStyle(localeList = language)) { append(text.value) } }, Modifier.fillMaxWidth(), style = style.copy(localeList = language))
+                DataText(buildAnnotatedString { withStyle(SpanStyle(localeList = language)) { append(text.value) } }, Modifier.fillMaxWidth(), style = style.copy(localeList = language))
             }
         }
         // Names: no hyphens, they are read as they are.
         stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], uiLanguageCode()), LocalContext.current.resources)?.let {
             // The zero-width space is for the line breaking only; a screen reader gets the name as it is.
-            Text(
+            DataText(
                 it.breakableAtHyphens(),
                 modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(it) },
                 style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None),

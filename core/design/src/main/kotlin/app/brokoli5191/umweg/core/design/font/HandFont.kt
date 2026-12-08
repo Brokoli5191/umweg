@@ -115,7 +115,7 @@ internal class FontCoverage(private val open: () -> InputStream) {
             points = try {
                 open().use { TrueTypeCmap.read(it.readBytes()) }
             } catch (e: Exception) {
-                Log.w("HandFont", "cannot read the hand font's code points; titles keep Material's line height, other scripts its size", e)
+                Log.w("HandFont", "cannot read the hand font's code points; titles keep Material's line height, and letters it lacks its size", e)
                 null
             }
             lookup = points?.let(::HandCoverage)
