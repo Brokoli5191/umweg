@@ -12,7 +12,11 @@ import kotlin.math.floor
 internal object SearchCells {
     private const val SIZE_DEGREES = 0.01
 
-    /** About eleven 6 x 6 blocks per source: a long city walk, not a hike. */
+    /**
+     * A long city walk, not a hike. 400 cells are 16 of the cache's squares of 6 × 6 cells per
+     * source for an area of 20 × 20 cells, more for a narrow one, and more requests again where
+     * answers are cut off and asked for in parts.
+     */
     const val MAX = 400L
 
     fun count(box: BoundingBox): Long {

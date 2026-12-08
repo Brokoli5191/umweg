@@ -124,10 +124,14 @@ gets no request from the app until that time has passed (at most an hour;
 - A memorial without a `description` shows its `inscription`, with `|` as a line break and `||`
   as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
   memorial comes from another source too, a description there beats the inscription.
-- The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
-  cells it lacks, in blocks of at most 6 × 6 cells that hold no cell it has (cells it lacks
-  around ones it has are asked for as a few rectangles); POIs are kept 7 days, and stale ones
-  still serve when the source is unreachable. The blocks of a source are asked for two at a
+- The cache (`PoiRepository`) works on a grid of 0.01° cells, asked for in squares of at most
+  6 × 6 cells. A corridor asks only for the squares in which it lacks cells, each whole, the
+  cells it has included, unless the cells it lacks make one rectangle, or the cache already
+  holds as many places and trees of the source in the square as the largest answer of it that
+  came back cut off since the app started: then only the cells it lacks are asked for, one
+  rectangle for each run of them along a row (merged with the same run in the rows below). So
+  an area whose answers are never cut off asks as many requests as with whole squares. POIs
+  are kept 7 days, and stale ones still serve when the source is unreachable. The blocks of a source are asked for two at a
   time; once a request fails, no other request of that load starts, whichever thread it waits
   on, and the one still running is cancelled.
   An answer that reaches the output limit is asked for again in quarters, down to single

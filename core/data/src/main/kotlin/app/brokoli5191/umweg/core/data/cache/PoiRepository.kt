@@ -37,6 +37,14 @@ import kotlin.time.Duration.Companion.seconds
  * is asked for again in smaller parts, so every part of the area gets its share. A source that
  * says how many features the block holds is asked in enough parts at once, not in quarters again
  * and again. The blocks and parts of a load are asked for [parallelRequests] at a time.
+ *
+ * A square of the grid with fresh cells in it is asked for whole, fresh cells and all, unless
+ * its missing cells make a single rectangle, or the source is known to cut off an answer for
+ * the square: then only the missing cells are asked for, a rectangle for each run of them
+ * along a row ([Cells.Square]). Known to cut off: the cache already holds, in the square, as
+ * many places and trees of the source as the largest answer of it that came back cut off
+ * since the app started. So an area where answers are never cut off asks as many requests as
+ * with whole squares, and a dense one does not ask again for cells it has, only to be cut off.
  */
 class PoiRepository internal constructor(
     private val dao: PoiDao,
@@ -51,6 +59,9 @@ class PoiRepository internal constructor(
 
     /** When each source key (see [load]) last failed, by [clock]; in memory only, so an app start asks again. */
     private val failedAt = ConcurrentHashMap<String, Long>()
+
+    /** The most places and trees an answer of each source key brought that was cut off at the source's limit; in memory only. */
+    private val cutOffAt = ConcurrentHashMap<String, Int>()
 
     /**
      * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
@@ -146,7 +157,16 @@ class PoiRepository internal constructor(
         val cells = Cells.covering(box).filterNot { skip(Cells.bounds(listOf(it))) }
         val fresh = freshCells(key, cells, freshSince)
         val load = Load(source, key, languages, now, timing, Semaphore(parallelRequests))
-        fetchAll(load, Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells), retry = true)
+        val blocks = Cells.squares(cells.filterNot { it in fresh }, maxBlockCells).flatMap { blocksOf(key, it) }
+        fetchAll(load, blocks, retry = true)
+    }
+
+    /** What to ask [square] in: its missing cells' rectangles or the whole square (see the class). */
+    private suspend fun blocksOf(key: String, square: Cells.Square): List<Cells.Block> {
+        if (square.rectangles.size == 1) return square.rectangles
+        val cutOff = cutOffAt[key] ?: return listOf(square.whole)
+        val b = square.whole.box
+        return if (dao.count(key, b.south, b.west, b.north, b.east) >= cutOff) square.rectangles else listOf(square.whole)
     }
 
     /** The cells of [cells] fetched since [freshSince], asked for in chunks that stay below SQLite's limit on variables. */
@@ -224,6 +244,7 @@ class PoiRepository internal constructor(
             return
         }
         val batch = counted.batch
+        if (batch.truncated) cutOffAt.merge(load.key, batch.places.size + batch.trees.size, ::maxOf)
         if (batch.truncated && block.cells.size > 1) {
             fetchAll(load, Cells.split(block, partsFor(counted)), retry)
             return
