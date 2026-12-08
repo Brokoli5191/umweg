@@ -22,17 +22,9 @@ class ThrottleTest {
     }
 
     @Test
-    fun aCallAfterAPauseDoesNotWait() = runTest {
-        val throttle = Throttle(1.seconds) { testScheduler.currentTime * 1_000_000 }
-        throttle.run { }
-        delay(5_000)
-        val before = currentTime
-        throttle.run { }
-        assertEquals(before, currentTime)
-    }
-
-    @Test
-    fun theIntervalCountsFromTheStartOfTheCallBefore() = runTest {
+    fun theIntervalCountsFromTheEndOfTheCallBefore() = runTest {
+        // A call that took a while has not used the interval up: counted from its start, the next
+        // request could reach the server less than a second after it, if it got there late.
         val throttle = Throttle(1.seconds) { testScheduler.currentTime * 1_000_000 }
         val started = mutableListOf<Long>()
         List(3) {
@@ -43,22 +35,20 @@ class ThrottleTest {
                 }
             }
         }.awaitAll()
-        // A call that took 0.4 s leaves 0.6 s to wait, not a whole second more.
-        assertEquals(listOf(0L, 1_000L, 2_000L), started)
+        assertEquals(listOf(0L, 1_400L, 2_800L), started)
+        // A call that fails is followed by the interval too.
+        runCatching { throttle.run { error("timeout") } }
+        val failedAt = currentTime
+        throttle.run { assertEquals(failedAt + 1_000L, currentTime) }
     }
 
     @Test
-    fun aCallLongerThanTheIntervalIsFollowedWhenItEndsNeverDuringIt() = runTest {
+    fun aCallAfterAPauseDoesNotWait() = runTest {
         val throttle = Throttle(1.seconds) { testScheduler.currentTime * 1_000_000 }
-        val started = mutableListOf<Long>()
-        List(3) {
-            async {
-                throttle.run {
-                    started += currentTime
-                    delay(1_500)
-                }
-            }
-        }.awaitAll()
-        assertEquals(listOf(0L, 1_500L, 3_000L), started)
+        throttle.run { }
+        delay(5_000)
+        val before = currentTime
+        throttle.run { }
+        assertEquals(before, currentTime)
     }
 }

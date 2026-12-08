@@ -4,6 +4,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.Dispatcher
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -90,6 +92,22 @@ class HttpTest {
         assertEquals(200, result.code)
         assertEquals("hello", result.body)
         assertEquals(1, closed)
+    }
+
+    @Test
+    fun theTimeFromTheRequestToItsAnswersHeadersIsNoted() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse.Builder().code(200).body("slow").headersDelay(300, TimeUnit.MILLISECONDS).build())
+            val result = OkHttpClient().fetch(Request.Builder().url(server.url("/")).build())
+            assertEquals("slow", result.body)
+            assertTrue("${result.servedMillis} ms", result.servedMillis in 300L..5_000L)
+            // An answer that came from no network took no server's time.
+            assertEquals(0L, client(onClose = {}).fetch(request).servedMillis)
+        } finally {
+            server.close()
+        }
     }
 
     @Test

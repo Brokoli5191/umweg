@@ -33,16 +33,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *   answers in English, which is the fallback the spec asks for.
  * @param costing the costing options of every walk, the direct one as well as the walk
  *   through the stops, so that the extra time is the stops' alone.
- * @param minInterval the least time from the start of one request to the start of the next:
- *   the public FOSSGIS instance allows one a second, and the rest is a margin, as two requests
- *   may take different times to get there.
+ * @param minInterval the least time from the answer to one request to the start of the next;
+ *   the public FOSSGIS instance allows one request per second.
  */
 class ValhallaRouter(
     private val client: Call.Factory,
     baseUrl: String,
     private val language: () -> String,
     private val costing: PedestrianCosting = PedestrianCosting(),
-    minInterval: Duration = 1.2.seconds,
+    minInterval: Duration = 1.seconds,
 ) : Router {
     private val endpoint: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegment("route").build()
     private val throttle = Throttle(minInterval)

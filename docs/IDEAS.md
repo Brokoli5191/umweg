@@ -21,13 +21,14 @@ the owner decides.
   straight line, can so cost the walk most of its stops. Valhalla's legs give the length between
   each pair of stops: comparing them with the estimate would name the stop to drop.
 - **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct
-  walk (once in each plan of the timing harness), each request starting at least 1.2 s after
-  the one before. FOSSGIS's Valhalla (3.9.3) also answers `sources_to_targets`: a one-off
-  matrix request for the candidates, with the routes' costing, could replace the planner's
-  estimates, but that changes which stops a walk gets. A self-hosted Valhalla without the
-  rate limit would make a first plan whose places are in the cache quicker by up to 0.8 s: on
-  the 1.2 km walk of the timing harness, 0.8 of its 1.9 s are the wait between the direct walk
-  and the walk through the stops.
+  walk (once in each plan of the timing harness), each request starting a second after the
+  answer to the one before. FOSSGIS's Valhalla (3.9.3) also answers `sources_to_targets`: a
+  one-off matrix request for the candidates, with the routes' costing, could replace the
+  planner's estimates, but that changes which stops a walk gets. A self-hosted Valhalla without
+  the rate limit would make a first plan whose places are in the cache quicker by about 0.9 s:
+  on the 1.2 km walk of the timing harness, 0.9 of its 2.0 s are the wait between the direct
+  walk and the walk through the stops. The harness keeps that wait as the app paces it; what
+  it flatters (see "Load a bigger detour's places ahead") does not touch the wait.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
@@ -139,18 +140,25 @@ the owner decides.
 - **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
   `walk.json`); a grey one would need that key to name the look.
 - **Load a bigger detour's places ahead.** Moving the slider up needs places the first plan did
-  not load. In the timing harness, +80 % takes 3.0 s on the 1.2 km walk, against 1.1 to 1.3 s
-  for a move whose places are in the cache; on the 6.4 km walk +50 % takes 10 s and +80 % 19 s.
-  Loading the +80 % area in the background once the first route is shown would make those
-  moves as quick as the others, at the cost of requests made whether or not the slider moves:
-  5 on the 1.2 km walk, while on the 6.4 km walk the +50 % and +80 % moves ask 60 between them.
-  A cap on the cells would keep it to short walks.
+  not load. In the timing harness's dense center, +80 % takes 3.0 s on the 1.2 km walk, against
+  1.1 to 1.3 s for a move whose places are in the cache; on the 6.4 km walk +50 % takes 9.5 s
+  and +80 % 23 s. Loading the +80 % area in the background once the first route is shown would
+  make those moves as quick as the others, at the cost of requests made whether or not the
+  slider moves: 5 on the 1.2 km walk, while on the 6.4 km walk the +50 % and +80 % moves ask 56
+  between them. A cap on the cells would keep it to short walks. The harness flatters this: its
+  fake services answer in the same time however many requests are open at once, and it models
+  neither Overpass's slots per client nor its cool-down after a heavy query, so requests made
+  ahead would slow the plan's own requests on the live servers more than these numbers show.
+  Whether a change keeps the walks the same, the harness shows by comparing reports; for the
+  speed changes since 1.1.0 it did so on all 18 of its scenarios only for the changes together,
+  not for each change on its own.
 - **The places around the position before a destination is picked.** On the 1.2 km walk of the
-  timing harness, a first plan with an empty cache waits 3.0 of its 4.2 s for the place sources
-  (the city's tree inventory the slowest, then Overpass); with the places in the cache, the same
-  plan takes 1.9 s. Loading the cells around the position while the destination is typed would
-  bring walks that start where one stands close to that, at the cost of a download each time
-  the app opens somewhere it has not been in the last seven days.
+  timing harness's dense center, a first plan with an empty cache waits 3.3 of its 4.5 s for
+  the place sources (the wikis the slowest, asked one at a time, then the city's tree
+  inventory); with the places in the cache, the same plan takes 2.0 s. Loading the cells around
+  the position while the destination is typed would bring walks that start where one stands
+  close to that, at the cost of a download each time the app opens somewhere it has not been in
+  the last seven days. The harness flatters this as the entry above says.
 - **Parks at night.** Since 1.2.0 walks lean towards footways, and so into parks, also when a
   park is closed. Valhalla does not read `opening_hours`, and it obeys `access:conditional` only
   for a request with a `date_time`: asked for 23:30, it still sent a walk 46 % through the

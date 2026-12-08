@@ -72,18 +72,26 @@ internal object Cells {
     }
 
     /**
-     * [cells] as rectangles of at most [maxCells] × [maxCells] that hold only [cells]: the area
-     * is cut into squares of that size, and the cells of a square, where they do not fill it,
-     * into runs along each row, a run merged with the same run in the rows below. So cells
-     * that are still fresh, around or inside the ones asked for, are not fetched again.
+     * A square of the grid with some of [cells] in it: [whole], every cell of the square, and
+     * [rectangles], the wanted cells alone, as one rectangle per run of them along a row, merged
+     * with the same run in the rows below (one rectangle where they fill the square).
      */
-    fun blocks(cells: Collection<Long>, maxCells: Int): List<Block> {
+    data class Square(val whole: Block, val rectangles: List<Block>)
+
+    /**
+     * The area of [cells] cut into squares of at most [maxCells] × [maxCells] cells, from its
+     * south-west corner, without the squares that hold none of them.
+     */
+    fun squares(cells: Collection<Long>, maxCells: Int): List<Square> {
         if (cells.isEmpty()) return emptyList()
         val wanted = cells.toSet()
         val rows = wanted.map { it / COLUMNS }
         val columns = wanted.map { it % COLUMNS }
         return (rows.min()..rows.max()).chunked(maxCells).flatMap { r ->
-            (columns.min()..columns.max()).chunked(maxCells).flatMap { c -> rectangles(r, c, wanted) }
+            (columns.min()..columns.max()).chunked(maxCells).mapNotNull { c ->
+                val all = r.flatMap { row -> c.map { column -> of(row, column) } }
+                if (all.none { it in wanted }) null else Square(Block(bounds(all), all), rectangles(r, c, wanted))
+            }
         }
     }
 

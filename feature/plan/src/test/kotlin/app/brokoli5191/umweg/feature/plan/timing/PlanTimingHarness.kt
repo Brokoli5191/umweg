@@ -82,7 +82,14 @@ import org.robolectric.annotation.Config
  * [PAUSE_MS] looking at the route), and the first plan again in a new session with the cache
  * filled. A session opens the cache before its first plan, as the app does when it starts.
  * Writes a report to the file `-Pumweg.timing=<file>` names; skipped without it.
- * `-Pumweg.timing.walks=walk1,walk4` picks walks.
+ * `-Pumweg.timing.walks=walk1,walk4` picks walks, `-Pumweg.timing.city=sparse` the sparse city
+ * ([TimingCity.Density]) instead of the dense center.
+ *
+ * The numbers flatter whatever asks more at a time: see [FakeServices] for what its services do
+ * not model. A run times one version of the app; whether two versions plan the same walks shows
+ * only by comparing their reports, scenario by scenario. For the speed changes since 1.1.0,
+ * that comparison covered all 18 scenarios (three walks, six each) only for the changes
+ * together, not for each change on its own.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -129,6 +136,7 @@ class PlanTimingHarness {
     @Test
     fun timeThePlans() = runBlocking {
         val walks = (System.getProperty("umweg.timing.walks") ?: "walk1,walk2,walk4").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val density = TimingCity.Density.entries.single { it.name.equals(System.getProperty("umweg.timing.city") ?: "center", ignoreCase = true) }
         val assets = assets()
         val parks = RecordedPark.read(File(root, "core/wander/src/test/resources/live/parks.json"))
         val outcomes = mutableListOf<Outcome>()
@@ -136,7 +144,7 @@ class PlanTimingHarness {
         for (name in walks) {
             val walk = LiveWalk.read(File(root, "core/wander/src/test/resources/live/$name.json"))
             val pack = assets.packs.all.first { walk.start in it.area }
-            val city = TimingCity(walk, pack, recordedParks = parks, parkGrounds = parkGrounds)
+            val city = TimingCity(walk, pack, density, recordedParks = parks, parkGrounds = parkGrounds)
             val fake = FakeServices(city, walk)
             val context = RuntimeEnvironment.getApplication()
             context.deleteDatabase(DATABASE)
@@ -153,7 +161,7 @@ class PlanTimingHarness {
             profiles.append(warm.profile())
             warm.close()
         }
-        File(reportFile!!).apply { parentFile?.mkdirs() }.writeText(report(outcomes, profiles.toString()))
+        File(reportFile!!).apply { parentFile?.mkdirs() }.writeText(report(density, outcomes, profiles.toString()))
     }
 
     private fun assets(): CityAssets {
@@ -323,13 +331,14 @@ class PlanTimingHarness {
         }
     }
 
-    private fun report(outcomes: List<Outcome>, profiles: String): String = buildString {
+    private fun report(density: TimingCity.Density, outcomes: List<Outcome>, profiles: String): String = buildString {
         append("# Plan timing\n\n")
+        append("City: ${density.name.lowercase()} (`TimingCity.Density`). ")
         append("Wall time from the destination picked (or the slider let go) to the route on the map. ")
         append("Fake services: router 0.3–0.8 s, Overpass 1–5 s, a wiki 0.25–0.35 s, the city's WFS 1.1–1.4 s + 0.25 ms per feature; ")
         append("the app paces the router itself. ${PAUSE_MS / 1000} s pass between the scenarios.\n\n")
-        append("| walk | scenario | direct walk shown | route ready | router calls | router: answering / waiting | finds | Overpass | wiki | city WFS | requests after | stops | m |\n")
-        append("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+        append("| walk | scenario | direct walk shown | route ready | router calls | router: answering / waiting | finds | Overpass | wiki | city WFS | requests after | stops | m | cut off |\n")
+        append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
         for (o in outcomes) {
             val routerExchanges = o.during.filter { it.service == FakeServices.Service.Router }
             val answering = routerExchanges.sumOf { it.endNanos - it.startNanos }
@@ -338,7 +347,7 @@ class PlanTimingHarness {
             append("| ${o.walk} | ${o.label} | ${o.direct?.let { s(it - o.t0) } ?: ""} | **${s(o.ready - o.t0)}**${o.failure?.let { " ($it)" } ?: ""} ")
             append("| ${o.route.size} | ${s(answering)} / ${s(waiting)} | ${o.finds.size}: ${o.finds.joinToString(" + ") { s(it.endNanos - it.startNanos) }} ")
             append("| ${count(FakeServices.Service.Overpass)} | ${count(FakeServices.Service.Wikipedia)} | ${count(FakeServices.Service.CityTrees, FakeServices.Service.CityArt)} ")
-            append("| ${o.after.size} | ${o.stops.size} | ${o.meters.toInt()} |\n")
+            append("| ${o.after.size} | ${o.stops.size} | ${o.meters.toInt()} | ${o.during.count { it.cutOff }} |\n")
         }
         append("\n## Timelines\n\nSeconds from the start of each scenario.\n")
         for (o in outcomes) {
