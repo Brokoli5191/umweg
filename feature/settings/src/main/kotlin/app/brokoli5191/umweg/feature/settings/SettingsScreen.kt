@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -345,8 +346,13 @@ internal fun SettingsPageFrame(
         modifier
             .fillMaxSize()
             .background(colors.paper)
-            // Screen readers announce the page as it opens.
-            .semantics { paneTitle = title }
+            // Screen readers announce the page as it opens. They read it row by row, each row from
+            // the start edge, but at the window's root Compose takes the left edge for the start,
+            // whatever the language: a traversal group it sorts in the page's own direction.
+            .semantics {
+                paneTitle = title
+                isTraversalGroup = true
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         Row(
