@@ -60,7 +60,8 @@ data class Poi(
 
 /**
  * One of the places a bundle stands for: its id (see [Poi.id]), the name it had, if any, and
- * where it lies (null in a bundle stored before 1.2.0, which then counts by its own position).
+ * where it lies (null only in a made-up bundle, as in a preview or a test, which then counts by its own
+ * position; [bundle] always fills it).
  */
 @Serializable
 data class Member(val id: String, val name: String? = null, val position: LatLon? = null)
