@@ -359,6 +359,31 @@ class SidewaysSuggestionsTest {
         assertFieldAndSuggestionsInView()
     }
 
+    /**
+     * A keyboard that changes its height while it is open, for emoji say, keeps the field and the
+     * suggestions in view, and does not take the column back to them when it was scrolled up.
+     * Both heights leave the suggestions more than their least height, which a taller keyboard covers.
+     */
+    @Test
+    fun aKeyboardThatChangesItsHeightLeavesTheColumnWhereItIs() {
+        show(typing, keyboardDp = 200)
+        field().requestFocus()
+        state = typing.copy(suggestions = places(12))
+        compose.waitForIdle()
+        slideKeyboard(160, frames = listOf(180, 160))
+        assertFieldAndSuggestionsInView()
+        val down = scrolled()
+        compose.onNodeWithContentDescription(context.getString(R.string.plan_settings)).performScrollTo()
+        compose.waitForIdle()
+        val up = scrolled()
+        assertTrue("the column scrolled back up, from $down to $up", up < down)
+        slideKeyboard(200, frames = listOf(180, 200)) { frame ->
+            assertAt("how far the column is scrolled, with the keyboard at $frame dp", up, scrolled())
+        }
+        assertAt("how far the column is scrolled", up, scrolled())
+        field().assertIsFocused()
+    }
+
     private companion object {
         const val Window = 411
         const val StatusBar = 24

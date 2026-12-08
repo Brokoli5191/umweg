@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -141,6 +142,7 @@ import app.brokoli5191.umweg.core.design.text.Wordmark
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 
 /**
  * Flow A, "Plan", wired to its [PlanViewModel]: asks for the location permission when a
@@ -298,7 +300,8 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                         Suggestions(
                             state, onPick, maxHeight = suggestionsRoom, modifier = Modifier.padding(horizontal = 12.dp),
                             fill = overKeyboard,
-                            inViewAbove = if (overKeyboard && keyboardSettled) headerHeight - editedFieldTop else null,
+                            inViewAbove = if (overKeyboard && keyboardTarget > 0) headerHeight - editedFieldTop else null,
+                            keyboardSettled = keyboardSettled,
                         )
                     } else if (panelShown) {
                         PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom), compact = true)
@@ -501,8 +504,10 @@ private fun PlaceField(
  * Places for the field being edited, or what the search has to say.
  *
  * @param fill the card is [maxHeight] tall whatever it says, so that it stays put while the field changes.
- * @param inViewAbove when the card comes, or when this stops being null, the card is scrolled
- *   into view with this many px above it, the field being edited.
+ * @param inViewAbove when the card comes, when this stops being null, or when the field being edited
+ *   changes, the card is scrolled into view with this many px above it, that field, once
+ *   [keyboardSettled]. Not again while it stays: the column may have been scrolled away since.
+ * @param keyboardSettled the keyboard is where it goes, not on its way there.
  */
 @Composable
 private fun Suggestions(
@@ -512,6 +517,7 @@ private fun Suggestions(
     modifier: Modifier = Modifier,
     fill: Boolean = false,
     inViewAbove: Int? = null,
+    keyboardSettled: Boolean = true,
 ) {
     val colors = UmwegTheme.colors
     val searching = state.search == SearchStatus.Searching && state.suggestions.isEmpty()
@@ -537,9 +543,13 @@ private fun Suggestions(
     val inView = remember { BringIntoViewRequester() }
     // Known once the card is laid out; a card that comes again starts without it.
     var size by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(inViewAbove != null, size == IntSize.Zero) {
-        val above = inViewAbove?.toFloat() ?: return@LaunchedEffect
-        if (size != IntSize.Zero) inView.bringIntoView(Rect(0f, -above, size.width.toFloat(), size.height.toFloat()))
+    val above by rememberUpdatedState(inViewAbove)
+    val settled by rememberUpdatedState(keyboardSettled)
+    LaunchedEffect(inViewAbove != null, size == IntSize.Zero, state.editing) {
+        if (inViewAbove == null || size == IntSize.Zero) return@LaunchedEffect
+        snapshotFlow { settled }.first { it }
+        val y = above?.toFloat() ?: return@LaunchedEffect
+        inView.bringIntoView(Rect(0f, -y, size.width.toFloat(), size.height.toFloat()))
     }
     val shape = MaterialTheme.shapes.medium
     Column(
