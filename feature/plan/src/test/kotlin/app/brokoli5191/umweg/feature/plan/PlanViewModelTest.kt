@@ -7,17 +7,20 @@ import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,6 +57,9 @@ class PlanViewModelTest {
     /** The elapsed-realtime clock of the view model, in milliseconds. */
     private var now = 0L
 
+    /** The phone's date and time: a Monday morning. */
+    private var localTime = LocalDateTime.of(2026, 12, 7, 10, 0)
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -65,7 +71,7 @@ class PlanViewModelTest {
      * main dispatcher, so a test lets it run ([runCurrent]) before reading it.
      */
     private fun TestScope.viewModel(saved: SavedStateHandle = SavedStateHandle(), compute: CoroutineDispatcher = dispatcher): PlanViewModel {
-        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = compute, saved = saved, elapsedRealtime = { now })
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = compute, saved = saved, elapsedRealtime = { now }, localTime = { localTime })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()
         return vm
@@ -760,6 +766,42 @@ class PlanViewModelTest {
         hidden.value = emptySet()
         advanceUntilIdle()
         assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    /** A park that closes at nine at night, a statue in it, and a fountain outside. */
+    private fun parkAndStatue() = listOf(
+        poi("osm:garden", Category.Park, LatLon(48.2055, 16.3745), name = "Garden").copy(
+            park = ParkArea(
+                listOf(Polyline.encode(listOf(LatLon(48.2051, 16.3739), LatLon(48.2051, 16.3751), LatLon(48.2059, 16.3751), LatLon(48.2059, 16.3739), LatLon(48.2051, 16.3739)))),
+                "Mo-Su 06:00-21:00",
+            ),
+        ),
+        poi("osm:statue", Category.Art, LatLon(48.2058, 16.3749), name = "Statue"),
+        poi("osm:fountain", Category.Fountain, LatLon(48.2045, 16.3755), name = "Fountain"),
+    )
+
+    @Test
+    fun aWalkGoesIntoAParkWhileItIsOpen() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        val vm = viewModel()
+        planned(vm)
+        val stops = vm.state.value.stops.map { it.id }
+        assertTrue("$stops", "osm:garden" in stops && "osm:statue" in stops)
+    }
+
+    @Test
+    fun aWalkKeepsOutOfAParkThatClosesBeforeItEnds() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        // A quarter to nine: the direct walk takes 22 minutes, and the 30 % detour 29, so the
+        // walk could still be under way when the gates close.
+        localTime = LocalDateTime.of(2026, 12, 7, 20, 45)
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
+        // Nor are they shown as places the walk leaves out.
+        assertEquals(setOf("osm:fountain"), vm.walk?.others.orEmpty().map { it.id }.toSet())
     }
 
     @Test

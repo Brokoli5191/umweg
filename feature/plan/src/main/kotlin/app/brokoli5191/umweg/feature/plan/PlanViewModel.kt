@@ -22,6 +22,7 @@ import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
+import app.brokoli5191.umweg.core.wander.plan.withoutClosedParks
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.bundle
@@ -56,6 +57,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -73,6 +75,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @param saved what survives the process being ended: the places picked, the detour, the start
  *   field. A plan is made again from what it holds.
  * @param elapsedRealtime milliseconds since boot, asleep or not; tells how old a position is.
+ * @param localTime the date and time on the phone's clock, for the opening hours of parks.
  */
 class PlanViewModel(
     private val geocoder: Geocoder,
@@ -85,6 +88,7 @@ class PlanViewModel(
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    private val localTime: () -> LocalDateTime = LocalDateTime::now,
 ) : ViewModel(), PlanActions {
     private val local = MutableStateFlow(Picks.from(saved).toState())
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
@@ -471,9 +475,10 @@ class PlanViewModel(
 
     /**
      * The places the [detour] can reach, merged across sources, with the tree-lined stretches
-     * among the street trees, less the categories switched off, and the planner's walk through
-     * the best of them, with what planning again on the way needs. Without places, the direct
-     * walk, and for a detour the note that says why.
+     * among the street trees, less the categories switched off and what lies in a park that may
+     * be closed while the walk takes at its longest, and the planner's walk through the best of
+     * them, with what planning again on the way needs. Without places, the direct walk, and for a
+     * detour the note that says why.
      */
     private suspend fun wanderWalk(planned: Planned, detour: Double): Wandered {
         val hidden = hiddenCategories.first()
@@ -529,13 +534,18 @@ class PlanViewModel(
         }
         val scoring = Scoring(weights, language = found.languages.first(), visited = { it in recent })
         val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
+        val from = localTime()
+        val until = from.plusSeconds((baseline.durationSeconds * (1 + detour)).toLong())
         val candidates = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
             // Merged first: the category of a place two sources know is the merged one's. Then the
-            // stones of one address become one stop, so they do not take the walk's stops.
-            val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }.map { Candidate(it) }
+            // stones of one address become one stop, so they do not take the walk's stops. With
+            // parks switched off, no walk is led into a park for being one.
+            val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }
+                .map { Candidate(if (Category.Park in hidden) it.copy(park = null) else it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
-            places + stretches
+            // Every park found counts, also one whose place lies outside the corridor.
+            withoutClosedParks(places + stretches, found.batch.places, from, until)
         }
         // Measuring every place against the whole walk takes a while on a long one.
         val plan = withContext(compute) { planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity) }

@@ -211,17 +211,18 @@ internal fun twoOpt(visits: List<Visit>, estimator: Estimator): List<Visit> {
  * The park the walk keeps a stop for (docs/SPEC.md, section 5, step 5), so that a walk goes
  * through a park even where places of a higher score lie closer to the way: of [candidates]
  * whose park is at least [WanderPlanner.MIN_PARK_DEPTH_METERS] deep ([depths], by id) and whose
- * visit alone keeps the estimated walk within [budgetMeters], the one that goes deepest into a
- * park per meter of detour, the detour counted at least as [floor] (see [costFloor]): within
- * its share of the allowance the deepest park wins. Then the smaller id. Null if there is none.
+ * visit alone adds at most [WanderPlanner.MAX_PARK_SHARE] of the allowance (what [budgetMeters]
+ * leaves beyond the direct walk), the one that goes deepest into a park per meter of detour,
+ * the detour counted at least as [floor] (see [costFloor]): within its share of the allowance
+ * the deepest park wins. Then the smaller id. Null if there is none.
  */
 internal fun parkStop(candidates: List<Candidate>, depths: Map<String, Double>, estimator: Estimator, budgetMeters: Double, floor: Double): Candidate? {
-    val direct = estimator.total(emptyList())
+    val share = WanderPlanner.MAX_PARK_SHARE * (budgetMeters - estimator.baselineMeters)
     return candidates
         .mapNotNull { candidate ->
             val depth = depths[candidate.poi.id]?.takeIf { it >= WanderPlanner.MIN_PARK_DEPTH_METERS } ?: return@mapNotNull null
             val added = estimator.cheapestInsertion(emptyList(), candidate).added
-            if (direct + added > budgetMeters) null else candidate to valueRatio(depth, added, floor)
+            if (added > share) null else candidate to valueRatio(depth, added, floor)
         }
         .maxWithOrNull(compareBy<Pair<Candidate, Double>> { it.second }.thenByDescending { it.first.poi.id })
         ?.first

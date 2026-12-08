@@ -269,8 +269,7 @@ class ParkReplayTest {
         Crossed("(a) a park crossed like a tree-lined stretch"),
         BySize("(c) a park weighed by its size"),
         KeptMiddle("(b) one stop for the biggest park per meter of detour, at its middle"),
-        Planner("(b) the planner: one stop for the deepest park per meter, at its deepest point"),
-        PlannerHalf("(b) as the planner, the park's detour at most half the allowance"),
+        Planner("(b) the planner: one stop for the deepest park per meter within half the allowance, at its deepest point"),
     }
 
     private class Outcome(
@@ -325,14 +324,14 @@ class ParkReplayTest {
             assertFalse("${p.walk}: a detour at 0 %", p.plan.isDetour)
             assertEquals("${p.walk} at 0 %", n.plan.stops.map { it.poi.id }, p.plan.stops.map { it.poi.id })
         }
-        // Short walks go through a park far more often, a park stop leads into its park, and the router is asked hardly more often.
+        // Short walks go through a park far more often, and a park stop leads into its park.
         val short = { set: List<Outcome> -> set.filter { it.meters in 1_000.0..3_000.0 && it.percent in setOf(15, 30, 50) } }
         val through = { set: List<Outcome> -> set.count { it.parkMeters >= THROUGH_METERS }.toDouble() / set.size }
         assertTrue("through a park: ${through(short(planner))} against ${through(short(now))}", through(short(planner)) >= through(short(now)) + 0.2)
         assertTrue("a park stop in ${short(planner).count { it.parkStops.isNotEmpty() }} of ${short(planner).size}", short(planner).count { it.parkStops.isNotEmpty() } >= 0.8 * short(planner).size)
         for (o in planner) for (stop in o.parkStops) assertTrue("${o.walk}: ${stop.poi.id} is not in its park", Parks.contains(checkNotNull(stop.poi.park).rings, stop.poi.position))
-        assertTrue(planner.maxOf { it.calls } <= 2)
-        assertTrue(planner.map { it.calls.toDouble() }.average() <= now.map { it.calls.toDouble() }.average() + 0.05)
+        // The router is asked no more often than before, plan by plan.
+        for ((p, n) in planner.zip(now)) assertTrue("${p.walk} +${p.percent} %: ${p.calls} router calls against ${n.calls}", p.calls <= n.calls)
     }
 
     /** The same plan twice is the same plan. */
@@ -365,12 +364,6 @@ class ParkReplayTest {
                 score = { poi -> recorded(poi) * (walk.parks[poi.id]?.let { sqrt(it.area / 10_000.0).coerceIn(0.5, 3.0) } ?: 1.0) }
             }
             Variant.Planner -> walk.candidates
-            Variant.PlannerHalf -> walk.candidates.map { c ->
-                val park = c.poi.park ?: return@map c
-                val deepest = Parks.deepest(park.rings) ?: return@map c
-                val added = estimator.cheapestInsertion(emptyList(), Candidate(c.poi.copy(position = deepest.position))).added
-                if (added <= 0.5 * (budgetMeters - baseline.lengthMeters)) c else c.copy(poi = c.poi.copy(park = null))
-            }
         }
         if (variant == Variant.KeptMiddle && detour > 0.0) {
             // The planner keeping that stop, emulated: a score no other place comes near.

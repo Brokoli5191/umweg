@@ -1,12 +1,15 @@
 package app.brokoli5191.umweg.core.wander.plan
 
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.geo.lengthMeters
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.Route
@@ -15,6 +18,8 @@ import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,6 +51,71 @@ class WanderPlannerTest {
     private fun stone(id: String, x: Double, y: Double, score: Double = 5.0, group: String = "stolperstein|hauptstrasse|1"): Candidate {
         scores[id] = score
         return Candidate(Poi(id, Category.Historic, at(x, y), Attribution(SourceKind.OpenStreetMap, "ODbL"), group = group))
+    }
+
+    /**
+     * A park [id] with its ground, a ring through points in meters, and its place in the middle of
+     * the ground's bounding box, as Overpass gives it.
+     */
+    private fun park(id: String, vararg ring: Pair<Double, Double>, score: Double = 0.7): Candidate {
+        scores[id] = score
+        val points = (ring.toList() + ring.first()).map { (x, y) -> at(x, y) }
+        val box = checkNotNull(BoundingBox.around(points))
+        val middle = LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
+        return Candidate(Poi(id, Category.Park, middle, Attribution(SourceKind.OpenStreetMap, "ODbL"), name = id, park = ParkArea(listOf(Polyline.encode(points)))))
+    }
+
+    /** An L of arms 60 m wide beside the way, the middle of its bounding box outside it. */
+    private fun lPark() = park("park", 450.0 to 60.0, 650.0 to 60.0, 650.0 to 120.0, 510.0 to 120.0, 510.0 to 260.0, 450.0 to 260.0)
+
+    /** Eight places worth more than a park, on the way: without a park kept, they are the stops. */
+    private fun onTheWay() = (1..8).map { place("p$it", it * 100.0, 5.0, score = 2.0) }
+
+    @Test
+    fun aWalkKeepsAStopForAParkAndGoesToItsDeepestPoint() = runTest {
+        val park = lPark()
+        val ground = checkNotNull(park.poi.park).rings
+        assertFalse(Parks.contains(ground, park.poi.position))
+        val plan = plan(0.3, *(onTheWay() + park).toTypedArray())
+
+        assertEquals(WanderPlanner.MAX_STOPS, plan.stops.size)
+        val stop = plan.stops.single { it.poi.id == "park" }
+        // In the park, as deep as it goes, not at the middle of its bounding box.
+        assertTrue(Parks.contains(ground, stop.poi.position))
+        assertEquals(checkNotNull(Parks.deepest(ground)).position, stop.poi.position)
+        assertTrue(router.requests.single().any { it.position == stop.poi.position })
+        assertTrue(plan.route.durationSeconds <= 1_300.0)
+        // Without a detour the direct walk, as before: the park is not on it.
+        val direct = plan(0.0, *(onTheWay() + park).toTypedArray())
+        assertFalse(direct.isDetour)
+        assertTrue(direct.stops.none { it.poi.id == "park" })
+    }
+
+    @Test
+    fun aParkLessThan25MetersDeepIsNotKept() = runTest {
+        // 40 m wide: 20 m deep.
+        val narrow = park("park", 480.0 to 60.0, 520.0 to 60.0, 520.0 to 160.0, 480.0 to 160.0)
+        assertEquals(onTheWay().map { it.poi.id }.toSet(), plan(0.3, *(onTheWay() + narrow).toTypedArray()).stops.map { it.poi.id }.toSet())
+    }
+
+    @Test
+    fun aParkThatTakesMoreThanHalfTheAllowanceIsNotKept() = runTest {
+        // Its middle is 300 m off the way: about 208 m of the 375 m a 30 % detour allows.
+        val far = park("park", 450.0 to 250.0, 550.0 to 250.0, 550.0 to 350.0, 450.0 to 350.0)
+        assertEquals(onTheWay().map { it.poi.id }.toSet(), plan(0.3, *(onTheWay() + far).toTypedArray()).stops.map { it.poi.id }.toSet())
+        // At 80 % it takes less than half.
+        assertTrue(plan(0.8, *(onTheWay() + far).toTypedArray()).stops.any { it.poi.id == "park" })
+    }
+
+    @Test
+    fun theKeptParkIsTheLastStopDropped() = runTest {
+        val park = lPark()
+        val places = listOf(place("a", 200.0, 40.0, score = 2.0), place("b", 400.0, -40.0, score = 2.0), place("c", 750.0, 40.0, score = 2.0))
+        // Every walk through more than one stop is far longer than it looks.
+        router.extraMeters = { waypoints -> if (waypoints.size > 3) 2_000.0 else 0.0 }
+        val plan = plan(0.3, *(places + park).toTypedArray())
+        assertEquals(listOf("park"), plan.stops.map { it.poi.id })
+        assertNotEquals(park.poi.position, plan.stops.single().poi.position)
     }
 
     @Test

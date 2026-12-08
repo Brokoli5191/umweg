@@ -256,6 +256,13 @@ class WanderPlanner(private val router: Router) {
         const val MIN_PARK_DEPTH_METERS = 25.0
 
         /**
+         * The park the walk keeps a stop for adds at most this share of the allowance, so the
+         * rest is left for other places. A park that takes more could still fit, but then the
+         * first walk the router finds is too long more often, and asking again costs time.
+         */
+        const val MAX_PARK_SHARE = 0.5
+
+        /**
          * The direct walk with the places it passes within [ON_THE_WAY_METERS] (docs/SPEC.md,
          * section 5, step 7), the best [MAX_STOPS] of them. As in [plan], places within
          * [END_CLEARANCE_METERS] of [start] or [end] are no stops; null for an end that has
