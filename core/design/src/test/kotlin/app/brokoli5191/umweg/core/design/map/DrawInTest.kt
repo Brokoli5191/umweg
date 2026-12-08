@@ -118,28 +118,5 @@ class DrawInTest {
         // Every glyph at its full size and upright.
         assertEquals(setOf("a", "b"), first.pops.keys)
         assertTrue(first.pops.values.all { popScale(it) == 1f && popWobble(it) == 0f })
-
-        // The walk's draw-in too.
-        assertTrue(revealStop(revealFraction(0f, animate = false)) > 1f)
-        for (order in listOf(0, 3, 30)) {
-            assertEquals(1f, popScale(staggeredPop(0f, order, animate = false)))
-            assertEquals(0f, popWobble(staggeredPop(0f, order, animate = false)))
-        }
-    }
-
-    @Test
-    fun theWalksDrawInKeepsItsTiming() {
-        assertEquals(0f, revealFraction(0f))
-        assertEquals(1f, revealFraction(RevealMillis.toFloat()))
-        // Ease-out: more than half drawn at half the time.
-        assertTrue(revealFraction(RevealMillis / 2f) > 0.6f)
-        // New stops one after another, 70 ms apart, the 13th and later with the 12th.
-        assertEquals(0f, staggeredPop(0f, 0))
-        assertEquals(0f, staggeredPop(PopStaggerMillis.toFloat(), 1))
-        assertEquals(staggeredPop(800f, PopStaggerLimit), staggeredPop(800f, PopStaggerLimit + 9))
-        assertEquals(PopMillis, staggerMillis(1))
-        assertEquals(PopMillis + 4 * PopStaggerMillis, staggerMillis(5))
-        assertEquals(PopMillis + PopStaggerLimit * PopStaggerMillis, staggerMillis(40))
-        assertEquals(1f, staggeredPop(staggerMillis(5).toFloat(), 4))
     }
 }

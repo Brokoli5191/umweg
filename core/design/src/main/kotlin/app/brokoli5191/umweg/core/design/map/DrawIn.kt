@@ -1,6 +1,5 @@
 package app.brokoli5191.umweg.core.design.map
 
-import androidx.compose.animation.core.EaseOut
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
@@ -9,9 +8,11 @@ import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.cos
 
-// How routes and their glyphs come onto the map (docs/SPEC.md, section 2, "Motion"), as pure
-// functions of the time since they started. With the system's animations off (`animate` false),
-// the first frame is already the last.
+// How routes and their glyphs come onto the map (docs/SPEC.md, section 2, "Motion"): the plan's
+// pen as pure functions of the time since it set down, which a Compose animation drives (so it
+// follows the system's animation scale); with the system's animations off (`animate` false), its
+// first frame is already the last. The walk's draw-in is a plain Compose animation over the
+// times below.
 
 /**
  * The plan map's draw-in: a pen draws [route] from the start to the destination in [penMillis] for
@@ -104,21 +105,6 @@ internal fun alongFractions(route: List<LatLon>, points: List<LatLon>): List<Flo
         (along[best] / total).toFloat()
     }
 }
-
-/** The walk's draw-in of a new route (a re-route): [RevealMillis], ease-out. */
-internal fun revealFraction(elapsedMillis: Float, animate: Boolean = true): Float =
-    if (animate) EaseOut.transform((elapsedMillis / RevealMillis).coerceIn(0f, 1f)) else 1f
-
-/**
- * How far the new stop that is [order]th among them has popped in, [elapsedMillis] after they
- * came onto the walk's map: one after another, the ones past [PopStaggerLimit] together.
- * Below 0, not yet (drawn at size 0); 1 or more, settled.
- */
-internal fun staggeredPop(elapsedMillis: Float, order: Int, animate: Boolean = true): Float =
-    if (animate) (elapsedMillis - PopStaggerMillis * order.coerceAtMost(PopStaggerLimit)) / PopMillis else 1f
-
-/** How long [count] new stops take to pop in on the walk's map. */
-internal fun staggerMillis(count: Int): Int = PopMillis + PopStaggerMillis * (count - 1).coerceIn(0, PopStaggerLimit)
 
 /** How long the walk's route line takes to draw in. */
 internal const val RevealMillis = 900

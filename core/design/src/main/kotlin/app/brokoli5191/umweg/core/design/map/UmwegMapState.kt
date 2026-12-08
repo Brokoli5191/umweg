@@ -183,24 +183,24 @@ class UmwegMapState internal constructor(
                 }
             }
         }
+        // Until it has run, the move holds the pen; a flight, until MapLibre calls back (on the
+        // main thread: at the end, when cut short, or at once for a move to where the camera is).
+        cameraBusy = true
         // No camera flight when the system turns animations off.
-        if (move.animate && ValueAnimator.areAnimatorsEnabled()) {
-            cameraBusy = true
-            // MapLibre calls back on the main thread, at the end, when cut short, or at once for
-            // a move to where the camera is.
-            map.animateCamera(
-                update,
-                CAMERA_MOVE_MS,
-                object : MapLibreMap.CancelableCallback {
-                    override fun onCancel() = landed(id)
+        if (move.animate && ValueAnimator.areAnimatorsEnabled()) map.animateCamera(update, CAMERA_MOVE_MS, landing(id)) else moveNow(map, update, id)
+    }
 
-                    override fun onFinish() = landed(id)
-                },
-            )
-        } else {
-            map.moveCamera(update)
-            landed(id)
-        }
+    /** A move without a flight: the camera is there, nothing waits for it. */
+    private fun moveNow(map: MapLibreMap, update: CameraUpdate, id: Int) {
+        map.moveCamera(update)
+        landed(id)
+    }
+
+    /** What MapLibre calls when the flight [id] has ended, or was cut short (by a hand, by the next move). */
+    private fun landing(id: Int) = object : MapLibreMap.CancelableCallback {
+        override fun onCancel() = landed(id)
+
+        override fun onFinish() = landed(id)
     }
 
     /** The move [id] has ended: unless a later one is on its way, nothing waits for the camera. */

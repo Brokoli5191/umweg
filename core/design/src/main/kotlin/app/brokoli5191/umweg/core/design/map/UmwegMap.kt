@@ -4,6 +4,9 @@ import android.graphics.RectF
 import android.view.Gravity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -35,7 +38,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
@@ -80,11 +82,13 @@ import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.coroutines.resume
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
@@ -98,9 +102,9 @@ import org.maplibre.android.maps.Style
  * [overlay] as map layers; [state] moves the camera.
  *
  * Screen readers reach the map after the controls laid over it, and open its stops through
- * actions on it, one per stop. Its motion follows the system's animation scale: with animations
- * off, the route, its glyphs (see PenDrawIn) and the camera (see [UmwegMapState]) are at once
- * where they would end.
+ * actions on it, one per stop. Its motion follows the system's animation scale: Compose's
+ * animations do by themselves, the camera checks it (see [UmwegMapState]), and with animations
+ * off the plan's route and its glyphs are there at once (see PenDrawIn).
  *
  * @param contentPadding the parts of the map covered by other UI. Camera moves keep their
  *   target out from under them, and the attribution sits above the bottom part and after the
@@ -227,12 +231,8 @@ fun UmwegMap(
                 current.setReveal(1f)
                 return@LaunchedEffect
             }
-            val scale = motionScale()
-            everyFrame(scale) { elapsed ->
-                current.setReveal(revealFraction(elapsed, animate = scale > 0f))
-                elapsed < RevealMillis
-            }
-            current.setReveal(1f)
+            current.setReveal(0f)
+            Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
             state.revealedRoute = overlay.route.hashCode()
         }
         LaunchedEffect(layers, overlay.baseline) {
@@ -246,16 +246,20 @@ fun UmwegMap(
             val fresh = stops.map { it.id }.filterNot { it in state.shownStops }
             // Counted as shown at once: interrupted by newer stops, they are simply there.
             state.shownStops = stops.map { it.id }.toSet()
-            if (fresh.isNotEmpty()) {
+            if (fresh.isEmpty()) {
+                current.setStops(stops)
+            } else {
                 val order = fresh.withIndex().associate { (i, id) -> id to i }
-                val total = staggerMillis(fresh.size)
-                val scale = motionScale()
-                everyFrame(scale) { elapsed ->
-                    current.setStops(stops) { id -> order[id]?.let { staggeredPop(elapsed, it, animate = scale > 0f) } ?: 1f }
-                    elapsed < total
+                val total = PopMillis + PopStaggerMillis * (fresh.size - 1).coerceAtMost(PopStaggerLimit)
+                Animatable(0f).animateTo(1f, tween(total, easing = LinearEasing)) {
+                    val elapsed = value * total
+                    current.setStops(stops) { id ->
+                        val i = order[id] ?: return@setStops 1f
+                        (elapsed - PopStaggerMillis * i.coerceAtMost(PopStaggerLimit)) / PopMillis
+                    }
                 }
+                current.setStops(stops)
             }
-            current.setStops(stops)
         }
     } else {
         // The plan: each route that comes is drawn in by a pen, with its stops (see MapOverlay).
@@ -383,8 +387,6 @@ private const val FoldMillis = 400
 
 /** The longest a pen waits for the camera: a flight, and the frame its end is reported in. */
 private const val CameraWaitMillis = UmwegMapState.CAMERA_MOVE_MS + 300L
-
-private const val NanosPerMilli = 1_000_000f
 
 /** After the controls over the map, which keep the default of 0. */
 private const val MAP_TRAVERSAL_INDEX = 1f
@@ -524,7 +526,13 @@ private suspend fun drawWithPen(
     // With the system's animations off, the first frame is the whole route with its stops.
     if (!show(0f)) return
     awaitCamera(state)
-    everyFrame(scale, ::show)
+    // The pen's time as a Compose animation, which follows the system's animation scale by
+    // itself. Stops that join late can make the draw-in longer: it then goes on to the new end.
+    val clock = Animatable(0f)
+    while (clock.value < pen.totalMillis) {
+        val end = pen.totalMillis
+        clock.animateTo(end, tween((end - clock.value).roundToInt().coerceAtLeast(1), easing = LinearEasing)) { show(value) }
+    }
 }
 
 /**
@@ -545,26 +553,14 @@ private class DashedLine {
 }
 
 /**
- * Waits until the camera has come to rest, so that a pen sets down on screen: the screen fits the
- * camera to a route that comes in an effect of the same frame, given that frame here. At most
- * [CameraWaitMillis].
+ * Waits until the camera has come to rest, so that the pen sets down on screen, at most
+ * [CameraWaitMillis]. The screen asks for its fit when the route comes, in an effect started in
+ * the same frame: yielding lets it run first.
  */
 private suspend fun awaitCamera(state: UmwegMapState) {
-    withFrameNanos {}
+    yield()
     withTimeoutOrNull(CameraWaitMillis) { snapshotFlow { state.cameraBusy }.first { busy -> !busy } }
 }
 
 /** The system's animation duration scale: 0 with animations off (Compose keeps it in the effect's context). */
 private suspend fun motionScale(): Float = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-
-/**
- * Calls [frame] at once with 0, then on every frame with the time since the first one in ms,
- * stretched by the system's animation duration [scale], for as long as it returns true. With
- * animations off, only the first call.
- */
-private suspend fun everyFrame(scale: Float, frame: (elapsedMillis: Float) -> Boolean) {
-    if (!frame(0f) || scale <= 0f) return
-    val start = withFrameNanos { it }
-    var more = true
-    while (more) more = withFrameNanos { now -> frame((now - start) / NanosPerMilli / scale) }
-}
