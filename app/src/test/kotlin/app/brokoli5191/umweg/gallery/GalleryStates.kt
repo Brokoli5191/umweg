@@ -52,8 +52,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 // The content of the gallery: made-up places with long German names, a long place text, a
-// picture that is a placeholder, many stops. Built from the screens' public state types only,
-// so a change inside a screen does not break it; a change to a state type does, on purpose.
+// picture that is a placeholder, many stops. The one exception is `plaque`, which is a real place
+// (OpenStreetMap node 9233234967, with its tags as they are): the owner's own case, a title that
+// wraps over an inscription in two scripts, belongs in the gallery as it is. Built from the
+// screens' public state types only, so a change inside a screen does not break it; a change to a
+// state type does, on purpose.
 
 /** Places, stops and routes shared by the plan and walk screens. */
 internal object GalleryWorld {

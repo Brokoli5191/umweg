@@ -20,9 +20,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * What the sheet shows of an inscription is what a screen reader reads: the text node holds the
- * flowed text, not the plaque's rows, so TalkBack reads one sentence and not a pause after
- * every row. A place that came from the cache, with the rows as the tags had them, is the same.
+ * The text a screen reader is given for an inscription is the flowed text: the sheet's text node
+ * holds the text the sheet draws, not the plaque's rows, and an extract is as it is. A place that
+ * came from the cache, with the rows as the tags had them, is the same. (How TalkBack speaks a
+ * line break was not observed; this test checks the text it is given.)
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

@@ -165,7 +165,7 @@ private object PreviewStops {
         category = Category.Historic,
         position = here,
         attribution = Attribution(SourceKind.OpenStreetMap, "ODbL", link = "https://example.org/node/6"),
-        name = "Tarnwick Memorial Plaque at the Old Quillmere Gate",
+        name = "Tarnwick Quillmere Brightwater Larkmoor Hollowfen",
         text = Text(
             ("אבג דהו זחט יכל מנס עפצ קרש." + "\n" + rows.joinToString(" \n")).trimEnd(),
             inscription = true,
