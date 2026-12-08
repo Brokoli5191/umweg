@@ -87,34 +87,45 @@ class CellsTest {
     }
 
     @Test
-    fun cellsThatFillTheirSquaresAreAskedForInWholeSquares() {
+    fun cellsThatFillTheirSquaresMakeOneRectangleEach() {
         val area = block(8, 13)
-        val blocks = Cells.blocks(area.cells, 6)
-        // 6 + 2 rows, 6 + 6 + 1 columns: the same blocks the cache always asked for.
-        assertEquals(listOf(36, 36, 6, 12, 12, 2), blocks.map { it.cells.size })
-        assertEquals(area.cells.sorted(), blocks.flatMap { it.cells }.sorted())
-        assertTrue(blocks.all { it.isRectangle() })
+        val squares = Cells.squares(area.cells, 6)
+        // 6 + 2 rows, 6 + 6 + 1 columns: the squares the cache always asked for.
+        assertEquals(listOf(36, 36, 6, 12, 12, 2), squares.map { it.whole.cells.size })
+        assertEquals(area.cells.sorted(), squares.flatMap { it.whole.cells }.sorted())
+        assertTrue(squares.all { it.rectangles == listOf(it.whole) && it.whole.isRectangle() })
     }
 
     @Test
-    fun aRingAroundFreshCellsIsAskedForWithoutThem() {
+    fun aRingAroundFreshCellsIsFourRectanglesInTheWholeSquare() {
         // A detour that grows asks for a ring of cells around those it has.
         val area = block(6, 6)
         val ring = without(area) { row, column -> row in 1..4 && column in 1..4 }
-        val blocks = Cells.blocks(ring, 6)
-        assertEquals(ring.sorted(), blocks.flatMap { it.cells }.sorted())
-        assertTrue(blocks.all { it.isRectangle() })
+        val square = Cells.squares(ring, 6).single()
+        assertEquals(area, square.whole)
+        assertEquals(ring.sorted(), square.rectangles.flatMap { it.cells }.sorted())
+        assertTrue(square.rectangles.all { it.isRectangle() })
         // The bottom row, the two sides, the top row.
-        assertEquals(listOf(6, 4, 4, 6), blocks.map { it.cells.size })
+        assertEquals(listOf(6, 4, 4, 6), square.rectangles.map { it.cells.size })
     }
 
     @Test
     fun anLShapeIsTwoRectangles() {
         val area = block(4, 4)
         val shape = without(area) { row, column -> row >= 2 && column >= 2 }
-        val blocks = Cells.blocks(shape, 6)
-        assertEquals(listOf(8, 4), blocks.map { it.cells.size })
-        assertEquals(shape.sorted(), blocks.flatMap { it.cells }.sorted())
-        assertTrue(blocks.all { it.isRectangle() })
+        val square = Cells.squares(shape, 6).single()
+        assertEquals(area, square.whole)
+        assertEquals(listOf(8, 4), square.rectangles.map { it.cells.size })
+        assertEquals(shape.sorted(), square.rectangles.flatMap { it.cells }.sorted())
+        assertTrue(square.rectangles.all { it.isRectangle() })
+    }
+
+    @Test
+    fun aRowWithAGapIsOneRectangleARunEach() {
+        // One run per row and gap: a square with fresh cells inside a row needs more rectangles than rows.
+        val area = block(2, 5)
+        val gaps = without(area) { _, column -> column == 1 || column == 3 }
+        val square = Cells.squares(gaps, 6).single()
+        assertEquals(listOf(2, 2, 2), square.rectangles.map { it.cells.size })
     }
 }

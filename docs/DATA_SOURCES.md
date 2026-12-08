@@ -61,9 +61,9 @@ gets no request from the app until that time has passed (at most an hour;
 - A valid User-Agent that identifies the app (a library's agent is not enough); an HTTP
   Referer where technically possible.
 - At most 2 parallel downloading connections; routing at most 1 request per second.
-  `ValhallaRouter` sends one request at a time, each starting at least 1.2 s after the one
-  before it started (`Throttle`): the second the terms ask for, and a margin for requests that
-  take longer on the way there than the one before.
+  `ValhallaRouter` sends one request at a time, each at least a second after the answer to the
+  one before (`Throttle`), so that two requests never reach the server less than a second
+  apart, however long either takes on the way.
 - Valhalla (3.9.3 on 2026-12-04) writes maneuver texts in the `language` of the request.
   Umweg sends the app language's code (`de`, not `de-AT`, which Valhalla does not know);
   for a language it does not have, Valhalla answers in English, the fallback the spec asks
@@ -125,19 +125,25 @@ gets no request from the app until that time has passed (at most an hour;
 - A memorial without a `description` shows its `inscription`, with `|` as a line break and `||`
   as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
   memorial comes from another source too, a description there beats the inscription.
-- The cache (`PoiRepository`) works on a grid of 0.01° cells. A corridor asks only for the
-  cells it lacks, in blocks of at most 6 × 6 cells that hold no cell it has (cells it lacks
-  around ones it has are asked for as a few rectangles); POIs are kept 7 days, and stale ones
-  still serve when the source is unreachable. The blocks of a source are asked for two at a
-  time; a failure starts no further request of that load and cancels the one still running.
-  An answer that reaches the output limit is asked for again in quarters, down to single
-  cells, so a dense center is not cut off on one side. A city source whose answer says how
-  many features match (WFS `numberMatched`, GeoServer `totalFeatures`) is asked straight away
-  in as many parts as that count needs. A source is not asked again for 3 minutes after one of
-  its requests failed after 10 s or more (a timeout; each request is timed, not the whole load)
-  or was answered with HTTP 429, 503 or 504 (the server is busy), however fast; the cache
-  answers meanwhile. Any other failure that comes at once (no network for a moment) starts no
-  back-off, so the next load asks again. "Try again" on the plan screen ends a back-off at once.
+- The cache (`PoiRepository`) works on a grid of 0.01° cells, asked for in squares of at most
+  6 × 6 cells. A corridor asks only for the squares in which it lacks cells, each whole, the
+  cells it has included, unless the cells it lacks make one rectangle, or the cache already
+  holds as many places and trees of the source in the square as the largest answer of it that
+  came back cut off since the app started: then only the cells it lacks are asked for, one
+  rectangle for each run of them along a row (merged with the same run in the rows below). So
+  an area whose answers are never cut off asks as many requests as with whole squares. POIs are
+  kept 7 days, and stale ones still serve when the source is unreachable. The blocks of a
+  source are asked for two at a time; once a request fails, no other request of that load
+  starts, whichever thread it waits on, and the one still running is cancelled. An answer that
+  reaches the output limit is asked for again in quarters, down to single cells, so a dense
+  center is not cut off on one side. A city source whose answer says how many features match
+  (WFS `numberMatched`, GeoServer `totalFeatures`) is asked straight away in as many parts as
+  that count needs. A source is not asked again for 3 minutes after one of its requests failed
+  after 10 s or more (a timeout; each request is timed on its own, from when the HTTP client
+  lets it go, not the whole load nor a wait behind other requests to the same server) or was
+  answered with HTTP 429, 503 or 504 (the server is busy), however fast; the cache answers
+  meanwhile. Any other failure that comes at once (no network for a moment) starts no back-off,
+  so the next load asks again. "Try again" on the plan screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
   2026-12-04 from another public instance running the same software (`maps.mail.ru`,
@@ -153,11 +159,22 @@ gets no request from the app until that time has passed (at most an hour;
   service, no spreading requests over several agents, respect the content licenses when
   showing or caching content.
 - Rate limits (<https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits>, new in 2026 and
-  marked as subject to change): 10 requests per minute for clients without identification,
-  200 per minute with a compliant User-Agent; at most 3 concurrent requests; honor
-  `Retry-After` on 429. Umweg's agent is compliant (see the top of this file). The place search
-  asks the wikis at once but runs at most two requests at a time, whatever the box and the
-  wiki, so that the detail sheet's request is the third at most.
+  marked as subject to change; read again 2026-12-08): 10 requests per minute for clients
+  without identification, 200 per minute for a client that does not log in but sends a
+  compliant User-Agent, counted per minute. The page advises at most 3 concurrent requests and
+  honoring `Retry-After` on 429. Umweg's agent is compliant (see the top of this file). The
+  robot policy is stricter for the action API.
+- Robot policy (<https://wikitech.wikimedia.org/wiki/Robot_policy>, read 2026-12-08), action
+  API rules: "If unauthenticated, keep the concurrency of your requests to 1 at a time, and
+  below 5 requests per second overall", and "if your request takes more than 1 second to
+  serve, please wait 5 seconds before making another request". The limits are "not
+  per-domain but global for all Wikimedia properties". (Three at a time is its limit for the
+  REST API, which Umweg does not use.) Umweg does not log in, so every action API request it
+  makes, the place search's, the detail sheet's and the Wikidata and Commons lookups, waits
+  for one shared `WikimediaPacer`: one request at a time, at least 300 ms from the start of
+  one to the start of the next (so below five a second and at most 200 a minute), and 5 s
+  without a request after one whose answer took more than a second from the request to its
+  headers (or that failed after more than a second).
 - Extracts are CC BY-SA: the detail sheet names Wikipedia, links the article and states the
   license. Images keep the license of their Commons file, which the sheet states with the
   author and a link to the file page; a picture whose license is not known yet is not shown.
@@ -170,9 +187,9 @@ How Umweg uses the APIs (all action API, `umweg.wikipediaApiUrl` with `%s` for t
   takes it without a warning and resolves `colimit=max` to 500), with `prop=coordinates|pageprops`, `coprop=type|dim` and
   `ppprop=wikibase_item|page_image_free` in the same request. `page_image_free` names the
   article's free lead image; `prop=pageimages` was dropped because it caps at 50 pages and may
-  name non-free files (logos on the English Wikipedia). The wikis are asked at once, and their
-  answers taken in the order app language → the active packs' languages → English: an article
-  whose Wikidata item an earlier wiki in that order returned is skipped.
+  name non-free files (logos on the English Wikipedia). The wikis are asked one after the
+  other in the order app language → the active packs' languages → English, and an article
+  whose Wikidata item an earlier wiki returned is skipped.
 - Not every geotagged article is a place. Articles whose coordinate is typed as an area or an
   event (`city`, `adm1st`, `country`, `river`, `event`, …) or covers more than 2 km (`dim`)
   are dropped, and so are articles that sit within 2 m of such a coordinate (topics placed on

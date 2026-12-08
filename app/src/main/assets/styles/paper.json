@@ -37,6 +37,87 @@
    }
   },
   {
+   "id": "landuse_residential",
+   "type": "fill",
+   "source": "openmaptiles",
+   "source-layer": "landuse",
+   "maxzoom": 16,
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "MultiPolygon",
+      "Polygon"
+     ],
+     true,
+     false
+    ],
+    [
+     "==",
+     [
+      "get",
+      "class"
+     ],
+     "residential"
+    ]
+   ],
+   "paint": {
+    "fill-color": "#EFE7D3",
+    "fill-opacity": [
+     "interpolate",
+     [
+      "exponential",
+      0.6
+     ],
+     [
+      "zoom"
+     ],
+     8,
+     0.8,
+     9,
+     0.6
+    ]
+   }
+  },
+  {
+   "id": "landcover_park",
+   "type": "fill",
+   "source": "openmaptiles",
+   "source-layer": "landcover",
+   "minzoom": 10,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "class"
+     ],
+     "grass"
+    ],
+    [
+     "match",
+     [
+      "get",
+      "subclass"
+     ],
+     [
+      "park",
+      "garden"
+     ],
+     true,
+     false
+    ]
+   ],
+   "paint": {
+    "fill-color": "#CFE3B8"
+   }
+  },
+  {
    "id": "water",
    "type": "fill",
    "source": "openmaptiles",
@@ -146,53 +227,6 @@
      1,
      8,
      0.5
-    ]
-   }
-  },
-  {
-   "id": "landuse_residential",
-   "type": "fill",
-   "source": "openmaptiles",
-   "source-layer": "landuse",
-   "maxzoom": 16,
-   "filter": [
-    "all",
-    [
-     "match",
-     [
-      "geometry-type"
-     ],
-     [
-      "MultiPolygon",
-      "Polygon"
-     ],
-     true,
-     false
-    ],
-    [
-     "==",
-     [
-      "get",
-      "class"
-     ],
-     "residential"
-    ]
-   ],
-   "paint": {
-    "fill-color": "#EFE7D3",
-    "fill-opacity": [
-     "interpolate",
-     [
-      "exponential",
-      0.6
-     ],
-     [
-      "zoom"
-     ],
-     8,
-     0.8,
-     9,
-     0.6
     ]
    }
   },

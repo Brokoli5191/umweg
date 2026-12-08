@@ -42,7 +42,14 @@ import okio.Buffer
  *
  * The answer is built first and the delay counts from the request, so the time to build it is
  * part of the delay. A cancelled call stops waiting and fails, as a real one does. Every exchange
- * is logged with when it began and ended.
+ * is logged with when it began and ended, and whether its answer was cut off at the limit the
+ * request asked for.
+ *
+ * What the fakes flatter: each answer takes its time whatever else is asked at once, so asking
+ * more at a time looks cheaper here than it is on a busy server; Overpass's slots per client
+ * and its cool-down after a heavy query are not modelled, nor is a mobile network's latency.
+ * A fake wiki answers within 0.35 s, so the app never makes its five-second pause after a wiki
+ * answer that took more than a second.
  *
  * @param latency false: answer at once.
  */
@@ -50,7 +57,15 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
     enum class Service { Router, Overpass, Wikipedia, CityTrees, CityArt }
 
     /** One request and its answer; times by [System.nanoTime]. */
-    class Exchange(val service: Service, val startNanos: Long, val endNanos: Long, val items: Int, val bytes: Int, val cancelled: Boolean)
+    class Exchange(
+        val service: Service,
+        val startNanos: Long,
+        val endNanos: Long,
+        val items: Int,
+        val bytes: Int,
+        val cancelled: Boolean,
+        val cutOff: Boolean,
+    )
 
     private val log = Collections.synchronizedList(mutableListOf<Exchange>())
 
@@ -58,7 +73,7 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
 
     private val cityHost = city.treeSpec.url.toHttpUrl().host
 
-    private class Answer(val service: Service, val body: String, val items: Int, val millis: Double)
+    private class Answer(val service: Service, val body: String, val items: Int, val millis: Double, val cutOff: Boolean = false)
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -75,10 +90,10 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
         try {
             waitUntil(deadline, chain.call())
         } catch (e: IOException) {
-            log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = true)
+            log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = true, cutOff = answer.cutOff)
             throw e
         }
-        log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = false)
+        log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = false, cutOff = answer.cutOff)
         return Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)
@@ -160,7 +175,7 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
             }
         }
         json.append("]}")
-        return Answer(Service.Overpass, json.toString(), count, 1000 + 4000 * draw(request, body))
+        return Answer(Service.Overpass, json.toString(), count, 1000 + 4000 * draw(request, body), cutOff = count >= limit)
     }
 
     private fun wikipedia(request: Request, language: String): Answer {
@@ -181,7 +196,7 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
             json.append("}}")
         }
         json.append("]}}")
-        return Answer(Service.Wikipedia, json.toString(), pages.size, 250 + 100 * draw(request, ""))
+        return Answer(Service.Wikipedia, json.toString(), pages.size, 250 + 100 * draw(request, ""), cutOff = inBox.size >= limit)
     }
 
     private fun wfs(request: Request): Answer {
@@ -201,7 +216,7 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
         }
         json.append("""],"totalFeatures":${inBox.size},"numberMatched":${inBox.size},"numberReturned":${features.size}}""")
         val service = if (spec === city.treeSpec) Service.CityTrees else Service.CityArt
-        return Answer(service, json.toString(), features.size, 1100 + 300 * draw(request, "") + 0.25 * features.size)
+        return Answer(service, json.toString(), features.size, 1100 + 300 * draw(request, "") + 0.25 * features.size, cutOff = inBox.size >= limit)
     }
 
     /** What lies in [box], in an order like Overpass's `qt`: tile by tile, so a cut-off answer misses a corner, not a scatter. */

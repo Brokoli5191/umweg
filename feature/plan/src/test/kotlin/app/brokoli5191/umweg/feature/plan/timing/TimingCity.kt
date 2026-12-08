@@ -71,14 +71,36 @@ internal class LiveWalk(
 
 /**
  * What the fake services of the timing harness answer with, made from a [LiveWalk] and the
- * city [pack] it lies in: the recorded places where they were, sorted into the sources by the
- * score the app gave them (an article with a picture scored 1.35, a fountain 0.8, …), the trees
- * of the recorded tree-lined stretches, and more of everything up to about the density the live
- * services have in the city's center. Measured on 2026-12-07: the app's Overpass query found
- * 1,270 places in six 0.01° cells of the center and 1,893 in fifteen cells next to them; the
- * tree inventory has 5,789 and 14,333 trees in the same cells. Deterministic for a [seed].
+ * city [pack] it lies in: the recorded places where they were (all of them, or some, by
+ * [density]), sorted into the sources by the score the app gave them (an article with a
+ * picture scored 1.35, a fountain 0.8, …), the trees of the recorded tree-lined stretches, and
+ * more of everything up to the [density] of places and trees per cell. Deterministic for a
+ * [seed].
  */
-internal class TimingCity(walk: LiveWalk, pack: CityPack, seed: Long = 1) {
+internal class TimingCity(walk: LiveWalk, pack: CityPack, val density: Density = Density.Center, seed: Long = 1) {
+    /**
+     * How full the city is: one in how many of the recorded places and stretches it has, and
+     * how many places and trees a cell has in all, the recorded ones counted, where those leave
+     * room.
+     */
+    enum class Density(val keepOneIn: Int, val osmPerCell: Int, val articlesPerCell: Int, val artworksPerCell: Int, val treesPerCell: Int) {
+        /**
+         * The recorded city's center: every recorded place, and about the density of the cells
+         * next to the center. Measured on 2026-12-07: the app's Overpass query found 1,270
+         * places in six 0.01° cells of the center and 1,893 in fifteen cells next to them; the
+         * tree inventory has 5,789 and 14,333 trees in the same cells. A cell with many recorded
+         * places has more than that.
+         */
+        Center(keepOneIn = 1, osmPerCell = 130, articlesPerCell = 40, artworksPerCell = 8, treesPerCell = 950),
+
+        /**
+         * Made up: a tenth of the center, as at the edge of a city or in a small town. One in
+         * ten recorded places and stretches, drawn, and a tenth of the places and trees per
+         * cell, so that no answer for a block of the cache comes near a source's limit.
+         */
+        Sparse(keepOneIn = 10, osmPerCell = 13, articlesPerCell = 4, artworksPerCell = 1, treesPerCell = 95),
+    }
+
     class OsmPlace(val id: Long, val position: LatLon, val tags: Map<String, String>)
 
     class Article(val pageId: Long, val title: String, val position: LatLon, val item: String, val image: String?)
@@ -141,7 +163,9 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, seed: Long = 1) {
         }
         val described = "description:$language"
 
+        val kept = Random(seed * 7_919)
         for ((i, c) in walk.candidates.withIndex()) {
+            if (density.keepOneIn > 1 && kept.nextInt(density.keepOneIn) != 0) continue
             if (c.ends != null) {
                 // A row of trees of one kind from one end to the other.
                 val length = c.ends.first.distanceTo(c.ends.second)
@@ -182,12 +206,12 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, seed: Long = 1) {
             val west = column * CELL - 180
             fun inCell() = LatLon(south + random.nextDouble() * CELL, west + random.nextDouble() * CELL)
             fun missing(source: String, target: Int) = (target - (counts[source to cell] ?: 0)).coerceAtLeast(0)
-            repeat(missing(OSM, OSM_PER_CELL)) { osmPlace(inCell(), mapOf("historic" to "memorial", "name" to "Plaque $nextId")) }
-            repeat(missing("wiki:$language", ARTICLES_PER_CELL)) { article(language, "Article $nextId", inCell(), "Q$nextId", null) }
-            repeat(missing(artSpec.id, ARTWORKS_PER_CELL)) { artwork(inCell(), "Plaque $nextId", plaqueType) }
+            repeat(missing(OSM, density.osmPerCell)) { osmPlace(inCell(), mapOf("historic" to "memorial", "name" to "Plaque $nextId")) }
+            repeat(missing("wiki:$language", density.articlesPerCell)) { article(language, "Article $nextId", inCell(), "Q$nextId", null) }
+            repeat(missing(artSpec.id, density.artworksPerCell)) { artwork(inCell(), "Plaque $nextId", plaqueType) }
             // Street trees stand in short rows, in any direction, so that few of them make a stretch.
             var planted = 0
-            while (planted < TREES_PER_CELL) {
+            while (planted < density.treesPerCell) {
                 val frame = LocalFrame(inCell())
                 val angle = random.nextDouble() * Math.PI
                 val step = Vec(cos(angle), sin(angle)) * (8.0 + random.nextDouble() * 3.0)
@@ -212,17 +236,6 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, seed: Long = 1) {
         private const val COLUMNS = 36_000L
         const val OSM = "osm"
         const val ROW_SPACING_METERS = 9.0
-
-        /**
-         * Places per cell, with the recorded ones counted: about the density of the cells next to
-         * the center (1,893 places in 15 cells). The center's cells have more of the recorded ones.
-         */
-        const val OSM_PER_CELL = 130
-        const val ARTICLES_PER_CELL = 40
-        const val ARTWORKS_PER_CELL = 8
-
-        /** Trees per cell, beyond the recorded stretches: the inventory's density (5,789 in 6 cells, 14,333 in 15). */
-        const val TREES_PER_CELL = 950
 
         val SPECIES = listOf("Tilia cordata", "Acer platanoides", "Platanus x hispanica", "Aesculus hippocastanum")
 

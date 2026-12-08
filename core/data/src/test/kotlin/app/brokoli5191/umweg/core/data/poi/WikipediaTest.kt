@@ -12,6 +12,10 @@ import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -89,14 +93,11 @@ class WikipediaTest {
 
     @Test
     fun theFirstWikiNamesAPlaceAndALaterOneMayTellWhatItIs() = runTest {
-        // The wikis are asked at once: each answers for its own language, the first one last.
-        server.dispatcher = byWiki(
-            "en" to fixture("wikipedia/geosearch_stephansplatz_en.json"),
-            "de" to fixture("wikipedia/geosearch_stephansplatz_de.json"),
-            later = mapOf("en" to 300L),
-        )
+        server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_en.json")))
+        server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_de.json")))
         val places = WikipediaPoiSource(client, api()).fetch(box, listOf("en", "de")).places
-        assertEquals(setOf("/en/w/api.php", "/de/w/api.php"), List(2) { server.takeRequest().url.encodedPath }.toSet())
+        assertEquals("/en/w/api.php", server.takeRequest().url.encodedPath)
+        assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
 
         // The 47 German places, four only English has, each item once.
         assertEquals(51, places.size)
@@ -438,24 +439,25 @@ class WikipediaTest {
     }
 
     /**
-     * Answers each wiki, by the language in the path, with its body after [millis], [later]
-     * adding to that for some, or with the status [codes] has for it; notes how many requests
-     * run at once.
+     * Answers each wiki, by the language in the path, with its body after [millis], or with the
+     * status [codes] has for it; notes the wikis in the order they were asked and how many
+     * requests ran at once.
      */
     private class WikiDispatcher(
         private val bodies: Map<String, String>,
         private val millis: Long,
-        private val later: Map<String, Long>,
         private val codes: Map<String, Int>,
     ) : mockwebserver3.Dispatcher() {
         private val running = java.util.concurrent.atomic.AtomicInteger()
         val most = java.util.concurrent.atomic.AtomicInteger()
+        val asked: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
         override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
             most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
             try {
                 val language = request.url.pathSegments.first()
-                Thread.sleep(millis + (later[language] ?: 0))
+                asked += language
+                Thread.sleep(millis)
                 codes[language]?.let { return MockResponse.Builder().code(it).build() }
                 return MockResponse.Builder().code(200).body(bodies.getValue(language)).build()
             } finally {
@@ -464,27 +466,43 @@ class WikipediaTest {
         }
     }
 
-    private fun byWiki(vararg bodies: Pair<String, String>, millis: Long = 0, later: Map<String, Long> = emptyMap(), codes: Map<String, Int> = emptyMap()) =
-        WikiDispatcher(bodies.toMap(), millis, later, codes)
+    private fun byWiki(vararg bodies: Pair<String, String>, millis: Long = 0, codes: Map<String, Int> = emptyMap()) =
+        WikiDispatcher(bodies.toMap(), millis, codes)
+
+    private val empty = """{"batchcomplete":true,"query":{"pages":[]}}"""
 
     @Test
-    fun theWikisAreAskedAtOnceTwoAtATime() = runTest {
-        val empty = """{"batchcomplete":true,"query":{"pages":[]}}"""
-        val dispatcher = byWiki("de" to fixture("wikipedia/geosearch_stephansplatz_de.json"), "en" to empty, "fr" to empty, millis = 300)
+    fun theWikisAreAskedOneAtATimeInTheirOrder() = runTest {
+        val dispatcher = byWiki("de" to fixture("wikipedia/geosearch_stephansplatz_de.json"), "en" to empty, "fr" to empty, millis = 100)
         server.dispatcher = dispatcher
         val places = WikipediaPoiSource(client, api()).fetch(box, listOf("de", "fr", "en")).places
-        assertEquals(3, server.requestCount)
-        assertEquals(WikipediaPoiSource.MAX_CONCURRENT, dispatcher.most.get())
-        // The German answer is read first, whichever came first.
+        // Wikimedia's robot policy: one action API request at a time for a client that does not log in.
+        assertEquals(listOf("de", "fr", "en"), dispatcher.asked)
+        assertEquals(1, dispatcher.most.get())
         assertEquals(47, places.size)
     }
 
     @Test
+    fun thePlaceSearchAndTheDetailSheetTakeTurns() = runBlocking {
+        val dispatcher = byWiki("de" to empty, "en" to empty, millis = 150)
+        server.dispatcher = dispatcher
+        val pacer = WikimediaPacer()
+        val search = WikipediaPoiSource(client, api(), pacer = pacer)
+        val details = WikipediaDetails(client, api(), pacer = pacer)
+        val poi = article("Stephansdom")
+        listOf(
+            async(Dispatchers.Default) { search.fetch(box, listOf("de", "en")) },
+            async(Dispatchers.Default) { details.complete(poi, listOf("de")) },
+        ).awaitAll()
+        assertEquals(3, server.requestCount)
+        assertEquals(1, dispatcher.most.get())
+    }
+
+    @Test
     fun aBusyWikiMakesTheSearchFailAsBusy() = runTest {
-        val empty = """{"batchcomplete":true,"query":{"pages":[]}}"""
         server.dispatcher = byWiki("de" to empty, "en" to empty, codes = mapOf("en" to 429))
         val failure = runCatching { WikipediaPoiSource(client, api()).fetch(box, listOf("de", "en")) }.exceptionOrNull()
-        // Asked alongside another wiki, the busy one still says so: the cache's back-off starts.
+        // A later wiki that is busy says so: the cache's back-off starts.
         assertTrue("$failure", failure is SourceUnavailableException && failure.serverBusy)
     }
 }

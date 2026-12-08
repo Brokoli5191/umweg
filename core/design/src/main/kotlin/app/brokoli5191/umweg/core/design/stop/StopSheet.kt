@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
@@ -123,7 +124,10 @@ fun StopSheet(stop: Poi, onDismiss: () -> Unit, loading: Boolean = false) {
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        Column(Modifier.fillMaxWidth().topAndSidesBorder(colors.hairline, shape)) {
+        // A traversal group: the sheet is a window of its own, at whose root Compose takes the
+        // left edge for the start of each row, whatever the language; a group it sorts in the
+        // sheet's own direction.
+        Column(Modifier.fillMaxWidth().topAndSidesBorder(colors.hairline, shape).semantics { isTraversalGroup = true }) {
             // The handle is drawn here, not in the sheet's handle slot, which would give it a
             // click and a dismiss action for screen readers; so it gets them here.
             val dismissLabel = stringResource(R.string.stop_dismiss)
