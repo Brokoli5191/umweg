@@ -51,7 +51,7 @@ This is an **original app inspired by a concept**. Do not copy names, copy text,
 **C. Navigate**
 - Top banner (ink surface): maneuver arrow, distance, instruction.
 - Left edge: a thin vertical progress rail with the stops drawn as small glyphs and a dot for the current position.
-- The **"you're passing"** card appears when the user comes within about 40 m of a stop. It shows a thumbnail, the title and the category, and tapping it opens the detail sheet. It is also posted as a notification while the app is in the background.
+- The **"you're passing"** card appears when the user comes within about 40 m of a stop, where the window has room for its thumbnail and one line of its title. It shows a thumbnail, the title and the category, and tapping it opens the detail sheet. It is also posted as a notification while the app is in the background.
 - Bottom bar: arrival time, minutes left, extra minutes (counts down as detours are completed), distance left, and an end button (circled ×).
 - Eye toggle: show or hide all stops that are not on the route.
 - Recenter button.

@@ -150,8 +150,9 @@ class WalkReadingOrderTest {
         compose.waitForIdle()
     }
 
+    /** Where a node is drawn; null for one not placed, which is neither drawn nor read. */
     private fun bounds(matcher: SemanticsMatcher, merged: Boolean = false): Rect? =
-        compose.onAllNodes(matcher, useUnmergedTree = !merged).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+        compose.onAllNodes(matcher, useUnmergedTree = !merged).fetchSemanticsNodes().singleOrNull()?.takeIf { it.layoutInfo.isPlaced }?.boundsInRoot
 
     /** Where the map buttons are, from where they are drawn, or over the room's edges where the window is too short for them. */
     private fun where(): String {
@@ -250,10 +251,29 @@ class WalkReadingOrderTest {
         listOf("map", "distance", "instruction", "time", "extra", "end", "recenter", "eye"),
     )
 
+    /**
+     * Passing a stop where the buttons sit beside the bar, the card has no room for its least: it is
+     * not shown, so TalkBack does not read it either, neither first nor anywhere else.
+     */
+    @Test
+    @Config(qualifiers = "w640dp-h320dp")
+    fun whereTheCardHasNoRoomBesideTheBarTalkBackReadsTheScreenWithoutIt() = assertReadAsShown(
+        640, 320, threeButtonsAtTheEnd, 2f, card = true, long, "beside the bar",
+        listOf("map", "distance", "instruction", "time", "extra", "end", "recenter", "eye"),
+    )
+
     @Test
     @Config(qualifiers = "w690dp-h320dp")
     fun inAWindowTooShortForTheButtonsTalkBackReadsTheScreenInOrder() = assertReadAsShown(
         690, 320, gesture16, 2f, card = false, long, "over the room's edges",
+        listOf("map", "distance", "instruction", "recenter", "eye", "time", "extra", "end"),
+    )
+
+    /** Passing a stop in a window too short for the buttons (a split screen), the card has no room either: it is not shown, nor read. */
+    @Test
+    @Config(qualifiers = "w360dp-h320dp")
+    fun whereTheCardHasNoRoomInAWindowTooShortForTheButtonsTalkBackReadsTheScreenWithoutIt() = assertReadAsShown(
+        360, 320, gesture16, 1.5f, card = true, long, "over the room's edges",
         listOf("map", "distance", "instruction", "recenter", "eye", "time", "extra", "end"),
     )
 

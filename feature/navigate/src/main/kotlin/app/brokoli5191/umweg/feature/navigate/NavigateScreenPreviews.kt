@@ -179,6 +179,21 @@ private fun LongNameMovedBesideBarNoLineNightPreview() = NavigatePreview(Palette
 @Composable
 private fun LongNameMovedBesideBarNoLineGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
 
+// Where the card would be lower than its least, it does not show: under a two-line instruction on a small phone on its
+// side at large text. The stop is still on the map.
+
+@Preview(name = "long name, passing, moved by hand, 640x360, font 2.0", showBackground = true, widthDp = 640, heightDp = 360, fontScale = 2f)
+@Composable
+private fun LongNamePassingNoRoomPreview() = NavigatePreview(Palette.Light, PreviewStates.longNamePassingMoved)
+
+@Preview(name = "long name, passing, moved by hand, night, 640x360, font 2.0, de", showBackground = true, widthDp = 640, heightDp = 360, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNamePassingNoRoomNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNamePassingMoved)
+
+@Preview(name = "long name, passing, moved by hand, grey, 640x360, font 2.0, rtl", showBackground = true, widthDp = 640, heightDp = 360, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNamePassingNoRoomGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNamePassingMoved)
+
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
@@ -257,6 +272,9 @@ private object PreviewStates {
         next = UpcomingManeuver(index = 3, maneuver = turn.copy(instruction = "Quillgate Tower and Brightwater Fountain Footpath"), distanceMeters = 120.0),
         following = false,
     )
+
+    /** The long name with the card up, the map moved by hand. */
+    val longNamePassingMoved = longNameMoved.copy(position = passing.position, walked = passing.walked, passing = stops[1])
 
     /** The places off the route on the map, the map moved by hand: the recenter button shows. */
     val others = walking.copy(

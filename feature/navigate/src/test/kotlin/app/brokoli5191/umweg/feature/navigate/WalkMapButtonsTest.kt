@@ -63,6 +63,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -288,11 +289,10 @@ class WalkMapButtonsTest {
         val banner = one(hasTestTag(BannerTag))!!.boundsInRoot
         val bar = one(hasTestTag(BarTag))!!.boundsInRoot
         val rail = one(hasContentDescription(string(R.string.nav_progress)))!!.boundsInRoot
-        // The card as it is drawn: inside its place, which keeps the end bar's inset beside it. It says its label first.
-        val cardBox = one(hasText(string(R.string.nav_passing), substring = true), merged = true)?.boundsInRoot
-        assertEquals("$case: the card shows", card, cardBox != null)
-        // The map's room ends where the card's place starts (the bar's top without a card; an empty place has no bounds).
-        val roomBottom = one(hasTestTag(PassingTag))!!.positionInRoot.y
+        // The card as it is drawn: inside its place, which keeps the end bar's inset beside it.
+        val cardBox = shownCard()?.boundsInRoot
+        // The map's room ends where the card's place starts; where no card is placed, at the bar's top.
+        val roomBottom = one(hasTestTag(PassingTag))!!.takeIf { it.layoutInfo.isPlaced }?.positionInRoot?.y ?: bar.top
         val (icon, text) = attribution(widthDp, heightDp, bars, direction, attributionInset(), banner.bottom, roomBottom)
         val others = listOfNotNull(
             "the banner" to banner,
@@ -306,6 +306,34 @@ class WalkMapButtonsTest {
             for ((other, r) in others) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
         }
         assertTrue("$case: the attribution's \"i\" ($icon) is under the card or the bar (from $roomBottom)", icon.bottom <= roomBottom + SLACK)
+    }
+
+    /** The card where it is shown (placed), by the label it says first. A card not placed is neither drawn nor read. */
+    private fun shownCard(): SemanticsNode? =
+        one(hasText(string(R.string.nav_passing), substring = true), merged = true)?.takeIf { it.layoutInfo.isPlaced }
+
+    /**
+     * With a stop to pass, the card shows exactly where the room between the banner and the bar
+     * holds its least, and there it is at least that tall and not cut; elsewhere it is not placed.
+     */
+    private fun assertCardAtItsLeastOrNotAtAll(case: String, card: Boolean) {
+        val shown = shownCard()
+        if (!card) {
+            assertNull("$case: a card shows without a stop to pass", shown)
+            return
+        }
+        val d = density
+        val free = one(hasTestTag(BarTag))!!.boundsInRoot.top - one(hasTestTag(BannerTag))!!.boundsInRoot.bottom
+        assertEquals(
+            "$case: the card shows, with ${free / d} dp between the banner and the bar for its least of $CARD_LEAST dp",
+            free >= CARD_LEAST * d - SLACK,
+            shown != null,
+        )
+        if (shown != null) {
+            // The node that says the card is its paper, inside its margin.
+            assertTrue("$case: the card is ${shown.size.height / d} dp tall, below its least", shown.size.height >= (CARD_LEAST - 2 * CARD_MARGIN) * d - SLACK)
+            assertNotCut(case, "the card", shown)
+        }
     }
 
     /**
@@ -395,10 +423,10 @@ class WalkMapButtonsTest {
         if (!line.layoutInfo.isPlaced) {
             assertTrue("$case: the bar leaves out its distance and arrival line though it fits whole ($fit)", fit != WalkFit.Whole && fit != WalkFit.WholeBeside)
         }
-        if (card) {
-            // A card squeezed to no height has nothing laid out to cut (squeezed below its least: a known issue of 1.0.0).
+        if (card && shownCard() != null) {
             val title = one(hasText(stop.name!!.lowercase()))!!
-            if (title.size.height > 0) assertNotCut(case, "the card's title", title)
+            assertTrue("$case: the card's title has no height", title.size.height > 0)
+            assertNotCut(case, "the card's title", title)
         }
         if (fit == WalkFit.TooShort) return
         assertTextWhole(case, timeLeft, oneLine = true)
@@ -431,6 +459,7 @@ class WalkMapButtonsTest {
                             } else {
                                 assertButtonsWholeAndClear(case, widthDp, heightDp, bars, direction, card, movedByHand)
                             }
+                            assertCardAtItsLeastOrNotAtAll("$case [$fit]", card)
                             assertBarAndTitleWhole("$case [$fit]", fit, card)
                         }
                     }
@@ -624,36 +653,38 @@ class WalkMapButtonsTest {
     /**
      * The keyboard focus goes through the walk screen in reading order, wherever the map buttons
      * are: in the room, before the card; beside the card, after it; beside the bar, after the bar.
+     * Beside the bar, under a two-line instruction, the card has no room for its least and is not
+     * shown, so it takes no focus either.
      */
     @Test
     @Config(qualifiers = "w800dp-h360dp")
     fun keyboardFocusGoesInReadingOrderWhereverTheButtonsAre() {
-        state = walking(card = true, movedByHand = true)
         show(800, 360)
         compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
         val recenter = string(R.string.nav_recenter)
         val eye = string(R.string.nav_others)
         val card = string(R.string.nav_passing)
         val end = string(R.string.nav_end)
-        for ((setting, expected) in listOf(
-            Triple(noBars, Scale(1f), "in the room") to listOf(recenter, eye, card, end),
-            Triple(noBars, Scale(2f), "beside the card") to listOf(card, recenter, eye, end),
-            Triple(gesture16, Scale(2f), "beside the bar") to listOf(card, end, recenter, eye),
+        data class Setting(val bars: Bars, val scale: Scale, val turn: Maneuver, val where: String, val expected: List<String>)
+        for (setting in listOf(
+            Setting(noBars, Scale(1f), turns.last(), "in the room", listOf(recenter, eye, card, end)),
+            Setting(noBars, Scale(2f), turns.first(), "beside the card", listOf(card, recenter, eye, end)),
+            Setting(gesture16, Scale(2f), turns.last(), "beside the bar", listOf(end, recenter, eye)),
         )) {
-            val (bars, scale, where) = setting
-            this.bars = bars
-            this.scale = scale
+            this.bars = setting.bars
+            this.scale = setting.scale
+            state = walking(card = true, movedByHand = true, setting.turn)
             compose.waitForIdle()
             val buttons = arrangement()
             val bar = buttons.bar
-            val cardBox = one(hasText(card, substring = true), merged = true)!!.boundsInRoot
+            val cardBox = shownCard()?.boundsInRoot
             val actual = when {
                 buttons.eye.top >= bar.top - SLACK -> "beside the bar"
-                buttons.eye.left >= cardBox.right - SLACK && buttons.eye.top >= cardBox.top - SLACK -> "beside the card"
+                cardBox != null && buttons.eye.left >= cardBox.right - SLACK && buttons.eye.top >= cardBox.top - SLACK -> "beside the card"
                 else -> "in the room"
             }
-            assertEquals("the buttons with ${bars.name}, $scale", where, actual)
-            assertEquals("the keyboard focus with the buttons $where", expected, tabOrder())
+            assertEquals("the buttons with ${setting.bars.name}, ${setting.scale}", setting.where, actual)
+            assertEquals("the keyboard focus with the buttons ${setting.where}", setting.expected, tabOrder())
         }
     }
 
@@ -770,5 +801,9 @@ class WalkMapButtonsTest {
 
         /** What the walk keeps for its rail at the start edge, in dp: the map's content padding there. */
         const val RAIL_ROOM = 32f
+
+        /** The card's least, in dp: its 56 dp picture with 12 dp of its paper and a margin of [CARD_MARGIN] above and below. */
+        const val CARD_LEAST = 96f
+        const val CARD_MARGIN = 8f
     }
 }

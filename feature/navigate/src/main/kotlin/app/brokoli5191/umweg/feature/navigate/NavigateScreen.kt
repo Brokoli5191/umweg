@@ -268,12 +268,17 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  *
  * What gives way to what, the first the last to give way: the map buttons (whole 48 dp targets
  * inside the safe area, covering nothing and not each other), the banner, the bar's time left,
- * extra time and end button (whole, no value split), the bar's distance and arrival line, the
- * card, the map's room. The bar may take everything below the banner and is never cut while it
- * fits there. The card and the bar take at most [BottomShare] of the window together, so the bar
- * is never cut for the card. Asked for its height at a width, the bar says how tall it is whole
- * (its maximum intrinsic height) and without its line (its minimum, its least; see
- * [TimeAndExtraPolicy]). The first of these that holds is taken ([WalkFit]):
+ * extra time and end button (whole, no value split), the bar's distance and arrival line, the card,
+ * the map's room. The bar may take everything below the banner and is never cut while it fits
+ * there. The card and the bar take at most [BottomShare] of the window together, so the bar is
+ * never cut for the card. The card shows at its least (its picture and one line of its title) or
+ * not at all: below it, it would show neither, and as a button lower than a touch target, which
+ * screen readers read out of turn (squeezed to no height, first of all), it would only be in the
+ * way. Not placed, it is neither drawn nor read nor focused, and the buttons sit as without it; a
+ * screen reader still opens the stop through the map's actions, and the card shows once there is
+ * room for it. Asked for its height at a width, the bar says how tall it is whole (its maximum
+ * intrinsic height) and without its line (its minimum, its least; see [TimeAndExtraPolicy]). The
+ * first of these that holds is taken ([WalkFit]):
  * - [WalkFit.Whole]: the whole bar, as wide as the window, leaves a bare row of buttons between
  *   it and the banner. The buttons sit at the bottom end of the room, [MapButtonMargin] above the
  *   card or the bar, one above the other where the room holds both, else side by side (the eye
@@ -289,15 +294,14 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  * - [WalkFit.TooShort]: the window is too short for the banner, the bar's least and a row of
  *   buttons. The bar keeps its least, as wide as the window, and is cut only where even that does
  *   not fit below the banner. The buttons stay whole at the bottom end of the room and are drawn
- *   above the rest: the one case in which they cover something. What their row lacks of the
- *   room's height it takes first from under the room, down to the bar's first text (the card has
- *   no room for its least here, a row being lower than its picture), and the rest from the
- *   banner's bottom end: the padding under its text, then the end of its last line, which is set
- *   from the start edge and often ends before the buttons. So they never cover the bar's values or
- *   its end button, and the banner's text only where less than a row is left between the two. Of
- *   the windows the tests sweep, only those 320 dp tall come to this: a split screen from the
- *   normal text size, and a phone on its side at the largest text, under a two-line instruction
- *   and with a gesture bar.
+ *   above the rest: the one case in which they cover something. What their row lacks of the room's
+ *   height it takes first from under the room, down to the bar's first text (no card shows here, a
+ *   row being lower than its least), and the rest from the banner's bottom end: the padding under
+ *   its text, then the end of its last line, which is set from the start edge and often ends before
+ *   the buttons. So they never cover the bar's values or its end button, and the banner's text only
+ *   where less than a row is left between the two. Of the windows the tests sweep, only those
+ *   320 dp tall come to this: a split screen from the normal text size, and a phone on its side at
+ *   the largest text, under a two-line instruction and with a gesture bar.
  *
  * Which of these it is, and the inset of the map attribution's "i" that goes with it, are decided
  * here, while measuring, on the room the card leaves once it has arrived: no frame shows another
@@ -391,21 +395,28 @@ private fun WalkLayout(
         val free = (barTop - top).coerceAtLeast(0)
 
         val cardLeast = cardMeasurable.minIntrinsicHeight(width)
+        // At its least or not at all: below it the card has no room for its picture and a line of its title, and as a
+        // button lower than a touch target, read out of turn, it would only be in the way (see the KDoc above).
+        val cardShown = cardLeast > 0 && free >= cardLeast
         // No bare row of buttons fits above the card at its least: they go beside the card.
-        val besideCard = (fit == WalkFit.Whole || fit == WalkFit.Least) && cardLeast > 0 && free - cardLeast < rowHeight
+        val besideCard = cardShown && (fit == WalkFit.Whole || fit == WalkFit.Least) && free - cardLeast < rowHeight
         val inRoom = fit != null && !besideBar && !besideCard
         // The card keeps the system bars outside its paper, so this leaves a margin before the buttons whatever they are.
         val cardWidth = if (besideCard) (width - rowWidth - margin).coerceAtLeast(0) else width
         // Up to the cap, at least its least: that it keeps even beyond the cap, over the map's room.
         val cardMost = max(most - barPlaceable.height, cardLeast)
         val cardRoom = when {
+            !cardShown -> 0
             // At least its least, for which the margin below the buttons gives way.
             inRoom && fit != WalkFit.TooShort -> min(cardMost, max(free - rowRoom, cardLeast))
             else -> min(cardMost, free)
         }.coerceAtLeast(0)
-        val cardSettled = if (cardLeast == 0) 0 else min(cardMeasurable.maxIntrinsicHeight(cardWidth), cardRoom)
+        val cardSettled = if (cardShown) min(cardMeasurable.maxIntrinsicHeight(cardWidth), cardRoom) else 0
+        // A card not shown is measured all the same, with no room, so that it never waits to be measured, which would have
+        // the walk measured again frame after frame; only it is not placed, so it is neither drawn nor read nor focused.
         val cardPlaceable = cardMeasurable.measure(Constraints(maxWidth = cardWidth, maxHeight = cardRoom))
-        val stackTop = barTop - cardPlaceable.height
+        val cardHeight = if (cardShown) cardPlaceable.height else 0
+        val stackTop = barTop - cardHeight
         val roomHeight = (stackTop - top).coerceAtLeast(0)
         val stacked = inRoom && fit != WalkFit.TooShort && buttonPlaceables.size > 1 && free - cardSettled >= columnHeight + margin
 
@@ -416,9 +427,9 @@ private fun WalkLayout(
             besideCard -> row(buttonPlaceables, groupEnd, top = barTop - (max(cardSettled, rowHeight) + rowHeight) / 2, gap)
             stacked -> column(buttonPlaceables, groupEnd - columnWidth, bottom = stackTop - margin, gap)
             fit == WalkFit.TooShort -> {
-                // What the row lacks of the room's height it takes from under the room down to the bar's first text (the card,
-                // short of its least here, included), and the rest from the banner's bottom end.
-                val below = cardPlaceable.height + PanelTopPadding.roundToPx()
+                // What the row lacks of the room's height it takes from under the room down to the bar's first text, and the
+                // rest from the banner's bottom end.
+                val below = cardHeight + PanelTopPadding.roundToPx()
                 val rowTop = stackTop + min(rowHeight - roomHeight, below) - rowHeight
                 row(buttonPlaceables, groupEnd, top = rowTop.coerceIn(safeDrawing.getTop(this), (height - safeDrawing.getBottom(this) - rowHeight).coerceAtLeast(0)), gap)
             }
@@ -448,7 +459,7 @@ private fun WalkLayout(
             // Above the rest: where the window is too short for them, the buttons stay whole and in reach.
             fun placeButtons() = buttonPlaceables.forEachIndexed { i, placeable -> placeable.placeRelative(positions[i], zIndex = 1f) }
             if (inRoom) placeButtons()
-            cardPlaceable.placeRelative(0, stackTop)
+            if (cardShown) cardPlaceable.placeRelative(0, stackTop)
             if (besideCard) placeButtons()
             barPlaceable.placeRelative(0, barTop)
             if (besideBar) placeButtons()
