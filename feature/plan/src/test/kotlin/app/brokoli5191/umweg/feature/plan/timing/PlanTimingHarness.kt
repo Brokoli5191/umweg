@@ -37,6 +37,7 @@ import app.brokoli5191.umweg.feature.plan.PlanViewModel
 import app.brokoli5191.umweg.feature.plan.RouteState
 import app.brokoli5191.umweg.feature.plan.place
 import java.io.File
+import java.time.LocalDateTime
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -86,6 +87,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class PlanTimingHarness {
     private val reportFile: String? = System.getProperty("umweg.timing")
+
+    /** false: the fake Overpass answers with parks as points, without their ground. */
+    private val parkGrounds = System.getProperty("umweg.timing.parks") != "false"
     private val root = File(System.getProperty("umweg.rootDir") ?: "../..")
     private lateinit var executor: ExecutorService
     private lateinit var main: CoroutineDispatcher
@@ -124,12 +128,13 @@ class PlanTimingHarness {
     fun timeThePlans() = runBlocking {
         val walks = (System.getProperty("umweg.timing.walks") ?: "walk1,walk2,walk4").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val assets = assets()
+        val parks = RecordedPark.read(File(root, "core/wander/src/test/resources/live/parks.json"))
         val outcomes = mutableListOf<Outcome>()
         val profiles = StringBuilder()
         for (name in walks) {
             val walk = LiveWalk.read(File(root, "core/wander/src/test/resources/live/$name.json"))
             val pack = assets.packs.all.first { walk.start in it.area }
-            val city = TimingCity(walk, pack)
+            val city = TimingCity(walk, pack, recordedParks = parks, parkGrounds = parkGrounds)
             val fake = FakeServices(city, walk)
             val context = RuntimeEnvironment.getApplication()
             context.deleteDatabase(DATABASE)
@@ -193,7 +198,7 @@ class PlanTimingHarness {
             // As the app does when it starts (`UmwegApplication`): the cache is opened, and trimmed, long before a plan.
             withContext(Dispatchers.IO) { repository.purge(olderThan = CACHE_KEPT) }
             vm = withContext(main) {
-                PlanViewModel(FakeGeocoder(), router, FakeLocationSource(), catalog, FakeVisits(), MutableStateFlow(emptySet()), language = { city.language })
+                PlanViewModel(FakeGeocoder(), router, FakeLocationSource(), catalog, FakeVisits(), MutableStateFlow(emptySet()), language = { city.language }, localTime = { MONDAY_MORNING })
             }
             scope.launch { vm.state.collect { states += System.nanoTime() to it } }
         }
@@ -364,5 +369,8 @@ class PlanTimingHarness {
 
         /** The slider: to +50 %, +80 %, back to +15 % and to +30 %. */
         val SLIDES = listOf(3 to "slider to +50 %", 4 to "slider to +80 %", 1 to "slider to +15 %", 2 to "slider to +30 %")
+
+        /** The phone's clock: a Monday at ten, when parks are open. */
+        val MONDAY_MORNING: LocalDateTime = LocalDateTime.of(2026, 12, 7, 10, 0)
     }
 }

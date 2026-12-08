@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -802,6 +803,23 @@ class PlanViewModelTest {
         assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
         // Nor are they shown as places the walk leaves out.
         assertEquals(setOf("osm:fountain"), vm.walk?.others.orEmpty().map { it.id }.toSet())
+    }
+
+    /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
+    @Test
+    fun withParksSwitchedOffAHistoricParkIsVisitedWhereItsPlaceIs() = runTest(dispatcher) {
+        router.answer = ::walked
+        // An L whose bounding box's middle, the place Overpass gives, lies outside it.
+        val l = listOf(LatLon(48.205, 16.374), LatLon(48.205, 16.376), LatLon(48.2056, 16.376), LatLon(48.2056, 16.3748), LatLon(48.2068, 16.3748), LatLon(48.2068, 16.374), LatLon(48.205, 16.374))
+        val castle = poi("osm:castle-park", Category.Historic, LatLon(48.2059, 16.375), name = "Castle park").copy(park = ParkArea(listOf(Polyline.encode(l))))
+        places.places = listOf(castle)
+        val vm = viewModel()
+        planned(vm)
+        assertNotEquals(castle.position, vm.state.value.stops.single().position)
+
+        hidden.value = setOf(Category.Park)
+        advanceUntilIdle()
+        assertEquals(castle.position, vm.state.value.stops.single().position)
     }
 
     @Test
