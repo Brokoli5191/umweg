@@ -7,9 +7,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Lets calls through one at a time, each starting at least [interval] after the one before
- * started. FOSSGIS allows routing requests at most once per second (docs/DATA_SOURCES.md): a
- * call that took a while has used that time up, the next one need not wait a whole second more.
+ * Lets calls through one at a time, each at least [interval] after the one before ended, failed
+ * or not. FOSSGIS allows routing requests at most once per second (docs/DATA_SOURCES.md):
+ * counted from the end of a call, two requests never reach the server less than that apart,
+ * however long either takes on the way.
  */
 internal class Throttle(
     private val interval: Duration,
@@ -23,7 +24,10 @@ internal class Throttle(
             val wait = previous + interval.inWholeNanoseconds - clock()
             if (wait > 0) delay(wait.nanoseconds)
         }
-        last = clock()
-        block()
+        try {
+            block()
+        } finally {
+            last = clock()
+        }
     }
 }

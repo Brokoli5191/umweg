@@ -61,9 +61,9 @@ gets no request from the app until that time has passed (at most an hour;
 - A valid User-Agent that identifies the app (a library's agent is not enough); an HTTP
   Referer where technically possible.
 - At most 2 parallel downloading connections; routing at most 1 request per second.
-  `ValhallaRouter` sends one request at a time, each starting at least 1.2 s after the one
-  before it started (`Throttle`): the second the terms ask for, and a margin for requests that
-  take longer on the way there than the one before.
+  `ValhallaRouter` sends one request at a time, each at least a second after the answer to the
+  one before (`Throttle`), so that two requests never reach the server less than a second
+  apart, however long either takes on the way.
 - Valhalla (3.9.3 on 2026-12-04) writes maneuver texts in the `language` of the request.
   Umweg sends the app language's code (`de`, not `de-AT`, which Valhalla does not know);
   for a language it does not have, Valhalla answers in English, the fallback the spec asks
