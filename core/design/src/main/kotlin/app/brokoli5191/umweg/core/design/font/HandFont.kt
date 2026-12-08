@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.design.font
 
+import android.annotation.SuppressLint
 import android.content.res.Resources
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.font.Font
@@ -57,6 +58,8 @@ object HandFont {
      * that it cannot differ from what is drawn. Empty if the resource cannot be read, which makes
      * every text count as not covered.
      */
+    // A font resource is a file like a drawable's, and opens as a stream; lint expects R.raw for it.
+    @SuppressLint("ResourceType")
     fun codePoints(resources: Resources): Set<Int> {
         drawn?.let { return it }
         val read = try {
