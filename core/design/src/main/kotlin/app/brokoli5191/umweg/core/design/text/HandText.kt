@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -66,7 +66,7 @@ fun HandTitle(
 ) {
     val locale = rememberUiLocale()
     val lowercase = text.lowercase(locale)
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     // The lines of a title lie closer than Material's only where the hand font draws every letter.
     val lines = remember(lowercase, style) { style.titleLines(HandFont.covers(lowercase, resources)) }
     // The width (px) at which hyphens are on; null while a layout has not found them needed.
