@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.data.cache
 
+import app.brokoli5191.umweg.core.data.net.CallTimes
 import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.poi.Counted
@@ -17,8 +18,10 @@ import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.concurrent.ConcurrentHashMap
@@ -34,6 +37,14 @@ import kotlin.time.Duration.Companion.seconds
  * is asked for again in smaller parts, so every part of the area gets its share. A source that
  * says how many features the block holds is asked in enough parts at once, not in quarters again
  * and again. The blocks and parts of a load are asked for [parallelRequests] at a time.
+ *
+ * A square of the grid with fresh cells in it is asked for whole, fresh cells and all, unless
+ * its missing cells make a single rectangle, or the source is known to cut off an answer for
+ * the square: then only the missing cells are asked for, a rectangle for each run of them
+ * along a row ([Cells.Square]). Known to cut off: the cache already holds, in the square, as
+ * many places and trees of the source as the largest answer of it that came back cut off
+ * since the app started. So an area where answers are never cut off asks as many requests as
+ * with whole squares, and a dense one does not ask again for cells it has, only to be cut off.
  */
 class PoiRepository internal constructor(
     private val dao: PoiDao,
@@ -49,22 +60,26 @@ class PoiRepository internal constructor(
     /** When each source key (see [load]) last failed, by [clock]; in memory only, so an app start asks again. */
     private val failedAt = ConcurrentHashMap<String, Long>()
 
+    /** The most places and trees an answer of each source key brought that was cut off at the source's limit; in memory only. */
+    private val cutOffAt = ConcurrentHashMap<String, Int>()
+
     /**
      * What [source] has inside [box]. When the source fails, for whatever reason, what the cache
      * still holds is returned with [Loaded.failed] set, even if it is older than the source's TTL.
-     * A failure stops the load at once: no request of it starts after that, and those still
-     * running are cancelled. The exception is a query the server found too big: the first such
+     * A failed request stops the load at once: no request of it starts after that, on whatever
+     * thread, and those still running are cancelled. The exception is a query the server found too big: the first such
      * answer of a load makes that block be asked again in quarters, and every later block of
      * the load is asked in quarters straight away. A quarter, a part or a single cell that is
      * too big fails the load. So a load waits for at most three too-big answers: the first, one
      * that was already on its way with it, and the one that fails the load.
      *
      * A source is not asked again for [FAILURE_BACK_OFF] after a request of it that failed
-     * after [SLOW_FAILURE] or longer (each request is timed, on a monotonic clock, not the
-     * whole load: several blocks that each took a while are no slow failure; a request's time
-     * includes any wait in the HTTP client's queue, which holds two calls per host while a load
-     * runs up to [parallelRequests] of its own), or that the server answered with 429, 503 or
-     * 504 (busy), however fast: a slow or overloaded server would otherwise keep every replan
+     * after [SLOW_FAILURE] or longer (each request is timed on its own, on a monotonic clock,
+     * not the whole load: several blocks that each took a while are no slow failure. Its time is
+     * that of its HTTP call, without any wait in the HTTP client's queue, which holds two calls
+     * per host while loads of two sources on one host run up to [parallelRequests] each, or for
+     * its turn at the wiki), or that the server answered with 429, 503 or 504 (busy), however
+     * fast: a slow or overloaded server would otherwise keep every replan
      * waiting for its timeout or be asked again while it is refusing. Within that time the
      * answer comes from the cache at once, with [Loaded.failed] set, as after a failure. Any
      * other fast failure (no network for a moment, a refused connection, an unreadable answer)
@@ -115,22 +130,26 @@ class PoiRepository internal constructor(
         fun failures(): List<Failure> = synchronized(failures) { failures.toList() }
     }
 
-    /** Runs a request of a source, noting how long it took if it fails. */
+    /**
+     * Runs a request of a source, noting how long it took if it fails: its HTTP call's own time
+     * where the [CallTimes] in the context saw one, else the whole request's.
+     */
     private suspend fun <T> timed(timing: Timing, request: suspend () -> T): T {
+        val calls = currentCoroutineContext()[CallTimes]?.apply { clear() }
         val start = ticker()
         try {
             return request()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            timing.failed(e, ticker() - start)
+            timing.failed(e, calls?.millis() ?: (ticker() - start))
             throw e
         }
     }
 
     private suspend fun refreshWhole(source: PoiSource, key: String, languages: List<String>, now: Long, freshSince: Long, timing: Timing) {
         if (dao.freshCells(key, listOf(Cells.WHOLE), freshSince).isNotEmpty()) return
-        val batch = timed(timing) { source.fetch(WORLD, languages) }
+        val batch = withContext(CallTimes(ticker)) { timed(timing) { source.fetch(WORLD, languages) } }
         dao.replaceAll(key, placeRows(key, batch.places, now), treeRows(key, batch.trees, now), CoverageRow(key, Cells.WHOLE, now))
     }
 
@@ -138,7 +157,16 @@ class PoiRepository internal constructor(
         val cells = Cells.covering(box).filterNot { skip(Cells.bounds(listOf(it))) }
         val fresh = freshCells(key, cells, freshSince)
         val load = Load(source, key, languages, now, timing, Semaphore(parallelRequests))
-        fetchAll(load, Cells.blocks(cells.filterNot { it in fresh }, maxBlockCells), retry = true)
+        val blocks = Cells.squares(cells.filterNot { it in fresh }, maxBlockCells).flatMap { blocksOf(key, it) }
+        fetchAll(load, blocks, retry = true)
+    }
+
+    /** What to ask [square] in: its missing cells' rectangles or the whole square (see the class). */
+    private suspend fun blocksOf(key: String, square: Cells.Square): List<Cells.Block> {
+        if (square.rectangles.size == 1) return square.rectangles
+        val cutOff = cutOffAt[key] ?: return listOf(square.whole)
+        val b = square.whole.box
+        return if (dao.count(key, b.south, b.west, b.north, b.east) >= cutOff) square.rectangles else listOf(square.whole)
     }
 
     /** The cells of [cells] fetched since [freshSince], asked for in chunks that stay below SQLite's limit on variables. */
@@ -147,7 +175,9 @@ class PoiRepository internal constructor(
 
     /**
      * One load of a source: what its requests share. [tooBig] says whether the server has found
-     * a block of it too big; [gate] lets [parallelRequests] requests run at once.
+     * a block of it too big, and [failed] whether one of its requests has failed; both are set
+     * while that request still holds its turn at the [gate], which lets [parallelRequests]
+     * requests run at once, so a request that gets its turn after them sees them.
      */
     private class Load(
         val source: PoiSource,
@@ -159,6 +189,9 @@ class PoiRepository internal constructor(
     ) {
         @Volatile
         var tooBig = false
+
+        @Volatile
+        var failed = false
     }
 
     /**
@@ -167,7 +200,7 @@ class PoiRepository internal constructor(
      * cancels the load, as it would without the coroutines in between.
      */
     private suspend fun fetchAll(load: Load, blocks: List<Cells.Block>, retry: Boolean) {
-        coroutineScope { blocks.map { block -> async { fetch(load, block, retry) } }.awaitAll() }
+        coroutineScope { blocks.map { block -> async(CallTimes(ticker)) { fetch(load, block, retry) } }.awaitAll() }
     }
 
     /**
@@ -181,17 +214,28 @@ class PoiRepository internal constructor(
      */
     private suspend fun fetch(load: Load, block: Cells.Block, retry: Boolean) {
         val counted = load.gate.withPermit {
-            // Looked at once the request may go: another block may have been found too big meanwhile.
+            // Looked at once the request may go: another request may have failed, or found its
+            // block too big, meanwhile. A failure cancels the load, but a request waiting for
+            // its turn on another thread could get it before the cancellation reaches it.
+            if (load.failed) return
             if (retry && load.tooBig && block.cells.size > 1) {
                 null
             } else {
                 try {
                     timed(load.timing) { load.source.fetchCounted(block.box, load.languages) }
                 } catch (e: QueryTooBigException) {
-                    if (!retry || block.cells.size == 1) throw e
+                    if (!retry || block.cells.size == 1) {
+                        load.failed = true
+                        throw e
+                    }
                     load.timing.handled(e)
                     load.tooBig = true
                     null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    load.failed = true
+                    throw e
                 }
             }
         }
@@ -200,18 +244,27 @@ class PoiRepository internal constructor(
             return
         }
         val batch = counted.batch
+        if (batch.truncated) cutOffAt.merge(load.key, batch.places.size + batch.trees.size, ::maxOf)
         if (batch.truncated && block.cells.size > 1) {
             fetchAll(load, Cells.split(block, partsFor(counted)), retry)
             return
         }
         val b = block.box
         val key = load.key
-        dao.replace(
-            key, b.south, b.west, b.north, b.east,
-            places = placeRows(key, batch.places, load.now),
-            trees = treeRows(key, batch.trees, load.now),
-            cells = block.cells.map { CoverageRow(key, it, load.now) },
-        )
+        try {
+            dao.replace(
+                key, b.south, b.west, b.north, b.east,
+                places = placeRows(key, batch.places, load.now),
+                trees = treeRows(key, batch.trees, load.now),
+                cells = block.cells.map { CoverageRow(key, it, load.now) },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A full disk fails the load as a failed request does.
+            load.failed = true
+            throw e
+        }
     }
 
     /** How many parts of equal size hold what a cut-off answer left out; four without a count to go by. */

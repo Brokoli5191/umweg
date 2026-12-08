@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.wander.poi
 
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import kotlin.math.cos
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -212,5 +213,24 @@ class DedupTest {
             assertNull(language, kept.single { it.id == "kunstwerke:200" }.image)
             assertEquals(language, 2, dedupe(listOf(sameItem.first, sameItem.second), scoring::score).size)
         }
+    }
+
+    @Test
+    fun theGridReachesFarEnoughEastAndWestAtTheMostPolewardPlace() {
+        // A degree of longitude is shortest at the highest latitude among the places: pairs with one
+        // item 245 m apart east-west up there, set off a little from each other so that some pairs
+        // straddle the edges of the grid's cells, and one place much further south.
+        val degrees = 245.0 / (111_195.0 * cos(Math.toRadians(60.0)))
+        val pairs = (0 until 20).flatMap { i ->
+            val west = LatLon(60.0, 16.0 + i * 0.0003)
+            listOf(
+                place("osm:node/$i", null, west, wikidata = "Q$i"),
+                place("wikipedia:de:$i", null, LatLon(west.lat, west.lon + degrees), wikidata = "Q$i", source = SourceKind.Wikipedia),
+            )
+        }
+        val places = pairs + place("osm:node/south", "Brunnen", LatLon(40.0, 16.0))
+        val kept = dedupe(places, { 1.0 })
+        assertEquals(21, kept.size)
+        assertEquals(dedupe(places, { 1.0 }, NAME_RADIUS_METERS, ITEM_RADIUS_METERS, byGrid = false), kept)
     }
 }

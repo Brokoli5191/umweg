@@ -76,6 +76,13 @@ internal abstract class PoiDao {
     @Query("SELECT * FROM trees WHERE cacheKey = :key AND lat BETWEEN :south AND :north AND lon BETWEEN :west AND :east")
     abstract suspend fun trees(key: String, south: Double, west: Double, north: Double, east: Double): List<TreeRow>
 
+    /** How many places and trees of [key] the cache holds in the box, fresh or not. */
+    @Query(
+        "SELECT (SELECT COUNT(*) FROM places WHERE cacheKey = :key AND lat BETWEEN :south AND :north AND lon BETWEEN :west AND :east) + " +
+            "(SELECT COUNT(*) FROM trees WHERE cacheKey = :key AND lat BETWEEN :south AND :north AND lon BETWEEN :west AND :east)",
+    )
+    abstract suspend fun count(key: String, south: Double, west: Double, north: Double, east: Double): Int
+
     @Query("SELECT payload FROM details WHERE id = :id AND fetchedAt >= :freshSince")
     abstract suspend fun detail(id: String, freshSince: Long): String?
 

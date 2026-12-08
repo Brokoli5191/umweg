@@ -31,15 +31,14 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *
  * @param language the app language (ISO 639). Valhalla has it as an alias ("de" for de-DE) or
  *   answers in English, which is the fallback the spec asks for.
- * @param minInterval the least time from the start of one request to the start of the next:
- *   the public FOSSGIS instance allows one a second, and the rest is a margin, as two requests
- *   may take different times to get there.
+ * @param minInterval the least time from the answer to one request to the start of the next;
+ *   the public FOSSGIS instance allows one request per second.
  */
 class ValhallaRouter(
     private val client: Call.Factory,
     baseUrl: String,
     private val language: () -> String,
-    minInterval: Duration = 1.2.seconds,
+    minInterval: Duration = 1.seconds,
 ) : Router {
     private val endpoint: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegment("route").build()
     private val throttle = Throttle(minInterval)
