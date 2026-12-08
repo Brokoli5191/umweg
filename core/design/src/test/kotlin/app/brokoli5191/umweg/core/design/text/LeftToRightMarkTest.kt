@@ -12,17 +12,17 @@ import org.junit.Test
  * notifications (docs/TRANSLATING.md, item 5). A left-to-right string that starts with an
  * argument text fills (`%1$s`: a name, or a value formatted in a right-to-left language the app
  * has no strings for) would run right to left whenever that text is right to left, so it starts
- * with a left-to-right mark, U+200E. A number (`%1$d`) has no letter, not even in Arabic-Indic
- * digits, and leaves the direction to the words after it; a string with no letter besides its
- * arguments has no direction of its own to keep.
+ * with a left-to-right mark, U+200E, in every language. A number (`%1$d`) has no letter, not
+ * even in Arabic-Indic digits, and leaves the direction to the words after it; a string with no
+ * letter besides its arguments has no direction of its own to keep.
  */
 class LeftToRightMarkTest {
     @Test
-    fun `a default string that starts with a text argument and runs left to right begins with a left-to-right mark`() {
-        val files = StringResourceFile.findAll(repoRoot).filter { it.qualifier.isEmpty() }
-        assertTrue("no strings.xml found under ${repoRoot.path}", files.isNotEmpty())
+    fun `a string that starts with a text argument and runs left to right begins with a left-to-right mark`() {
+        val files = StringResourceFile.findAll(repoRoot)
+        assertTrue("no translation found under ${repoRoot.path}", files.any { it.qualifier.isNotEmpty() })
         val unmarked = files.flatMap { file -> file.texts.filterValues(::needsMark).keys.map { "${file.relativePath}: $it" } }
-        assertEquals("default strings that start with a text argument and run left to right, without U+200E in front", emptyList<String>(), unmarked)
+        assertEquals("strings that start with a text argument and run left to right, without U+200E in front", emptyList<String>(), unmarked)
     }
 
     @Test
@@ -33,6 +33,7 @@ class LeftToRightMarkTest {
         assertFalse("only an argument", needsMark("%1\$s"))
         assertFalse("no letter of its own", needsMark("%1\$s · %2\$s"))
         assertFalse("a word in front", needsMark("Open %1\$s"))
+        assertTrue("German", needsMark("%1\$s (%2\$d) öffnen"))
     }
 
     private fun needsMark(text: String): Boolean {
