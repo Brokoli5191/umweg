@@ -26,9 +26,11 @@ dependencies {
 }
 
 // The timing harness (src/test/.../timing) runs only when asked for: -Pumweg.timing=<report file>,
-// optionally -Pumweg.timing.walks=walk1,walk4. It takes minutes, in real time.
+// optionally -Pumweg.timing.walks=walk1,walk4 and -Pumweg.timing.city=sparse. It takes minutes,
+// in real time.
 val timingReport: String? = providers.gradleProperty("umweg.timing").orNull
 val timingWalks: String? = providers.gradleProperty("umweg.timing.walks").orNull
+val timingCity: String? = providers.gradleProperty("umweg.timing.city").orNull
 val repositoryRoot: String = rootDir.absolutePath
 tasks.withType<Test>().configureEach {
     if (timingReport == null) {
@@ -37,6 +39,7 @@ tasks.withType<Test>().configureEach {
         systemProperty("umweg.timing", timingReport)
         systemProperty("umweg.rootDir", repositoryRoot)
         timingWalks?.let { systemProperty("umweg.timing.walks", it) }
+        timingCity?.let { systemProperty("umweg.timing.city", it) }
         outputs.upToDateWhen { false }
         maxHeapSize = "2g"
     }
