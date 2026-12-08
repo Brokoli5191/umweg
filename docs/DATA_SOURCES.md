@@ -92,9 +92,8 @@ gets no request from the app until that time has passed (at most an hour;
   5.4 % longer) and took 1.4 % more time (at most 10.7 %). A walk through six stops to
   Schönbrunn went 16 % longer, through the palace gardens. Valhalla answered the short walks
   as fast as before and long or multi-stop ones 0.05 s slower on average (at most 0.12 s).
-  As requests are paced from start to start, a slower answer costs a plan time only where the
-  next step waits for that answer rather than for the pacing: the walk through the stops, and
-  the direct walk when the places still have to be loaded.
+  As each request waits a second from the answer to the one before, every slower answer adds
+  its extra time to the plan.
   Valhalla does not read `opening_hours`, so a walk can lead through a park that is closed at
   the time. The planner keeps its stops out of a park that may be closed (docs/SPEC.md,
   section 5), but the walk between two stops can still cross one (docs/IDEAS.md, "Parks at
