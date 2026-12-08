@@ -1,0 +1,235 @@
+package app.brokoli5191.umweg.feature.plan.timing
+
+import app.brokoli5191.umweg.core.city.CityPack
+import app.brokoli5191.umweg.core.city.SourceSpec
+import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Vec
+import app.brokoli5191.umweg.core.wander.geo.distanceTo
+import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.route.Route
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.random.Random
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * A walk recorded in a city (core/wander/src/test/resources/live/): its ends, the direct walk
+ * the router gave, how streets wind there, and the places around it as the app scored them.
+ */
+internal class LiveWalk(
+    val name: String,
+    val start: LatLon,
+    val end: LatLon,
+    val circuity: Double,
+    val baseline: Route,
+    val candidates: List<Recorded>,
+) {
+    /** A recorded candidate: a place, or a tree-lined stretch with its [ends]. */
+    class Recorded(val id: String, val position: LatLon, val score: Double, val ends: Pair<LatLon, LatLon>?)
+
+    companion object {
+        fun read(file: File): LiveWalk {
+            val json = Json.parseToJsonElement(file.readText()).jsonObject
+            fun point(e: JsonElement) = e.jsonArray.let { LatLon(it[0].jsonPrimitive.double, it[1].jsonPrimitive.double) }
+            val base = json.getValue("baseline").jsonObject
+            val baseline = Route(
+                path = base.getValue("path").jsonArray.map(::point),
+                lengthMeters = base.getValue("lengthMeters").jsonPrimitive.double,
+                durationSeconds = base.getValue("durationSeconds").jsonPrimitive.double,
+                maneuvers = emptyList(),
+            )
+            val candidates = json.getValue("candidates").jsonArray.map { element ->
+                val o = element.jsonObject
+                Recorded(
+                    id = o.getValue("id").jsonPrimitive.content,
+                    position = point(o.getValue("pos")),
+                    score = o.getValue("score").jsonPrimitive.double,
+                    ends = o["ends"]?.jsonArray?.let { point(it[0]) to point(it[1]) },
+                )
+            }
+            return LiveWalk(
+                file.nameWithoutExtension,
+                point(json.getValue("start")),
+                point(json.getValue("end")),
+                json.getValue("circuity").jsonPrimitive.double,
+                baseline,
+                candidates,
+            )
+        }
+    }
+}
+
+/**
+ * What the fake services of the timing harness answer with, made from a [LiveWalk] and the
+ * city [pack] it lies in: the recorded places where they were, sorted into the sources by the
+ * score the app gave them (an article with a picture scored 1.35, a fountain 0.8, …), the trees
+ * of the recorded tree-lined stretches, and more of everything up to about the density the live
+ * services have in the city's center. Measured on 2026-12-07: the app's Overpass query found
+ * 1,270 places in six 0.01° cells of the center and 1,893 in fifteen cells next to them; the
+ * tree inventory has 5,789 and 14,333 trees in the same cells. Deterministic for a [seed].
+ */
+internal class TimingCity(walk: LiveWalk, pack: CityPack, seed: Long = 1) {
+    class OsmPlace(val id: Long, val position: LatLon, val tags: Map<String, String>)
+
+    class Article(val pageId: Long, val title: String, val position: LatLon, val item: String, val image: String?)
+
+    /** A feature of a city source, with the properties its field mapping reads. */
+    class Feature(val id: Long, val position: LatLon, val properties: Map<String, String>)
+
+    /** The pack's first language, the app language of the harness. */
+    val language: String = pack.languages.first()
+
+    val osm = mutableListOf<OsmPlace>()
+
+    /** By wiki language. */
+    val articles = mutableMapOf<String, MutableList<Article>>()
+
+    /** By the id of the pack's source (`SourceSpec.id`). */
+    val features = mutableMapOf<String, MutableList<Feature>>()
+
+    /** The cells that hold places: those of the recorded places and the direct walk, and one more all around. */
+    val region: BoundingBox
+
+    val treeSpec: SourceSpec = pack.sources.first { it.fields.category.yieldsTrees }
+    val artSpec: SourceSpec = pack.sources.first { !it.fields.category.yieldsTrees }
+
+    init {
+        var nextId = 1_000_000L
+        val artType = artSpec.fields.category.map.entries.first { it.value == Category.Art }.key
+        val plaqueType = artSpec.fields.category.map.entries.first { it.value == Category.Historic }.key
+        val counts = mutableMapOf<Pair<String, Long>, Int>()
+        fun count(source: String, at: LatLon) {
+            counts[source to cellOf(at)] = (counts[source to cellOf(at)] ?: 0) + 1
+        }
+
+        fun osmPlace(at: LatLon, tags: Map<String, String>) {
+            osm += OsmPlace(nextId++, at, tags)
+            count(OSM, at)
+        }
+        fun article(language: String, title: String, at: LatLon, item: String, image: String?) {
+            articles.getOrPut(language) { mutableListOf() } += Article(nextId++, title, at, item, image)
+            count("wiki:$language", at)
+        }
+        fun artwork(at: LatLon, title: String, type: String) {
+            val fields = artSpec.fields
+            val properties = buildMap {
+                fields.id?.let { put(it, "$nextId") }
+                fields.name?.field?.let { put(it, title) }
+                fields.category.field?.let { put(it, type) }
+            }
+            features.getOrPut(artSpec.id) { mutableListOf() } += Feature(nextId++, at, properties)
+            count(artSpec.id, at)
+        }
+        fun tree(at: LatLon, species: String) {
+            val fields = treeSpec.fields
+            val properties = buildMap {
+                fields.id?.let { put(it, "$nextId") }
+                fields.species?.let { put(it, species) }
+                fields.year?.let { put(it, "1990") }
+            }
+            features.getOrPut(treeSpec.id) { mutableListOf() } += Feature(nextId++, at, properties)
+        }
+        val described = "description:$language"
+
+        for ((i, c) in walk.candidates.withIndex()) {
+            if (c.ends != null) {
+                // A row of trees of one kind from one end to the other.
+                val length = c.ends.first.distanceTo(c.ends.second)
+                val n = floor(length / ROW_SPACING_METERS).toInt()
+                for (k in 0..n) tree(lerp(c.ends.first, c.ends.second, if (n == 0) 0.0 else k.toDouble() / n), SPECIES[0])
+                continue
+            }
+            val name = "Place ${c.id}"
+            when {
+                near(c.score, 1.35) -> article(language, name, c.position, "Q$nextId", "Picture_${c.id}.jpg")
+                near(c.score, 1.125) -> article(language, name, c.position, "Q$nextId", null)
+                near(c.score, 0.9) -> article("en", name, c.position, "Q$nextId", null)
+                near(c.score, 0.8) -> osmPlace(c.position, mapOf("amenity" to "fountain", "name" to name))
+                near(c.score, 0.7) -> osmPlace(c.position, mapOf("leisure" to "park", "name" to name))
+                near(c.score, 0.875) -> osmPlace(c.position, mapOf("leisure" to "park", "name" to name, described to "A park."))
+                near(c.score, 1.25) -> osmPlace(c.position, mapOf("tourism" to "artwork", "name" to name, described to "An artwork."))
+                c.score >= 1.45 -> osmPlace(
+                    c.position,
+                    mapOf("tourism" to "artwork", "name" to name, described to "An artwork.", "wikimedia_commons" to "File:Picture_${c.id}.jpg"),
+                )
+                // Every fourth plain one is in the city's register of public art.
+                i % 4 == 0 -> artwork(c.position, name, artType)
+                i % 2 == 0 -> osmPlace(c.position, mapOf("tourism" to "artwork", "name" to name))
+                else -> osmPlace(c.position, mapOf("historic" to "memorial", "name" to name))
+            }
+        }
+
+        val points = walk.candidates.map { it.position } + walk.baseline.path
+        val r0 = row(points.minOf { it.lat }) - 1
+        val r1 = row(points.maxOf { it.lat }) + 1
+        val c0 = column(points.minOf { it.lon }) - 1
+        val c1 = column(points.maxOf { it.lon }) + 1
+        region = BoundingBox(r0 * CELL - 90, c0 * CELL - 180, (r1 + 1) * CELL - 90, (c1 + 1) * CELL - 180)
+        for (row in r0..r1) for (column in c0..c1) {
+            val random = Random(seed * 1_000_003 + row * 36_000 + column)
+            val cell = row * COLUMNS + column
+            val south = row * CELL - 90
+            val west = column * CELL - 180
+            fun inCell() = LatLon(south + random.nextDouble() * CELL, west + random.nextDouble() * CELL)
+            fun missing(source: String, target: Int) = (target - (counts[source to cell] ?: 0)).coerceAtLeast(0)
+            repeat(missing(OSM, OSM_PER_CELL)) { osmPlace(inCell(), mapOf("historic" to "memorial", "name" to "Plaque $nextId")) }
+            repeat(missing("wiki:$language", ARTICLES_PER_CELL)) { article(language, "Article $nextId", inCell(), "Q$nextId", null) }
+            repeat(missing(artSpec.id, ARTWORKS_PER_CELL)) { artwork(inCell(), "Plaque $nextId", plaqueType) }
+            // Street trees stand in short rows, in any direction, so that few of them make a stretch.
+            var planted = 0
+            while (planted < TREES_PER_CELL) {
+                val frame = LocalFrame(inCell())
+                val angle = random.nextDouble() * Math.PI
+                val step = Vec(cos(angle), sin(angle)) * (8.0 + random.nextDouble() * 3.0)
+                val trees = 6 + random.nextInt(10)
+                val species = SPECIES[random.nextInt(SPECIES.size)]
+                for (k in 0 until trees) tree(frame.latLon(step * k.toDouble()), species)
+                planted += trees
+            }
+        }
+        // A third of the articles in the local language are in English too, about the same item: the English copy is skipped.
+        articles[language].orEmpty().filterIndexed { i, _ -> i % 3 == 0 }.forEach { a ->
+            articles.getOrPut("en") { mutableListOf() } += Article(nextId++, a.title + " (en)", a.position, a.item, a.image)
+        }
+    }
+
+    private fun near(a: Double, b: Double) = abs(a - b) < 0.006
+
+    private fun lerp(a: LatLon, b: LatLon, t: Double) = LatLon(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t)
+
+    companion object {
+        const val CELL = 0.01
+        private const val COLUMNS = 36_000L
+        const val OSM = "osm"
+        const val ROW_SPACING_METERS = 9.0
+
+        /**
+         * Places per cell, with the recorded ones counted: about the density of the cells next to
+         * the center (1,893 places in 15 cells). The center's cells have more of the recorded ones.
+         */
+        const val OSM_PER_CELL = 130
+        const val ARTICLES_PER_CELL = 40
+        const val ARTWORKS_PER_CELL = 8
+
+        /** Trees per cell, beyond the recorded stretches: the inventory's density (5,789 in 6 cells, 14,333 in 15). */
+        const val TREES_PER_CELL = 950
+
+        val SPECIES = listOf("Tilia cordata", "Acer platanoides", "Platanus x hispanica", "Aesculus hippocastanum")
+
+        fun row(lat: Double) = floor((lat + 90) / CELL).toLong()
+
+        fun column(lon: Double) = floor((lon + 180) / CELL).toLong()
+
+        fun cellOf(p: LatLon) = row(p.lat) * COLUMNS + column(p.lon)
+    }
+}

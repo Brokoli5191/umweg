@@ -245,6 +245,19 @@ class NavigateViewModelTest {
     }
 
     @Test
+    fun theEyeShowsOnlyTheStonesTheRoutePasses() = runTest(dispatcher) {
+        fun stone(id: String, y: Double) = TestWalk.bench.copy(id = id, name = null, group = "stolperstein|gasse|$id", position = TestWalk.at(500.0, y))
+        val onRoute = stone("on", 8.0)
+        val off = stone("off", 60.0)
+        val walk = TestWalk.walk().let { Walk(it.plan, it.end, it.detour, it.score, others = it.others + listOf(onRoute, off), languages = it.languages) }
+        val (_, vm) = walking(walk)
+        vm.onShowOthersChange(true)
+        runCurrent()
+
+        assertEquals(listOf("bench", "on"), vm.state.value.others.map { it.id })
+    }
+
+    @Test
     fun aStopLeftBehindByARerouteIsNotAnOtherPlace() = runTest(dispatcher) {
         val (session, vm) = walking()
         vm.onShowOthersChange(true)

@@ -48,7 +48,7 @@ const val NEIGHBOR_METERS = 10.0
 /** The size at which a group of stones without an address is full. */
 const val MAX_NEIGHBORS = 8
 
-private fun String?.isStone() = this == STONE_GROUP || this?.startsWith("$STONE_GROUP|") == true
+internal fun String?.isStone() = this == STONE_GROUP || this?.startsWith("$STONE_GROUP|") == true
 
 /**
  * Splits [stones], sorted by id, into groups: each stone joins the first group that [fits]

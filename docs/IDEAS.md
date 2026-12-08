@@ -6,15 +6,13 @@ the owner decides.
 - **Remember the last camera.** The plan map could open where it was left instead of the
   world view while the first location fix is pending.
 - **One stop per spot.** Places that stand together, such as several plaques on one
-  building, are not duplicates (they have different names). Since 1.0.0 the Stolpersteine at
-  one address are one stop, and a place within 30 m of a stop already chosen is not chosen,
-  so they no longer fill a walk; but the walk passes the others without a word. Showing them
-  as one stop would name them. Along a street with many houses the stones can still fill a
-  walk, one stop every 30 m or so: a cap per walk, a lower weight or a switch for them would
-  help. The distances of the
-  bundling (50 m for one address, 10 m and at most 8 stones without one) could come from the
-  city pack, since in Berlin a stone can lie 0.1 m from one of another address, and a bundle's
-  sheet could open the stones' inscriptions as a list.
+  building, are not duplicates (they have different names). A place within 30 m of a stop
+  already chosen is not chosen, so they do not fill a walk. Stumbling stones are settled
+  since 1.2.0: they are never a stop, and the map shows only those within 15 m of the route
+  (`STONE_ON_ROUTE_METERS`), as one place per address (50 m for one address, 10 m and at most
+  8 stones without one). What is left: those distances could come from the city pack, since in
+  Berlin a stone can lie 0.1 m from one of another address; and a bundle's sheet could open the
+  stones' inscriptions as a list.
 - **Name mixed avenues by their genus.** A stretch is named by its species only when its
   trees are of one kind. Rows of three kinds of lime could still read "Tilia".
 - **Find the stop that makes a walk too long.** When the router's walk is longer than the
@@ -23,8 +21,13 @@ the owner decides.
   straight line, can so cost the walk most of its stops. Valhalla's legs give the length between
   each pair of stops: comparing them with the estimate would name the stop to drop.
 - **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct
-  walk, at one request a second. A one-off matrix request for the candidates, or a
-  self-hosted Valhalla without the rate limit, would make replanning on the slider quicker.
+  walk (once in each plan of the timing harness), each request starting at least 1.2 s after
+  the one before. FOSSGIS's Valhalla (3.9.3) also answers `sources_to_targets`: a one-off
+  matrix request for the candidates, with the routes' costing, could replace the planner's
+  estimates, but that changes which stops a walk gets. A self-hosted Valhalla without the
+  rate limit would make a first plan whose places are in the cache quicker by up to 0.8 s: on
+  the 1.2 km walk of the timing harness, 0.8 of its 1.9 s are the wait between the direct walk
+  and the walk through the stops.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
@@ -135,3 +138,16 @@ the owner decides.
   price of a start that shows nothing until the app has drawn.
 - **Grey in the README picture.** `tools/hero` draws the picture light or dark (`dark` in
   `walk.json`); a grey one would need that key to name the look.
+- **Load a bigger detour's places ahead.** Moving the slider up needs places the first plan did
+  not load. In the timing harness, +80 % takes 3.0 s on the 1.2 km walk, against 1.1 to 1.3 s
+  for a move whose places are in the cache; on the 6.4 km walk +50 % takes 10 s and +80 % 19 s.
+  Loading the +80 % area in the background once the first route is shown would make those
+  moves as quick as the others, at the cost of requests made whether or not the slider moves:
+  5 on the 1.2 km walk, while on the 6.4 km walk the +50 % and +80 % moves ask 60 between them.
+  A cap on the cells would keep it to short walks.
+- **The places around the position before a destination is picked.** On the 1.2 km walk of the
+  timing harness, a first plan with an empty cache waits 3.0 of its 4.2 s for the place sources
+  (the city's tree inventory the slowest, then Overpass); with the places in the cache, the same
+  plan takes 1.9 s. Loading the cells around the position while the destination is typed would
+  bring walks that start where one stands close to that, at the cost of a download each time
+  the app opens somewhere it has not been in the last seven days.

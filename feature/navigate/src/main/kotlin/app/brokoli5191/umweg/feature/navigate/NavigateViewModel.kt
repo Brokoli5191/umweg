@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.nav.shownOn
+import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.alongRoute
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -116,6 +118,14 @@ class NavigateViewModel(
         }
     }
 
+    private var shownFor: Triple<List<Poi>, List<LatLon>, List<Poi>>? = null
+
+    /** [others] with the stumbling stones off [route] left out; remembered, as the screen asks at every fix. */
+    private fun shown(others: List<Poi>, route: List<LatLon>): List<Poi> {
+        shownFor?.let { (o, r, result) -> if (o === others && r === route) return result }
+        return alongRoute(others, route).also { shownFor = Triple(others, route, it) }
+    }
+
     private fun uiState(navigation: NavigationState, local: Local): NavigateUiState = when (navigation) {
         NavigationState.Idle -> NavigateUiState(selected = local.selected, selectedLoading = local.selectedLoading)
         is NavigationState.Arrived -> NavigateUiState(
@@ -155,7 +165,7 @@ class NavigateViewModel(
                     else -> ExtraTime.Direct
                 },
                 passing = navigation.near.firstOrNull()?.poi?.let { local.complete[it.id] ?: it },
-                others = if (local.showOthers) navigation.walk.others.filter { it.id !in onRoute } else emptyList(),
+                others = if (local.showOthers) shown(navigation.walk.others, navigation.route.path).filter { it.id !in onRoute } else emptyList(),
                 showOthers = local.showOthers,
                 following = local.following,
                 selected = local.selected,

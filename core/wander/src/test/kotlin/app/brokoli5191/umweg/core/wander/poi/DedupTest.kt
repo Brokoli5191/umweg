@@ -1,8 +1,10 @@
 package app.brokoli5191.umweg.core.wander.poi
 
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DedupTest {
@@ -176,5 +178,23 @@ class DedupTest {
         // Two inscriptions: the kept place's own.
         val other = place("osm:node/2", "Annadenkmal", text = inscription.copy(value = "Anderer Text", inscription = true))
         assertEquals(inscription, dedupe(listOf(osm, other), scores("osm:node/1", "osm:node/2")).single().text)
+    }
+
+    @Test
+    fun theGridMergesWhatComparingEveryPairMerges() {
+        // Thousands of places about 15 m apart, most with one of a few names or items and some of
+        // them stones: many pairs within reach, a lot of them across the edges of the grid's cells.
+        val random = Random(7)
+        val names = listOf("Brunnen", "Der Brunnen", "Denkmal", "Kapelle am Platz", "Kapelle", "Ab", null)
+        val places = (0 until 3_000).map { i ->
+            val at = LatLon(here.lat + random.nextDouble(-0.004, 0.004), here.lon + random.nextDouble(-0.006, 0.006))
+            val item = if (random.nextInt(4) == 0) "Q${random.nextInt(40)}" else null
+            place("osm:node/$i", names[random.nextInt(names.size)], at, wikidata = item)
+                .copy(group = if (random.nextInt(10) == 0) "stolperstein" else null, enrichOnly = random.nextInt(20) == 0)
+        }
+        val score: (Poi) -> Double = { (it.id.hashCode() and 0xffff) / 65_536.0 }
+        val everyPair = dedupe(places, score, NAME_RADIUS_METERS, ITEM_RADIUS_METERS, byGrid = false)
+        assertTrue(everyPair.size in 100 until places.size)
+        assertEquals(everyPair, dedupe(places, score))
     }
 }

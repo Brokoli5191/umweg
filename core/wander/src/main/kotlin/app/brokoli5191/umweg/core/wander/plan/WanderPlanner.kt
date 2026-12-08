@@ -6,6 +6,7 @@ import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.geo.locate
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.isStone
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
@@ -61,9 +62,10 @@ class WanderPlanner(private val router: Router) {
         val budgetMeters = baseline.lengthMeters * (1 + detour)
         val corridor = Corridor.forBudget(start, end, budgetMeters, circuity)
         val estimator = Estimator(start, end, baseline.lengthMeters, circuity)
-        // A place worth nothing (a category weight of 0) is never a stop.
+        // A place worth nothing (a category weight of 0) is never a stop, nor is a stumbling stone.
         val inside = candidates.filter { candidate ->
             score(candidate.poi) > 0.0 &&
+                !candidate.poi.isStone &&
                 candidate.poi.position in corridor &&
                 candidate.poi.position.distanceTo(start) > END_CLEARANCE_METERS &&
                 candidate.poi.position.distanceTo(end) > END_CLEARANCE_METERS
@@ -234,14 +236,14 @@ class WanderPlanner(private val router: Router) {
          * section 5, step 7), the best [MAX_STOPS] of them. As in [plan], places within
          * [END_CLEARANCE_METERS] of [start] or [end] are no stops; null for an end that has
          * none (a reroute keeps the stops of the walk it was on, whatever their distance). A
-         * place with a score of 0 or less is no stop.
+         * place with a score of 0 or less, or a stumbling stone, is no stop.
          */
         fun onTheWay(baseline: Route, candidates: List<Candidate>, score: (Poi) -> Double, start: LatLon?, end: LatLon?): WanderPlan {
             val near = baseline.path.boundsWidenedBy(ON_THE_WAY_METERS) ?: return WanderPlan(baseline, emptyList(), baseline)
             val passed = candidates
                 .filter { it.poi.position in near && baseline.path.distanceTo(it.poi.position) <= ON_THE_WAY_METERS }
                 .filter { c -> listOfNotNull(start, end).all { c.poi.position.distanceTo(it) > END_CLEARANCE_METERS } }
-                .filter { score(it.poi) > 0.0 }
+                .filter { score(it.poi) > 0.0 && !it.poi.isStone }
                 .sortedWith(compareByDescending<Candidate> { score(it.poi) }.thenBy { it.poi.id })
                 .take(MAX_STOPS)
                 .map { candidate -> PlannedStop(candidate, checkNotNull(baseline.path.locate(candidate.poi.position)).alongMeters) }

@@ -89,11 +89,14 @@ class WikipediaTest {
 
     @Test
     fun theFirstWikiNamesAPlaceAndALaterOneMayTellWhatItIs() = runTest {
-        server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_en.json")))
-        server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_de.json")))
+        // The wikis are asked at once: each answers for its own language, the first one last.
+        server.dispatcher = byWiki(
+            "en" to fixture("wikipedia/geosearch_stephansplatz_en.json"),
+            "de" to fixture("wikipedia/geosearch_stephansplatz_de.json"),
+            later = mapOf("en" to 300L),
+        )
         val places = WikipediaPoiSource(client, api()).fetch(box, listOf("en", "de")).places
-        assertEquals("/en/w/api.php", server.takeRequest().url.encodedPath)
-        assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
+        assertEquals(setOf("/en/w/api.php", "/de/w/api.php"), List(2) { server.takeRequest().url.encodedPath }.toSet())
 
         // The 47 German places, four only English has, each item once.
         assertEquals(51, places.size)
@@ -432,5 +435,56 @@ class WikipediaTest {
         assertEquals(listOf("wiki", "What?_Where/When_#2"), url.pathSegments)
         assertEquals(null, url.query)
         assertEquals(null, url.fragment)
+    }
+
+    /**
+     * Answers each wiki, by the language in the path, with its body after [millis], [later]
+     * adding to that for some, or with the status [codes] has for it; notes how many requests
+     * run at once.
+     */
+    private class WikiDispatcher(
+        private val bodies: Map<String, String>,
+        private val millis: Long,
+        private val later: Map<String, Long>,
+        private val codes: Map<String, Int>,
+    ) : mockwebserver3.Dispatcher() {
+        private val running = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+
+        override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+            most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+            try {
+                val language = request.url.pathSegments.first()
+                Thread.sleep(millis + (later[language] ?: 0))
+                codes[language]?.let { return MockResponse.Builder().code(it).build() }
+                return MockResponse.Builder().code(200).body(bodies.getValue(language)).build()
+            } finally {
+                running.decrementAndGet()
+            }
+        }
+    }
+
+    private fun byWiki(vararg bodies: Pair<String, String>, millis: Long = 0, later: Map<String, Long> = emptyMap(), codes: Map<String, Int> = emptyMap()) =
+        WikiDispatcher(bodies.toMap(), millis, later, codes)
+
+    @Test
+    fun theWikisAreAskedAtOnceTwoAtATime() = runTest {
+        val empty = """{"batchcomplete":true,"query":{"pages":[]}}"""
+        val dispatcher = byWiki("de" to fixture("wikipedia/geosearch_stephansplatz_de.json"), "en" to empty, "fr" to empty, millis = 300)
+        server.dispatcher = dispatcher
+        val places = WikipediaPoiSource(client, api()).fetch(box, listOf("de", "fr", "en")).places
+        assertEquals(3, server.requestCount)
+        assertEquals(WikipediaPoiSource.MAX_CONCURRENT, dispatcher.most.get())
+        // The German answer is read first, whichever came first.
+        assertEquals(47, places.size)
+    }
+
+    @Test
+    fun aBusyWikiMakesTheSearchFailAsBusy() = runTest {
+        val empty = """{"batchcomplete":true,"query":{"pages":[]}}"""
+        server.dispatcher = byWiki("de" to empty, "en" to empty, codes = mapOf("en" to 429))
+        val failure = runCatching { WikipediaPoiSource(client, api()).fetch(box, listOf("de", "en")) }.exceptionOrNull()
+        // Asked alongside another wiki, the busy one still says so: the cache's back-off starts.
+        assertTrue("$failure", failure is SourceUnavailableException && failure.serverBusy)
     }
 }

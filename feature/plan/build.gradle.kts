@@ -16,8 +16,28 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.serialization.json)
+    // The timing harness opens the place cache, a Room database.
+    testImplementation(libs.androidx.room.runtime)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     // The empty activity the Compose rule starts, merged into the debug variant's manifest.
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// The timing harness (src/test/.../timing) runs only when asked for: -Pumweg.timing=<report file>,
+// optionally -Pumweg.timing.walks=walk1,walk4. It takes minutes, in real time.
+val timingReport: String? = providers.gradleProperty("umweg.timing").orNull
+val timingWalks: String? = providers.gradleProperty("umweg.timing.walks").orNull
+val repositoryRoot: String = rootDir.absolutePath
+tasks.withType<Test>().configureEach {
+    if (timingReport == null) {
+        exclude("**/timing/PlanTimingHarness*")
+    } else {
+        systemProperty("umweg.timing", timingReport)
+        systemProperty("umweg.rootDir", repositoryRoot)
+        timingWalks?.let { systemProperty("umweg.timing.walks", it) }
+        outputs.upToDateWhen { false }
+        maxHeapSize = "2g"
+    }
 }

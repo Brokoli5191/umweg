@@ -72,4 +72,49 @@ class CellsTest {
         val quarters = Cells.quarters(block(3, 3))
         assertEquals(listOf(4, 2, 2, 1), quarters.map { it.cells.size })
     }
+
+    /** The cells of [block] less those for which [drop] says so, by their row and column within it. */
+    private fun without(block: Cells.Block, drop: (row: Int, column: Int) -> Boolean): List<Long> {
+        val rows = block.cells.map { it / 36_000L }.distinct().sorted()
+        val columns = block.cells.map { it % 36_000L }.distinct().sorted()
+        return block.cells.filterNot { drop(rows.indexOf(it / 36_000L), columns.indexOf(it % 36_000L)) }
+    }
+
+    private fun Cells.Block.isRectangle(): Boolean {
+        val rows = cells.map { it / 36_000L }.distinct()
+        val columns = cells.map { it % 36_000L }.distinct()
+        return rows.size * columns.size == cells.size && Cells.bounds(cells) == box
+    }
+
+    @Test
+    fun cellsThatFillTheirSquaresAreAskedForInWholeSquares() {
+        val area = block(8, 13)
+        val blocks = Cells.blocks(area.cells, 6)
+        // 6 + 2 rows, 6 + 6 + 1 columns: the same blocks the cache always asked for.
+        assertEquals(listOf(36, 36, 6, 12, 12, 2), blocks.map { it.cells.size })
+        assertEquals(area.cells.sorted(), blocks.flatMap { it.cells }.sorted())
+        assertTrue(blocks.all { it.isRectangle() })
+    }
+
+    @Test
+    fun aRingAroundFreshCellsIsAskedForWithoutThem() {
+        // A detour that grows asks for a ring of cells around those it has.
+        val area = block(6, 6)
+        val ring = without(area) { row, column -> row in 1..4 && column in 1..4 }
+        val blocks = Cells.blocks(ring, 6)
+        assertEquals(ring.sorted(), blocks.flatMap { it.cells }.sorted())
+        assertTrue(blocks.all { it.isRectangle() })
+        // The bottom row, the two sides, the top row.
+        assertEquals(listOf(6, 4, 4, 6), blocks.map { it.cells.size })
+    }
+
+    @Test
+    fun anLShapeIsTwoRectangles() {
+        val area = block(4, 4)
+        val shape = without(area) { row, column -> row >= 2 && column >= 2 }
+        val blocks = Cells.blocks(shape, 6)
+        assertEquals(listOf(8, 4), blocks.map { it.cells.size })
+        assertEquals(shape.sorted(), blocks.flatMap { it.cells }.sorted())
+        assertTrue(blocks.all { it.isRectangle() })
+    }
 }

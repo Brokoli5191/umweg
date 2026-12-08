@@ -257,7 +257,9 @@ class PlanViewModel(
         planJob?.cancel()
         forgetPlan()
         searches.trySend(SearchCommand.Stop)
-        local.update { PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1) }
+        local.update {
+            PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1, routeRevision = it.routeRevision)
+        }
     }
 
     override fun onDetourChange(stop: Int) {
@@ -460,6 +462,7 @@ class PlanViewModel(
                     route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds, note = wandered.note),
                     baseline = if (plan.isDetour) plan.baseline.path else emptyList(),
                     replanning = false,
+                    routeRevision = it.routeRevision + 1,
                     stops = plan.stops.map { stop -> stop.poi },
                 )
             }

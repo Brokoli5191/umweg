@@ -391,7 +391,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun stonesAtOneAddressAreOneCandidateAndTakeOneStop() = runTest(dispatcher) {
+    fun stonesAtOneAddressAreOneCandidateAndNeverAStop() = runTest(dispatcher) {
         router.answer = ::walked
         val middle = LatLon(48.205, 16.375)
         fun stone(node: Int, name: String, at: LatLon, key: String = "stolperstein|spiegelgasse|3") =
@@ -407,16 +407,15 @@ class PlanViewModelTest {
         val vm = viewModel()
         planned(vm)
 
-        val stops = vm.state.value.stops
-        val bundle = stops.single { it.isBundle }
+        // The address is one place for the walk's map (the screen shows it only where the route
+        // passes), and no stone, alone or bundled, is a stop.
+        assertEquals(setOf("osm:fountain"), vm.state.value.stops.map { it.id }.toSet())
+        val walk = vm.walk ?: throw AssertionError("no walk to start")
+        val bundle = walk.others.single { it.isBundle }
         assertEquals("osm:node/101", bundle.id)
         assertEquals(listOf("Anna Roth", "Berta Roth", "Carl Roth", "Dora Roth", "Eva Roth"), bundle.members.map { it.name })
         assertNull(bundle.name)
-        // No stone is a stop of its own, nor one of the places the eye button shows.
-        assertEquals(setOf("osm:node/101", "osm:fountain"), stops.map { it.id }.toSet())
-        val walk = vm.walk ?: throw AssertionError("no walk to start")
         assertTrue(walk.others.none { it.id.startsWith("osm:node/10") && it.id != "osm:node/101" })
-        assertEquals(1, walk.others.count { it.id == "osm:node/101" })
     }
 
     @Test
@@ -542,6 +541,38 @@ class PlanViewModelTest {
         assertEquals(listOf(Here, There), ready.route.path)
         assertTrue(vm.state.value.baseline.isEmpty())
         assertEquals(listOf("osm:near"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun theStateSaysWhenAReplanStartsAndWhenItsRouteHasCome() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(poi("osm:near", Category.Art, LatLon(48.2052, 16.3748)))
+        val vm = viewModel()
+        planned(vm)
+        val first = vm.state.value
+        assertEquals(1, first.routeRevision)
+
+        // There and back before the slider rests: the same detour, planned again.
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        assertEquals(1, vm.state.value.routeRevision)
+        vm.onDetourChange(first.detourStop)
+        advanceTimeBy(PlanViewModel.REPLAN_DEBOUNCE_MS - 1)
+        assertTrue(vm.state.value.replanning)
+        assertEquals(first.route, vm.state.value.route)
+        advanceUntilIdle()
+        // The new route is the same as the old one; the revision still says it has come, in the update that ends the re-plan.
+        val again = vm.state.value
+        assertFalse(again.replanning)
+        assertEquals(first.route, again.route)
+        assertEquals(2, again.routeRevision)
+
+        // A new plan does not count back: its first route is a new value too.
+        vm.onNewPlan()
+        assertEquals(2, vm.state.value.routeRevision)
+        planned(vm)
+        assertEquals(3, vm.state.value.routeRevision)
     }
 
     @Test

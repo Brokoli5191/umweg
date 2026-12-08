@@ -43,6 +43,35 @@ class WanderPlannerTest {
     private suspend fun plan(detour: Double, vararg candidates: Candidate) =
         planner.plan(start, end, baseline, detour, candidates.toList(), score)
 
+    private fun stone(id: String, x: Double, y: Double, score: Double = 5.0, group: String = "stolperstein|hauptstrasse|1"): Candidate {
+        scores[id] = score
+        return Candidate(Poi(id, Category.Historic, at(x, y), Attribution(SourceKind.OpenStreetMap, "ODbL"), group = group))
+    }
+
+    @Test
+    fun aStumblingStoneIsNeverAStopAtAnyDetour() = runTest {
+        // Worth more than the plaque and right at the direct walk, and still no stop.
+        val stone = stone("stone", 500.0, 5.0, score = 9.0)
+        val bundle = stone("bundle", 600.0, 60.0, score = 9.0)
+        val plaque = place("plaque", 300.0, 120.0)
+        for (detour in listOf(0.0, 0.15, 0.3, 0.5, 0.8)) {
+            val plan = plan(detour, stone, bundle, plaque)
+            assertTrue("detour $detour", plan.stops.none { it.poi.id == "stone" || it.poi.id == "bundle" })
+        }
+        assertEquals(listOf("plaque"), plan(0.3, stone, bundle, plaque).stops.map { it.poi.id })
+    }
+
+    @Test
+    fun aMixedStreetKeepsTheMemorialOfAFormerSynagogueAsAStop() = runTest {
+        val onRoute = stone("on route", 400.0, 8.0)
+        val off = stone("off route", 700.0, 60.0, group = "stolperstein|nebengasse|4")
+        // A memorial that is not a stone has no group.
+        val synagogue = place("synagogue", 500.0, 150.0)
+        val plan = plan(0.3, onRoute, off, synagogue)
+        assertEquals(listOf("synagogue"), plan.stops.map { it.poi.id })
+        assertEquals(listOf("synagogue"), WanderPlanner.onTheWay(baseline, listOf(onRoute, off, synagogue.copy(poi = synagogue.poi.copy(position = at(500.0, 10.0)))), score, start, end).stops.map { it.poi.id })
+    }
+
     @Test
     fun picksTheBestStopsPerMeterAndOrdersThemAlongTheWay() = runTest {
         val near = place("near", 500.0, 50.0)
