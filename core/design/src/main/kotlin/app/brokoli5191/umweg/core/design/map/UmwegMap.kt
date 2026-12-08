@@ -262,14 +262,7 @@ fun UmwegMap(
             }
         }
     } else {
-        // The plan: each route that comes is drawn in by a pen, with its stops (see MapOverlay).
-        // Stops that change meanwhile (the stones, found just after their route) join the pen.
-        val dashed = remember { DashedLine() }
-        val stops by rememberUpdatedState(overlay.stops)
-        LaunchedEffect(layers, revision, overlay.route, overlay.baseline) {
-            val current = layers ?: return@LaunchedEffect
-            drawPlanRoute(current, overlay.route, overlay.baseline, { stops }, revision, state, dashed)
-        }
+        PlanRoute(layers, overlay, revision, state)
     }
     // The attribution text counts its five seconds while it can be seen: the map drawn and
     // resumed, its window focused (no sheet or dialog over it), the keyboard closed (the text
@@ -469,12 +462,28 @@ private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutin
 }
 
 /**
+ * The plan's route on [layers]: each route that comes is drawn in by a pen, with its stops (see
+ * [MapOverlay.routeRevision]). Stops that change meanwhile (the stones, found just after their
+ * route) join the pen. They are not a key of the effect: starting it again would find the
+ * revision drawn in, and show the route whole at once.
+ */
+@Composable
+internal fun PlanRoute(layers: RouteLayers?, overlay: MapOverlay, revision: Int, state: UmwegMapState) {
+    val dashed = remember { DashedLine() }
+    val stops by rememberUpdatedState(overlay.stops)
+    LaunchedEffect(layers, revision, overlay.route, overlay.baseline) {
+        val current = layers ?: return@LaunchedEffect
+        drawPlanRoute(current, overlay.route, overlay.baseline, { stops }, revision, state, dashed)
+    }
+}
+
+/**
  * The plan's route (see [MapOverlay.routeRevision]). A new one is hidden until the camera has come
  * to rest, then drawn by the pen ([drawWithPen]). No route, or a revision drawn in before, is
  * shown as it is. Once it is there, the stops follow [stops] at once.
  */
 private suspend fun drawPlanRoute(
-    layers: OverlayLayers,
+    layers: RouteLayers,
     route: List<LatLon>,
     baseline: List<LatLon>,
     stops: () -> List<MapStop>,
@@ -499,7 +508,7 @@ private suspend fun drawPlanRoute(
  * has drawn over it.
  */
 private suspend fun drawWithPen(
-    layers: OverlayLayers,
+    layers: RouteLayers,
     route: List<LatLon>,
     baseline: List<LatLon>,
     stops: () -> List<MapStop>,
@@ -542,9 +551,9 @@ private suspend fun drawWithPen(
 private class DashedLine {
     var path: List<LatLon> = emptyList()
         private set
-    private var shownOn: OverlayLayers? = null
+    private var shownOn: RouteLayers? = null
 
-    fun show(layers: OverlayLayers, path: List<LatLon>) {
+    fun show(layers: RouteLayers, path: List<LatLon>) {
         if (layers === shownOn && path == this.path) return
         layers.setBaseline(path)
         shownOn = layers
