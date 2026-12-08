@@ -283,7 +283,8 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
             ) {
                 // The header scrolls with the rest, so that the summary at the bottom keeps its room at a large font.
                 // While a field is edited the column may scroll on its own (see Suggestions): after that it starts at the top again.
-                val scroll = rememberSaveable(state.editing != null, saver = ScrollState.Saver) { ScrollState(0) }
+                // That scroll is not kept for a screen that comes back: it comes back with no field edited.
+                val scroll = if (state.editing != null) remember { ScrollState(0) } else rememberScrollState()
                 // Only the panel's body ends with the room; the suggestions end at the last row.
                 val endRoom = if (state.editing == null && panelShown) PanelEndRoom else 0.dp
                 Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, endRoom).verticalScroll(scroll).holdingScroll(scroll, overKeyboard)) {

@@ -1,10 +1,12 @@
 package app.brokoli5191.umweg.feature.plan
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -91,6 +94,12 @@ class SidewaysSuggestionsTest {
         destination = Place("test:fair", "Fairground", emptyList(), There),
     )
 
+    /** What the screen shows once a place is picked: the panel with the route, no field edited. */
+    private val planned = Place("test:fair", "Fairground", emptyList(), There).let { picked ->
+        val walk = Route(listOf(Here, There), lengthMeters = 3_412.0, durationSeconds = 2_478.5, maneuvers = emptyList())
+        PlanUiState(destinationQuery = picked.name, destination = picked, route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds))
+    }
+
     /** The bars, and the keyboard's inset, which includes the gesture bar, as a phone reports it. */
     private fun insets(keyboardDp: Int): WindowInsetsCompat {
         fun px(dp: Int) = (dp * density).roundToInt()
@@ -106,16 +115,24 @@ class SidewaysSuggestionsTest {
     private fun show(first: PlanUiState, keyboardDp: Int, fontScale: Float = 1f) {
         state = first
         keyboard = keyboardDp
-        compose.setContent {
-            CompositionLocalProvider(LocalInspectionMode provides true) {
-                DeviceConfigurationOverride(
-                    DeviceConfigurationOverride.WindowInsets(insets(keyboard)) then DeviceConfigurationOverride.FontScale(fontScale),
-                ) {
-                    UmwegTheme { PlanScreen(state, Actions(), onStart = {}, onSettings = {}) }
+        compose.setContent { Screen(state, keyboard, fontScale) }
+        compose.waitForIdle()
+    }
+
+    @Composable
+    private fun Screen(shown: PlanUiState, keyboardDp: Int, fontScale: Float) {
+        // The insets override draws in a view of its own, which would keep what the screen saves to
+        // itself: the screen keeps it in the registry outside, which a StateRestorationTester saves.
+        val registry = LocalSaveableStateRegistry.current
+        CompositionLocalProvider(LocalInspectionMode provides true) {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.WindowInsets(insets(keyboardDp)) then DeviceConfigurationOverride.FontScale(fontScale),
+            ) {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    UmwegTheme { PlanScreen(shown, Actions(), onStart = {}, onSettings = {}) }
                 }
             }
         }
-        compose.waitForIdle()
     }
 
     /** The part of the column that scrolls: the header and the suggestions, not the list in their card. */
@@ -268,11 +285,29 @@ class SidewaysSuggestionsTest {
         state = typing.copy(suggestions = places(12))
         compose.waitForIdle()
         assertTrue("the column was scrolled to the field: ${scrolled()}", scrolled() > 0.dp)
-        val picked = Place("test:fair", "Fairground", emptyList(), There)
-        val walk = Route(listOf(Here, There), lengthMeters = 3_412.0, durationSeconds = 2_478.5, maneuvers = emptyList())
-        state = PlanUiState(destinationQuery = picked.name, destination = picked, route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds))
+        state = planned
         keyboard = 0
         compose.waitForIdle()
+        assertTrue("the panel's column scrolls: ${canScroll()}", canScroll() > 0.dp)
+        assertAt("how far the column is scrolled", 0.dp, scrolled())
+    }
+
+    /**
+     * The app was ended while a field was edited, with the column scrolled to it. The plan keeps
+     * what is picked, not what is edited: the screen comes back with the panel, from its top.
+     */
+    @Test
+    @Config(qualifiers = "de-w891dp-h411dp-land")
+    fun afterTheAppWasEndedWhileTypingThePanelStartsAtTheTop() {
+        val restoration = StateRestorationTester(compose)
+        val typed = typing.copy(suggestions = places(12))
+        var cameBack = false
+        // One call for both, as an app that comes back composes the same screen.
+        restoration.setContent { Screen(if (cameBack) planned else typed, keyboardDp = if (cameBack) 0 else 200, fontScale = 2f) }
+        compose.waitForIdle()
+        assertTrue("the column was scrolled to the field: ${scrolled()}", scrolled() > 0.dp)
+        cameBack = true
+        restoration.emulateSavedInstanceStateRestore()
         assertTrue("the panel's column scrolls: ${canScroll()}", canScroll() > 0.dp)
         assertAt("how far the column is scrolled", 0.dp, scrolled())
     }
