@@ -131,7 +131,7 @@ internal object GalleryWorld {
         name = "Elmwyn Steps",
     )
 
-    /** The stumbling stones at one address, taken together as one stop: [count] made-up names. */
+    /** The stumbling stones at one address, taken together as one place: [count] made-up names. */
     fun stones(count: Int): Poi = Poi(
         id = "gallery:stones:$count",
         category = Category.Historic,
@@ -238,8 +238,6 @@ internal object GalleryPlan {
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
         "stop-sheet-bare" to many.copy(selected = w.bare, stops = many.stops + w.bare),
         "stop-sheet-loading" to many.copy(selected = w.bare, selectedLoading = true, stops = many.stops + w.bare),
-        "stop-sheet-stones" to many.copy(selected = w.stones(3), stops = many.stops + w.stones(3)),
-        "stop-sheet-many-stones" to many.copy(selected = w.stones(12), stops = many.stops + w.stones(12)),
     )
 
     val actions = object : PlanActions {
@@ -315,7 +313,6 @@ internal object GalleryWalk {
         "passing-no-picture" to walking.copy(walked = 0.6f, passing = stops[2]),
         "passing-unnamed" to walking.copy(passing = stops[0]),
         "passing-long-name" to walking.copy(walked = 0.85f, passing = stops[3]),
-        "passing-stones" to walking.copy(walked = 0.5f, passing = w.stones(3)),
         "others-moved-by-hand" to walking.copy(showOthers = true, following = false, others = others),
         "waiting-for-position" to walking.copy(position = null, next = null, walked = 0f, stops = rail.map { it.copy(reached = false) }, remainingMeters = 4_390.0, remainingSeconds = 3_190.0),
         "rerouting" to walking.copy(rerouting = true),
@@ -336,7 +333,9 @@ internal object GalleryWalk {
         "stop-sheet-no-text" to walking.copy(selected = w.withoutText),
         "stop-sheet-bare" to walking.copy(selected = w.bare),
         "stop-sheet-loading" to walking.copy(selected = w.bare, selectedLoading = true),
-        "stop-sheet-many-stones" to walking.copy(selected = w.stones(12)),
+        // A stone's sheet opens from the stone on the route, drawn on the map (never a stop).
+        "stop-sheet-stones" to walking.copy(selected = w.stones(3), others = listOf(w.stones(3))),
+        "stop-sheet-many-stones" to walking.copy(selected = w.stones(12), others = listOf(w.stones(12))),
     )
 
     val actions = object : NavigateActions {

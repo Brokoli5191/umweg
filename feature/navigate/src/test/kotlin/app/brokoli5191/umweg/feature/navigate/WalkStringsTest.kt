@@ -29,7 +29,7 @@ class WalkStringsTest {
     @Test
     @Config(qualifiers = "de")
     fun theGermanLeadInsOfAPlaceNeedNoCase() {
-        // The place's name stands on its own line and can be a plural title ("2 Stolpersteine").
+        // The place's name stands on its own line.
         assertEquals("gleich neben dir", context.getString(R.string.nav_passing))
         assertEquals("Gleich neben dir", context.getString(R.string.nav_passing_notification))
     }

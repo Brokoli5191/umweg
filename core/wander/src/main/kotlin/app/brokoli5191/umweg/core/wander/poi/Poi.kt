@@ -54,13 +54,17 @@ data class Poi(
     val group: String? = null,
     val members: List<Member> = emptyList(),
 ) {
-    /** Several places shown as one stop (see [bundle]). */
+    /** Several places shown as one (see [bundle]). */
     val isBundle: Boolean get() = members.size >= 2
 }
 
-/** One of the places a bundle stands for: its id (see [Poi.id]) and the name it had, if any. */
+/**
+ * One of the places a bundle stands for: its id (see [Poi.id]), the name it had, if any, and
+ * where it lies (null only in a made-up bundle, as in a preview or a test, which then counts by its own
+ * position; [bundle] always fills it).
+ */
 @Serializable
-data class Member(val id: String, val name: String? = null)
+data class Member(val id: String, val name: String? = null, val position: LatLon? = null)
 
 /**
  * Text in a known language (an ISO 639 code), or in an unknown one when [language] is null.
