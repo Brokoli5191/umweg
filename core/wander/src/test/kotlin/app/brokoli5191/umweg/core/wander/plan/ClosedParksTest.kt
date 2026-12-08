@@ -61,12 +61,16 @@ class ClosedParksTest {
         assertTrue(checkNotNull(sun.park).mayBeClosed(monday(12), monday(13)))
     }
 
-    /** The park goes even where its place lies off its ground (the middle of an L), and whatever its category. */
+    /**
+     * The park goes even where its place lies off its ground (the middle of an L), and whatever
+     * its category; also with parks switched off, where the candidate no longer carries its ground.
+     */
     @Test
     fun aClosedParkGoesWhereverItsPlaceIs() {
         val l = listOf(at(0.0, 0.0), at(120.0, 0.0), at(120.0, 30.0), at(30.0, 30.0), at(30.0, 120.0), at(0.0, 120.0), at(0.0, 0.0))
         val historic = place("castle park", 60.0, 60.0, Category.Historic).copy(park = ParkArea(listOf(Polyline.encode(l)), "closed"))
         assertEquals(emptyList<String>(), kept(listOf(Candidate(historic)), listOf(historic), monday(12), monday(13)))
+        assertEquals(emptyList<String>(), kept(listOf(Candidate(historic.copy(park = null))), listOf(historic), monday(12), monday(13)))
     }
 
     /** The ground counts wherever its place lies: a park out of the corridor still closes what is in it. */
