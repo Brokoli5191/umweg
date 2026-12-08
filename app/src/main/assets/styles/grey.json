@@ -1030,6 +1030,132 @@
    }
   },
   {
+   "id": "railway_transit_bridge_casing",
+   "type": "line",
+   "source": "openmaptiles",
+   "source-layer": "transportation",
+   "minzoom": 16,
+   "filter": [
+    "all",
+    [
+     "all",
+     [
+      "match",
+      [
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
+     ],
+     [
+      "all",
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "transit"
+      ],
+      [
+       "match",
+       [
+        "get",
+        "brunnel"
+       ],
+       [
+        "tunnel"
+       ],
+       false,
+       true
+      ]
+     ]
+    ],
+    [
+     "==",
+     [
+      "get",
+      "brunnel"
+     ],
+     "bridge"
+    ],
+    [
+     "!=",
+     [
+      "get",
+      "subclass"
+     ],
+     "tram"
+    ]
+   ],
+   "layout": {
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#000000",
+    "line-width": 5
+   }
+  },
+  {
+   "id": "railway_service_bridge_casing",
+   "type": "line",
+   "source": "openmaptiles",
+   "source-layer": "transportation",
+   "minzoom": 16,
+   "filter": [
+    "all",
+    [
+     "all",
+     [
+      "match",
+      [
+       "geometry-type"
+      ],
+      [
+       "LineString",
+       "MultiLineString"
+      ],
+      true,
+      false
+     ],
+     [
+      "all",
+      [
+       "==",
+       [
+        "get",
+        "class"
+       ],
+       "rail"
+      ],
+      [
+       "has",
+       "service"
+      ]
+     ]
+    ],
+    [
+     "==",
+     [
+      "get",
+      "brunnel"
+     ],
+     "bridge"
+    ]
+   ],
+   "layout": {
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#000000",
+    "line-width": 5
+   }
+  },
+  {
    "id": "railway_bridge_casing",
    "type": "line",
    "source": "openmaptiles",

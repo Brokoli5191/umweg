@@ -77,26 +77,77 @@ class MapStylesTest {
         val layers = greyLayers()
         val rail = layers.keys.filter { it.startsWith("railway") }
         val dashes = listOf("railway_dashline", "railway_service_dashline", "railway_transit_dashline")
-        // Only the dashes and the bridge casing: no solid base line, which would cut a black band
-        // into every street with a tram and notch every road or path bridge over a track.
-        assertEquals(dashes.toSet() + "railway_bridge_casing", rail.toSet())
+        val casings = listOf("railway_bridge_casing", "railway_service_bridge_casing", "railway_transit_bridge_casing")
+        // Only the dashes and the casings: no solid base line, which would cut a black band into
+        // every street with a tram and notch every road or path bridge over a track.
+        assertEquals((dashes + casings).toSet(), rail.toSet())
         val grey = greyClasses() + ("rail casing" to color(layers, "railway_bridge_casing"))
         for (id in dashes) {
-            val layer = layers.getValue(id)
-            assertTrue("$id lost its dash pattern", layer.getValue("paint").jsonObject.containsKey("line-dasharray"))
+            assertTrue("$id lost its dash pattern", layers.getValue(id).getValue("paint").jsonObject.containsKey("line-dasharray"))
             // As light as a street: a tram in a street does not show as a band of its own, and a
             // railway is told from a street and a path by its dashes.
             assertEquals(id, grey.getValue("street"), color(layers, id))
-            // No tunnels, which would be drawn over the buildings above them.
-            assertTrue("$id draws tunnels: ${layer["filter"]}", allStrings(layer.getValue("filter")).containsAll(listOf("brunnel", "tunnel")))
         }
-        assertTrue("the casing is not for bridges only", allStrings(layers.getValue("railway_bridge_casing").getValue("filter")).containsAll(listOf("brunnel", "bridge")))
+        for (id in casings) assertEquals(id, "#000000", color(layers, id))
         assertAtLeast(6.5, grey, "street", "water")
-        // The casing is black, 20 L* from water, wider than the dashes, and under them.
+        // The casings are black, 20 L* from water, wider than their dashes, and all under all dashes.
         assertAtLeast(20.0, grey, "rail casing", "water")
-        assertTrue(layers.keys.indexOf("railway_bridge_casing") < layers.keys.indexOf("railway_dashline"))
-        val widths = { id: String -> layers.getValue(id)["paint"]!!.jsonObject.getValue("line-width").jsonArray.drop(4).filterIndexed { i, _ -> i % 2 == 0 }.map { it.jsonPrimitive.content.toDouble() } }
-        assertTrue(widths("railway_bridge_casing").zip(widths("railway_dashline")).all { (c, d) -> c >= d + 1 })
+        assertTrue(casings.all { c -> dashes.all { d -> layers.keys.indexOf(c) < layers.keys.indexOf(d) } })
+        for ((casing, dash) in casings.zip(dashes)) {
+            assertTrue("$casing is not wider than $dash", widths(layers, casing).zip(widths(layers, dash)).all { (c, d) -> c >= d + 1 })
+        }
+
+        // What the filters let through, evaluated for features of each class on land, on a bridge
+        // and in a tunnel. Dashes: never a tunnel. Casings: bridges only, and no trams.
+        val classes = mapOf(
+            "rail" to Triple(mapOf("class" to "rail", "subclass" to "rail"), "railway_dashline", "railway_bridge_casing"),
+            "service" to Triple(mapOf("class" to "rail", "subclass" to "rail", "service" to "yard"), "railway_service_dashline", "railway_service_bridge_casing"),
+            "subway" to Triple(mapOf("class" to "transit", "subclass" to "subway"), "railway_transit_dashline", "railway_transit_bridge_casing"),
+            "light rail" to Triple(mapOf("class" to "transit", "subclass" to "light_rail"), "railway_transit_dashline", "railway_transit_bridge_casing"),
+            "tram" to Triple(mapOf("class" to "transit", "subclass" to "tram"), "railway_transit_dashline", "railway_transit_bridge_casing"),
+        )
+        for ((what, spec) in classes) {
+            val (properties, dash, casing) = spec
+            for (brunnel in listOf(null, "bridge", "tunnel")) {
+                val feature = if (brunnel == null) properties else properties + ("brunnel" to brunnel)
+                val label = "$what, brunnel=$brunnel"
+                assertEquals("$dash draws $label", brunnel != "tunnel", matches(layers.getValue(dash), feature))
+                assertEquals("$casing draws $label", brunnel == "bridge" && what != "tram", matches(layers.getValue(casing), feature))
+            }
+        }
+    }
+
+    private fun widths(layers: Map<String, JsonObject>, id: String): List<Double> {
+        val width = layers.getValue(id).getValue("paint").jsonObject.getValue("line-width")
+        return if (width is JsonArray) width.drop(4).filterIndexed { i, _ -> i % 2 == 0 }.map { it.jsonPrimitive.content.toDouble() }
+        else listOf(width.jsonPrimitive.content.toDouble())
+    }
+
+    private fun matches(layer: JsonObject, feature: Map<String, String>): Boolean =
+        evaluate(layer.getValue("filter"), feature) == true
+
+    /** A small evaluator for the filter expressions of the style: all, ==, !=, !, has, get, match, geometry-type. */
+    private fun evaluate(e: JsonElement, feature: Map<String, String>): Any? {
+        if (e is JsonPrimitive) return if (e.isString) e.content else e.content.toBooleanStrictOrNull() ?: e.content.toDouble()
+        val parts = (e as JsonArray)
+        return when (val op = parts[0].jsonPrimitive.content) {
+            "all" -> parts.drop(1).all { evaluate(it, feature) == true }
+            "get" -> feature[parts[1].jsonPrimitive.content]
+            "has" -> parts[1].jsonPrimitive.content in feature
+            "!" -> evaluate(parts[1], feature) != true
+            "==" -> evaluate(parts[1], feature) == evaluate(parts[2], feature)
+            "!=" -> evaluate(parts[1], feature) != evaluate(parts[2], feature)
+            "geometry-type" -> "LineString"
+            "match" -> {
+                val input = evaluate(parts[1], feature)
+                val cases = parts.drop(2).dropLast(1).chunked(2)
+                val hit = cases.firstOrNull { (labels, _) ->
+                    if (labels is JsonArray) labels.any { evaluate(it, feature) == input } else evaluate(labels, feature) == input
+                }
+                evaluate(hit?.get(1) ?: parts.last(), feature)
+            }
+            else -> error("filter operator $op is not handled by the test")
+        }
     }
 
     @Test
@@ -107,8 +158,7 @@ class MapStylesTest {
         assertTrue(layers.keys.indexOf("highway_path_bridge_casing") in 0 until layers.keys.indexOf("highway_path"))
         val casing = layers.getValue("highway_path_bridge_casing")
         assertTrue(allStrings(casing.getValue("filter")).contains("bridge"))
-        val widths = { id: String -> layers.getValue(id)["paint"]!!.jsonObject.getValue("line-width").jsonArray.drop(4).filterIndexed { i, _ -> i % 2 == 0 }.map { it.jsonPrimitive.content.toDouble() } }
-        assertTrue(widths("highway_path_bridge_casing").zip(widths("highway_path")).all { (c, p) -> c >= p + 2 })
+        assertTrue(widths(layers, "highway_path_bridge_casing").zip(widths(layers, "highway_path")).all { (c, p) -> c >= p + 2 })
     }
 
     private fun color(layers: Map<String, JsonObject>, id: String): String =

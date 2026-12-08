@@ -68,7 +68,7 @@ PALETTES = {
     # on every class (the limit would be #595959, 7.005:1). ContrastTest checks that, and that
     # the direct route (penDim) holds 3:1 on them too. Exceptions to "lines are lighter than
     # the areas": paths and rail are close to water in lightness, so paths on bridges get a
-    # black casing and so does rail on bridges; waterways and boundaries are thin lines.
+    # black casing and so does every class of rail on bridges; waterways and boundaries are thin lines.
     "grey": {
         "background": "#000000",
         "blocks": "#131313",
@@ -117,11 +117,23 @@ LAYER_MOVES = {
     "grey": [("landuse_residential", "park"), ("water", "landcover_wood")],
 }
 
-# Rail in these looks is only its dashed line (the solid base line below it is dropped), with a
-# black casing where it is on a bridge, and no tunnels: a tunnel below buildings is not drawn.
+# Rail in these looks is only its dashed line (the solid base line below it is dropped), and no
+# tunnels: a tunnel below buildings is not drawn. On a bridge every class of rail (rail, service
+# track, subway and light rail) has a black casing, so that it does not melt into the water or
+# into the street below it. Casing: its base layer's width plus RAIL_CASING_EXTRA px, which is
+# 1.5 px more than its dashes on each side at zoom 16 and below. There is one casing layer per
+# class, as wide as that class's own line, and all of them are drawn before all of the dashes,
+# so a casing never cuts into the dashes of a neighbouring bridge. Trams (subclass "tram") are
+# not cased: they run on road bridges, where a casing would cut a black band into the deck.
 RAIL_DASHES_ONLY = {"grey"}
 RAIL_BASE_LAYERS = {"railway", "railway_service", "railway_transit"}
 RAIL_CASING_EXTRA = 2
+RAIL_CASING_LAYERS = {
+    "railway": "railway_bridge_casing",
+    "railway_service": "railway_service_bridge_casing",
+    "railway_transit": "railway_transit_bridge_casing",
+}
+RAIL_CASING_SKIPS_SUBCLASS = "tram"
 
 # Paths on bridges get a casing in these looks: in grey a path is close to water in lightness.
 PATH_BRIDGE_CASING = {"grey"}
@@ -218,15 +230,18 @@ def path_bridge_casing(path: dict, p: dict) -> dict:
 
 
 def rail_bridge_casing(rail: dict, p: dict) -> dict:
-    """A casing under the rail on bridges, [RAIL_CASING_EXTRA] px wider than the base line."""
+    """A casing under the rail on bridges, [RAIL_CASING_EXTRA] px wider than its base line."""
     casing = copy.deepcopy(rail)
-    casing["id"] = "railway_bridge_casing"
+    casing["id"] = RAIL_CASING_LAYERS[rail["id"]]
     casing["filter"] = ["all", rail["filter"], ["==", ["get", "brunnel"], "bridge"]]
+    if rail["id"] == "railway_transit":
+        casing["filter"].append(["!=", ["get", "subclass"], RAIL_CASING_SKIPS_SUBCLASS])
     width = rail["paint"]["line-width"]
-    casing["paint"] = {
-        "line-color": p["rail"],
-        "line-width": width[:4] + [v + RAIL_CASING_EXTRA if i % 2 == 0 else v for i, v in enumerate(width[4:])],
-    }
+    if isinstance(width, list):  # ["interpolate", curve, ["zoom"], zoom, width, zoom, width, ...]
+        width = width[:4] + [v + RAIL_CASING_EXTRA if i % 2 == 0 else v for i, v in enumerate(width[4:])]
+    else:
+        width += RAIL_CASING_EXTRA
+    casing["paint"] = {"line-color": p["rail"], "line-width": width}
     return casing
 
 
@@ -271,11 +286,12 @@ def derive(positron: dict, name: str, palette: dict) -> dict:
         layers.remove(layer)
         layers.insert(next(i for i, l in enumerate(layers) if l["id"] == after) + 1, layer)
     if name in RAIL_DASHES_ONLY:
-        casing = rail_bridge_casing(next(l for l in layers if l["id"] == "railway"), palette)
+        casings = [rail_bridge_casing(l, palette) for l in layers if l["id"] in RAIL_CASING_LAYERS]
         for layer in layers:
             if layer["id"].startswith("railway") and "tunnel" not in json.dumps(layer["filter"]):
                 layer["filter"] = ["all", layer["filter"], ["!=", ["get", "brunnel"], "tunnel"]]
-        layers.insert(next(i for i, l in enumerate(layers) if l["id"].startswith("railway")), casing)
+        at = next(i for i, l in enumerate(layers) if l["id"].startswith("railway"))
+        layers[at:at] = casings
         layers = [l for l in layers if l["id"] not in RAIL_BASE_LAYERS]
     if name in PATH_BRIDGE_CASING:
         at = next(i for i, l in enumerate(layers) if l["id"] == "highway_path")
