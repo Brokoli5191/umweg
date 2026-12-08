@@ -6,12 +6,13 @@ import kotlinx.serialization.Serializable
 /**
  * Options of Valhalla's `pedestrian` costing, sent with every walk, the direct one included
  * (docs/DATA_SOURCES.md). The defaults lean a walk towards footpaths and living streets: through
- * a park, a pedestrian zone or a courtyard where that costs little, rather than along a street.
- * Valhalla has no option against big roads for pedestrians.
+ * a park or a courtyard where that costs little, rather than along a street. Valhalla has no
+ * option against big roads for pedestrians.
  *
  * @property walkwayFactor multiplies the cost of footways: `highway=footway` that is neither a
- *   sidewalk nor a crossing, and `highway=pedestrian`, which Valhalla counts as a footway (not
- *   `highway=path`). Below 1 favours them; Valhalla's default is 1.
+ *   sidewalk nor a crossing. Valhalla gives `highway=pedestrian` and `highway=path` uses of
+ *   their own, which it does not reach (Valhalla 3.9.3-abbd278, the version FOSSGIS runs). Below
+ *   1 favours footways; Valhalla's default is 1.
  * @property useLivingStreets how willing the walk is to take living streets, 0 to 1. Above 0.5
  *   favours them (1 multiplies their cost by 0.8); Valhalla's default for walking is 0.6.
  */

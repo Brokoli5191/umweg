@@ -73,8 +73,10 @@ gets no request from the app until that time has passed (at most an hour;
   so a place at the end of a dead end could only be reached by a loop or not at all. Checked
   against <https://valhalla.github.io/valhalla/api/route/api-reference/> on 2026-12-04.
 - Every walk asks for two options of the `pedestrian` costing (`PedestrianCosting`):
-  `walkway_factor` 0.7 instead of 1, which makes footways cheaper (Valhalla counts
-  `highway=pedestrian` as a footway, but not `highway=path`), and `use_living_streets` 1
+  `walkway_factor` 0.7 instead of 1, which makes footways cheaper (`highway=footway` that is
+  neither a sidewalk nor a crossing; `highway=pedestrian` and `highway=path` have uses of their
+  own that the factor does not reach, in `lua/graph.lua` and `src/sif/pedestriancost.cc` of
+  3.9.3-abbd278, the version FOSSGIS runs), and `use_living_streets` 1
   instead of 0.6, which multiplies the cost of a living street by 0.8 instead of 0.96. The
   direct walk takes them too, so that the extra minutes of a wander are its stops' alone.
   Valhalla 3.9.3 has nothing for walkers against a road's class: it weighs a way by its use
