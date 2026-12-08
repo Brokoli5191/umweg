@@ -463,6 +463,31 @@ class OverpassTest {
         assertNull(Element(type = "way", id = 7, bounds = parse(body).first().bounds, tags = mapOf("tourism" to "artwork")).ground())
     }
 
+    /**
+     * A multipolygon whose outer ways leave a gap, or whose outer way lacks a point, has no
+     * ground, also where an inner way (a pond) closes: the pond alone would be taken for the
+     * park. Where the outer ways close, an inner way that closes nothing is left out.
+     */
+    @Test
+    fun aParkWhoseOuterRingDoesNotCloseHasNoGround() {
+        fun g(lat: Double, lon: Double) = """{"lat":$lat,"lon":$lon}"""
+        val east = """[${g(48.2, 16.37)},${g(48.2, 16.374)},${g(48.203, 16.374)}]"""
+        val pond = """{"type":"way","ref":13,"role":"inner","geometry":[${g(48.201, 16.371)},${g(48.201, 16.372)},${g(48.202, 16.372)},${g(48.202, 16.371)},${g(48.201, 16.371)}]}"""
+        val bay = """{"type":"way","ref":14,"role":"inner","geometry":[${g(48.201, 16.371)},${g(48.201, 16.372)}]}"""
+        fun park(west: String, vararg inner: String) = """{"type":"relation","id":1,"bounds":{"minlat":48.2,"minlon":16.37,"maxlat":48.203,"maxlon":16.374},"members":[
+            {"type":"way","ref":11,"role":"outer","geometry":$east},
+            {"type":"way","ref":12,"geometry":$west}${inner.joinToString("") { ",$it" }}
+            ],"tags":{"leisure":"park","name":"A","opening_hours":"Mo-Su 06:00-21:00"}}"""
+        fun ground(body: String) = parse("""{"elements":[$body]}""").single().toPoi("de")?.park
+        val gap = """[${g(48.2031, 16.374)},${g(48.203, 16.37)},${g(48.2, 16.37)}]"""
+        val missing = """[${g(48.203, 16.374)},null,${g(48.2, 16.37)}]"""
+        val west = """[${g(48.203, 16.374)},${g(48.203, 16.37)},${g(48.2, 16.37)}]"""
+        assertNull(ground(park(gap, pond)))
+        assertNull(ground(park(missing, pond)))
+        assertEquals(listOf(5, 5), ground(park(west, pond))?.rings?.map { it.size })
+        assertEquals(listOf(5), ground(park(west, bay))?.rings?.map { it.size })
+    }
+
     @Test
     fun aRingDrawnInSeveralWaysIsJoinedAndALineThatClosesNoneLeftOut() {
         val a = LatLon(48.2, 16.37)

@@ -254,14 +254,21 @@ internal fun Element.toPoi(language: String?): Poi? {
 /**
  * The ground of a park mapped as an area, whatever its category: the rings of its outline
  * ([rings]), each without the points that lie within [GROUND_TOLERANCE_METERS] of the line
- * without them ([simplified]), and its opening hours. Null for anything else, and for a park
- * whose outline closes no ring.
+ * without them ([simplified]), and its opening hours. Null for anything else, for a park whose
+ * outline closes no ring, and for a multipolygon whose outer ways do not all close ([closes]):
+ * what closes there would be a part of the park, or its ponds alone.
  */
 internal fun Element.ground(): ParkArea? {
     if (tags["leisure"] != "park") return null
     val lines = when (type) {
         "way" -> listOfNotNull(geometry?.let(::line))
-        "relation" -> members.orEmpty().filter { it.type == "way" }.mapNotNull { member -> member.geometry?.let(::line) }
+        "relation" -> {
+            val ways = members.orEmpty().filter { it.type == "way" }
+            // A way without a role is an outer one, as in multipolygons drawn before roles were.
+            val outer = ways.filter { it.role != "inner" }.map { member -> member.geometry?.let(::line) ?: return null }
+            if (!closes(outer)) return null
+            outer + ways.filter { it.role == "inner" }.mapNotNull { member -> member.geometry?.let(::line) }
+        }
         else -> emptyList()
     }
     val outlines = rings(lines).map { simplified(it, GROUND_TOLERANCE_METERS) }.filter { it.size >= 4 }
@@ -280,19 +287,27 @@ private fun line(points: List<Point?>): List<LatLon>? = points.map { point -> po
  * joined (a multipolygon's ring is often drawn in several ways), in the order given. What closes
  * no ring is left out.
  */
-internal fun rings(lines: List<List<LatLon>>): List<List<LatLon>> {
-    val rings = mutableListOf<List<LatLon>>()
+internal fun rings(lines: List<List<LatLon>>): List<List<LatLon>> =
+    joined(lines).filter { it.first() == it.last() && it.size >= 4 }
+
+/** Whether [lines] all join into closed rings ([rings]), with no line or point left over. */
+internal fun closes(lines: List<List<LatLon>>): Boolean =
+    lines.all { it.size >= 2 } && joined(lines).all { it.first() == it.last() && it.size >= 4 }
+
+/** [lines] joined where they meet end to end, the closed ones first, as they are; then the rest, in the order given. */
+private fun joined(lines: List<List<LatLon>>): List<List<LatLon>> {
+    val joined = mutableListOf<List<LatLon>>()
     val open = mutableListOf<List<LatLon>>()
-    for (line in lines.filter { it.size >= 2 }) if (line.first() == line.last()) rings += line else open += line
+    for (line in lines.filter { it.size >= 2 }) if (line.first() == line.last()) joined += line else open += line
     while (open.isNotEmpty()) {
         var ring = open.removeAt(0)
         while (ring.first() != ring.last()) {
             val next = open.indexOfFirst { it.first() == ring.last() || it.last() == ring.last() }.takeIf { it >= 0 }?.let { open.removeAt(it) } ?: break
             ring = ring + (if (next.first() == ring.last()) next else next.asReversed()).drop(1)
         }
-        if (ring.first() == ring.last()) rings += ring
+        joined += ring
     }
-    return rings.filter { it.size >= 4 }
+    return joined
 }
 
 /**
