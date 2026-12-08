@@ -208,6 +208,21 @@ private fun WalkingArrivalOnlyNightPreview() = NavigatePreview(Palette.Dark, Pre
 @Composable
 private fun WalkingArrivalOnlyGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
 
+// Where not even the bar without its line and a row of buttons fit below the banner, the buttons sit over the edges of
+// the map's room, and the banner keeps fewer lines of its instruction so that they cover no text: a split screen.
+
+@Preview(name = "long name, moved by hand, 360x320, font 2.0", showBackground = true, widthDp = 360, heightDp = 320, fontScale = 2f)
+@Composable
+private fun LongNameMovedTooShortPreview() = NavigatePreview(Palette.Light, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, night, 360x320, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 320, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedTooShortNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, grey, 360x320, font 2.0, rtl", showBackground = true, widthDp = 360, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedTooShortGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
+
 @Preview(name = "passing, pseudo en-XA", showBackground = true, locale = "en-rXA")
 @Composable
 private fun PassingPseudoPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)

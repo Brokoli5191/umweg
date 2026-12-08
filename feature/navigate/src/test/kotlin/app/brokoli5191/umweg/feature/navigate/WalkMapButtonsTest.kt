@@ -86,9 +86,11 @@ import app.brokoli5191.umweg.core.design.R as DesignR
  * arrival line where that fits whole with a row of buttons, else the line's arrival part where that
  * fits, else neither; screen readers still say the whole line. Only where the window is too short
  * for the banner, the bar without that line and a row of buttons ([WalkFit.TooShort], in the
- * windows of [tooShort]) do the buttons cover something, and there no text of the bar. Where
- * everything goes is known from the first frame, moving the buttons keeps the keyboard focus where
- * it is, and the keyboard focus goes through the screen in reading order.
+ * windows of [tooShort]) do the buttons go over the room's edges, and there they cover no text
+ * either: where they would, the banner leaves out lines of its instruction, which screen readers
+ * still say whole. The bar's values are whole everywhere. Where everything goes is known from the
+ * first frame, moving the buttons keeps the keyboard focus where it is, and the keyboard focus goes
+ * through the screen in reading order.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -136,10 +138,11 @@ class WalkMapButtonsTest {
     /**
      * The windows of the sweeps that are, at some font scales and bars, too short for the banner,
      * the bar without its distance and arrival line and a row of buttons ([WalkFit.TooShort]): a
-     * phone on its side 320 dp tall, at font 2.0 with a gesture bar and a long instruction, and a
-     * split screen 320 dp tall from font 1.0. No other window of them is.
+     * split screen 320 dp tall, from font 1.0. No other window of them is: a phone on its side
+     * 320 dp tall, at font 2.0 with a gesture bar and a long instruction, would be with the whole
+     * banner, which keeps one line of the instruction there so that the buttons fit beside the bar.
      */
-    private val tooShort = setOf(568 to 320, 690 to 320, 360 to 320)
+    private val tooShort = setOf(360 to 320)
 
     /** A long name: the card's title takes two lines where it can. */
     private val stop = Poi("p", Category.Historic, TestWalk.start, Attribution(SourceKind.OpenStreetMap), name = "Memorial to the Fallen of the Parishes of Elmwyn and Quillgate")
@@ -336,32 +339,36 @@ class WalkMapButtonsTest {
         }
     }
 
+    /** The texts of the bar and its end button's target, by name. */
+    private fun barTexts(): List<Pair<String, Rect>> = listOf(
+        "the time left" to one(hasText(timeLeft))!!.boundsInRoot,
+        "the extra time" to one(hasText(extraTime))!!.boundsInRoot,
+        "\"detour\"" to one(hasText(string(R.string.nav_detour)))!!.boundsInRoot,
+        "the end button" to endTarget(),
+    )
+
+    /** The texts of the banner as they are drawn, by what they say. */
+    private fun bannerTexts(): List<Pair<String, Rect>> =
+        compose.onAllNodes(hasAnyAncestor(hasTestTag(BannerTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { node -> "the banner's '${node.config[SemanticsProperties.Text].joinToString { it.text }}'" to node.boundsInRoot }
+
     /**
      * Too short for the banner, the bar without its line and a row of buttons: the buttons are
-     * whole and apart as everywhere, cover no text of the bar and not its end button, and cover the
-     * banner's text only where less than a row is left between it and the bar's first text.
+     * whole and apart as everywhere, over the room's edges, and cover no text, neither the bar's
+     * nor the banner's, and not the end button.
      */
     private fun assertButtonsWholeOverTheRoomsEdges(case: String, widthDp: Int, heightDp: Int, bars: Bars, movedByHand: Boolean) {
         val buttons = buttons(movedByHand, case)
         assertButtonsWhole(case, buttons, widthDp, heightDp, bars)
-        val inBar = listOf(
-            "the time left" to one(hasText(timeLeft))!!.boundsInRoot,
-            "the extra time" to one(hasText(extraTime))!!.boundsInRoot,
-            "\"detour\"" to one(hasText(string(R.string.nav_detour)))!!.boundsInRoot,
-            "the end button" to one(hasContentDescription(string(R.string.nav_end)), merged = true)!!.boundsInRoot,
-        )
+        val texts = barTexts() + bannerTexts()
         for ((name, b) in buttons) {
-            for ((other, r) in inBar) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
-        }
-        val bannerTexts = compose.onAllNodes(hasAnyAncestor(hasTestTag(BannerTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
-            .fetchSemanticsNodes().map { it.boundsInRoot }
-        val between = inBar.minOf { it.second.top } - bannerTexts.maxOf { it.bottom }
-        if (between >= 48 * density - SLACK) {
-            for ((name, b) in buttons) {
-                for (r in bannerTexts) assertFalse("$case: $name ($b) covers the banner's text ($r), with a row's room under it", b meets r)
-            }
+            for ((other, r) in texts) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
         }
     }
+
+    /** The banner's instruction: the node that draws it, inside the banner. */
+    private fun instructionNode(instruction: String): SemanticsNode =
+        compose.onNode(hasText(instruction) and hasAnyAncestor(hasTestTag(BannerTag)), useUnmergedTree = true).fetchSemanticsNode()
 
     /** Shown whole: neither a clip of the bar or the card nor the window's edge cuts it (it is shown as big as it is laid out). */
     private fun assertNotCut(case: String, name: String, node: SemanticsNode) {
@@ -425,11 +432,10 @@ class WalkMapButtonsTest {
 
     /**
      * The bar's time left (on one line), extra time, "detour" and end button are whole, and its
-     * distance and arrival line, or its arrival part, where it shows it; where the window is too
-     * short for all that, the bar may be cut, only below the banner. It shows the whole line where
-     * that fits with a row of buttons, else the arrival part where that does, else neither, and
-     * screen readers say the whole line after the time left either way. The card's title is not cut
-     * by the card.
+     * distance and arrival line, or its arrival part, where it shows it, also where the window is too
+     * short for a row of buttons under the whole banner. It shows the whole line where that fits
+     * with a row of buttons, else the arrival part where that does, else neither, and screen readers
+     * say the whole line after the time left either way. The card's title is not cut by the card.
      */
     private fun assertBarAndTitleWhole(case: String, fit: WalkFit, card: Boolean) {
         val line = lineNode()
@@ -444,7 +450,6 @@ class WalkMapButtonsTest {
             assertTrue("$case: the card's title has no height", title.size.height > 0)
             assertNotCut(case, "the card's title", title)
         }
-        if (fit == WalkFit.TooShort) return
         assertTextWhole(case, timeLeft, oneLine = true)
         assertTextWhole(case, extraTime, oneLine = false)
         assertTextWhole(case, string(R.string.nav_detour), oneLine = false)
@@ -757,6 +762,44 @@ class WalkMapButtonsTest {
         assertEquals("what TalkBack reads", timeLeft + string(DesignR.string.parts_separator) + lineText, provider.createAccessibilityNodeInfo(timeNode().id)?.text?.toString())
         val own = provider.createAccessibilityNodeInfo(part.id)
         assertTrue("TalkBack reads the arrival part on its own: '${own?.text}'", own == null || own.text == null && own.contentDescription == null)
+    }
+
+    /**
+     * On the smallest phone on its side at the largest text, under a two-line instruction: with a
+     * gesture bar the bar's least does not fit beside the buttons under the whole banner, and a row
+     * of them over the room's edges would cover the banner's text, so the banner leaves out the
+     * instruction's second line (the bar's line and the card have given way before). Then the
+     * buttons fit beside the bar, which keeps its values whole, and screen readers still say the
+     * whole instruction. Without the system bars they fit beside the bar under the whole banner, and
+     * the bar keeps the arrival part of its line.
+     */
+    @Test
+    @Config(qualifiers = "w568dp-h320dp")
+    fun whereTheButtonsWouldCoverTheBannersTextItLeavesOutLinesOfItsInstruction() {
+        scale = Scale(2f)
+        val instruction = turns.last().instruction
+        state = walking(card = false, movedByHand = true, turns.last())
+        show(568, 320)
+        val heights = mutableMapOf<String, Float>()
+        for ((bars, expected) in listOf(noBars to WalkFit.PartBeside, gesture16 to WalkFit.LeastBeside)) {
+            this.bars = bars
+            compose.waitForIdle()
+            val case = "568 x 320 dp at font 2, ${bars.name}"
+            val buttons = buttons(movedByHand = true, case)
+            for ((name, b) in buttons) {
+                for ((other, r) in barTexts() + bannerTexts()) assertFalse("$case: $name ($b) covers $other ($r)", b meets r)
+            }
+            assertBarAndTitleWhole(case, fit(), card = false)
+            assertEquals("$case: the buttons are beside the bar", expected, fit())
+            val node = instructionNode(instruction)
+            assertNotCut(case, "the instruction", node)
+            heights[bars.name] = node.boundsInRoot.height
+            val info = view.accessibilityNodeProvider.createAccessibilityNodeInfo(node.id)
+            assertEquals("$case: what TalkBack reads of the instruction", instruction, info?.text?.toString())
+        }
+        val whole = heights.getValue(noBars.name)
+        val shortened = heights.getValue(gesture16.name)
+        assertEquals("the instruction with a gesture bar, in lines of the instruction without bars (two)", 1f, 2 * shortened / whole, 0.1f)
     }
 
     /** The end button's 48 dp target: the button grown to 48 dp wide round its middle, as its minimum touch target is. */

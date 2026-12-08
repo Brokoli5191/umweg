@@ -262,11 +262,23 @@ class WalkReadingOrderTest {
         listOf("map", "distance", "instruction", "time", "extra", "end", "recenter", "eye"),
     )
 
+    /**
+     * Here a row of buttons over the room's edges would cover the banner's text: the banner keeps one
+     * line of the instruction, and the buttons fit beside the bar. TalkBack reads the instruction
+     * whole, then the rail in the room that line leaves, then the bar, then the buttons.
+     */
     @Test
     @Config(qualifiers = "w690dp-h320dp")
+    fun whereTheBannerLeavesOutLinesTalkBackReadsTheScreenInOrder() = assertReadAsShown(
+        690, 320, gesture16, 2f, card = false, long, "beside the bar",
+        listOf("map", "distance", "instruction", "rail", "time", "extra", "end", "recenter", "eye"),
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h320dp")
     fun inAWindowTooShortForTheButtonsTalkBackReadsTheScreenInOrder() = assertReadAsShown(
-        690, 320, gesture16, 2f, card = false, long, "over the room's edges",
-        listOf("map", "distance", "instruction", "recenter", "eye", "time", "extra", "end"),
+        360, 320, gesture16, 2f, card = false, long, "over the room's edges",
+        listOf("map", "distance", "instruction", "rail", "recenter", "eye", "time", "extra", "end"),
     )
 
     /** Passing a stop in a window too short for the buttons (a split screen), the card has no room either: it is not shown, nor read. */
@@ -274,7 +286,7 @@ class WalkReadingOrderTest {
     @Config(qualifiers = "w360dp-h320dp")
     fun whereTheCardHasNoRoomInAWindowTooShortForTheButtonsTalkBackReadsTheScreenWithoutIt() = assertReadAsShown(
         360, 320, gesture16, 1.5f, card = true, long, "over the room's edges",
-        listOf("map", "distance", "instruction", "recenter", "eye", "time", "extra", "end"),
+        listOf("map", "distance", "instruction", "rail", "recenter", "eye", "time", "extra", "end"),
     )
 
     private companion object {
