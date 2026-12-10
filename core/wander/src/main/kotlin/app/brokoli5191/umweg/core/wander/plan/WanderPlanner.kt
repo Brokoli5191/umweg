@@ -325,10 +325,12 @@ class WanderPlanner(private val router: Router, private val waypointMeters: Doub
         /**
          * What the router's walk adds for each waypoint between start and destination, beyond
          * the straight lines times circuity: the way from the street to a place off it and
-         * back, and the turn there. Valhalla's first walks of 34 replayed plans were 1.07 times
-         * the estimated detour plus 78 m a waypoint (half of them 56 to 96 m; docs/DATA_SOURCES.md).
-         * Without it, that first walk was over the budget in 33 of the 34 plans, and asking
-         * again costs at least a second each time.
+         * back, and the turn there. Fitted to Valhalla's first walks of 34 replayed plans, it
+         * came to 78 m a waypoint on top of 1.07 times the estimated detour (half of the walks
+         * 56 to 96 m; docs/DATA_SOURCES.md). Without it, that first walk was over the budget in
+         * 33 of the 34 plans, and asking again costs at least a second each time. With it, the
+         * first walk fit in 9 of 20 plans live, where the replay's model built on the fit has
+         * 12 of them fit.
          */
         const val WAYPOINT_METERS = 75.0
 

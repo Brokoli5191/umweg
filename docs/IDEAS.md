@@ -20,19 +20,21 @@ the owner decides.
   One stop across a river or behind a railway, where the router's way is far longer than the
   straight line, can so cost the walk most of its stops. Valhalla's legs give the length between
   each pair of stops: comparing them with the estimate would name the stop to drop.
-- **Fewer router calls per plan.** After the direct walk, a plan asked Valhalla 1.45 times on
-  average in the replay of the recorded walks, and at most 3 times, since the estimate counts
-  75 m for each waypoint's way from the street (docs/DATA_SOURCES.md); each request starts a
-  second after the answer to the one before. The 75 m are measured in Vienna: a city pack
-  could set its own, as it can the circuity. With a router that adds only 40 m a waypoint, the
-  walks of the same plans would use 60 % of their extra distance instead of 83 % (a study of
-  2026-12-10). FOSSGIS's Valhalla (3.9.3) also answers `sources_to_targets`: a
-  one-off matrix request for the candidates, with the routes' costing, could replace the
-  planner's estimates, but that changes which stops a walk gets. A self-hosted Valhalla without
-  the rate limit would make a first plan whose places are in the cache quicker by about 0.9 s:
-  on the 1.2 km walk of the timing harness, 0.9 of its 2.0 s are the wait between the direct
-  walk and the walk through the stops. The harness keeps that wait as the app paces it; what
-  it flatters (see "Load a bigger detour's places ahead") does not touch the wait.
+- **Fewer router calls per plan.** After the direct walk, a plan asked Valhalla 2.0 times on
+  average and 4 times at most in a live sample of 20 plans (2026-12-10), with the 75 m the
+  estimate counts for each waypoint's way from the street (docs/DATA_SOURCES.md); the replay's
+  model of Valhalla has 1.45 and 3. Each request starts a second after the answer to the one
+  before. The 75 m are measured in Vienna: a city pack could set its own, as it can the
+  circuity. Under that model, with a router that adds only 40 m a waypoint, the walks of the
+  same plans would use 69 % of their extra distance, and 83 % if the estimate counted nothing
+  for a waypoint (a study of 2026-12-10). FOSSGIS's Valhalla (3.9.3) also answers
+  `sources_to_targets`: a one-off matrix request for the candidates, with the routes' costing,
+  could replace the planner's estimates, but that changes which stops a walk gets. A
+  self-hosted Valhalla without the rate limit would make a first plan whose places are in the
+  cache quicker by about 0.9 s: on the 1.2 km walk of the timing harness, 0.9 of its 2.0 s are
+  the wait between the direct walk and the walk through the stops. The harness keeps that wait
+  as the app paces it; what it flatters (see "Load a bigger detour's places ahead") does not
+  touch the wait.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
