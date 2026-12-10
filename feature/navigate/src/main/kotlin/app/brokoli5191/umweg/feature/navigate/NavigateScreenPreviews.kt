@@ -56,6 +56,22 @@ private fun PassingScriptsNightPreview() = NavigatePreview(Palette.Dark, Preview
 @Composable
 private fun PassingScriptsGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingScripts)
 
+// The phone set to a language the app has no translation for, in a script the hand font lacks: the UI falls back to its
+// own language, the distance and the times are written for the phone's, at the fallback font's own size. The
+// right-to-left previews above show the same with Arabic-Indic digits.
+
+@Preview(name = "walking, paper, ru", showBackground = true, locale = "ru")
+@Composable
+private fun WalkingOtherScriptPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.walking)
+
+@Preview(name = "walking, night, ru", showBackground = true, locale = "ru", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingOtherScriptNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.walking)
+
+@Preview(name = "walking, grey, ru", showBackground = true, locale = "ru", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingOtherScriptGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
+
 @Preview(name = "others, moved by hand, paper", showBackground = true)
 @Composable
 private fun OthersPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.others)
