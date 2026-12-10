@@ -1,5 +1,6 @@
 package app.brokoli5191.umweg.core.design.map
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,9 +21,9 @@ import org.robolectric.annotation.Config
 
 /**
  * The plan's route as its effect draws it on the map (docs/SPEC.md, section 2, "Motion"): the pen
- * after the camera, each glyph as the pen reaches it, stones that come while it draws, a map made
- * again, a re-plan to the same route, and the direct walk planned again. The map is a recording of
- * what the effect sends to MapLibre, with the test clock's time.
+ * after the camera (what frees it, too), each glyph as the pen reaches it, stones that come while
+ * it draws, a map made again, a re-plan to the same route, and the direct walk planned again. The
+ * map is a recording of what the effect sends to MapLibre, with the test clock's time.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -83,6 +84,56 @@ class PlanRouteTest {
         assertTrue(map.stops.all { it.value.isEmpty() })
         compose.mainClock.advanceTimeBy(400)
         assertTrue(map.reveals.last().value > 0f)
+    }
+
+    // What frees the pen, with this map's flights started and ended by hand, as MapLibre would.
+
+    @Test
+    fun aFlightCutShortFreesThePen() {
+        val state = UmwegMapState()
+        val flight = state.landing(state.startFlight())
+        compose.showPlanRoute(map, state) { MapOverlay(route = route, routeRevision = 1, stops = listOf(statue)) }
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(listOf(0f), map.reveals.map { it.value }.distinct())
+
+        // A hand on the map stops the flight: MapLibre calls onCancel, and the pen sets off.
+        change { flight.onCancel() }
+        compose.mainClock.advanceTimeBy(100)
+        assertTrue("drawn to ${map.reveals.last().value}", map.reveals.last().value > 0f)
+    }
+
+    @Test
+    fun onlyTheEndOfTheLatestFlightFreesThePen() {
+        val state = UmwegMapState()
+        val first = state.landing(state.startFlight())
+        // The next fit is asked for before the first has landed.
+        val second = state.landing(state.startFlight())
+        compose.showPlanRoute(map, state) { MapOverlay(route = route, routeRevision = 1, stops = listOf(statue)) }
+        compose.mainClock.advanceTimeBy(100)
+
+        // MapLibre cuts the first one short for the second, which flies on: the pen waits for it.
+        change { first.onCancel() }
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(listOf(0f), map.reveals.map { it.value }.distinct())
+        change { second.onFinish() }
+        compose.mainClock.advanceTimeBy(100)
+        assertTrue("drawn to ${map.reveals.last().value}", map.reveals.last().value > 0f)
+    }
+
+    @Test
+    fun aFitAskedInTheSameFrameAsTheRouteHoldsThePen() {
+        val state = UmwegMapState()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val overlay = MapOverlay(route = route, routeRevision = 1, stops = listOf(statue))
+            PlanRoute(map, overlay, 1, state)
+            // The screen fits the camera to the route it has just been given, composed after the
+            // map here: its effect starts after the pen's, in the same frame.
+            LaunchedEffect(overlay.routeRevision) { state.showAll(overlay.route) }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(listOf(0f), map.reveals.map { it.value }.distinct())
+        assertTrue(state.cameraBusy)
     }
 
     @Test

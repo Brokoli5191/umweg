@@ -169,7 +169,9 @@ class UmwegMapState internal constructor(
     }
 
     private fun run(map: MapLibreMap, width: Int, height: Int, move: Move) {
-        val id = ++flight
+        // Until it has run, the move holds the pen; a flight, until MapLibre calls back (on the
+        // main thread: at the end, when cut short, or at once for a move to where the camera is).
+        val id = startFlight()
         val insets = insets(width, height)
         val update: CameraUpdate = when (move) {
             is Move.Center -> centerUpdate(move.point, move.zoom, insets)
@@ -183,9 +185,6 @@ class UmwegMapState internal constructor(
                 }
             }
         }
-        // Until it has run, the move holds the pen; a flight, until MapLibre calls back (on the
-        // main thread: at the end, when cut short, or at once for a move to where the camera is).
-        cameraBusy = true
         // No camera flight when the system turns animations off.
         if (move.animate && ValueAnimator.areAnimatorsEnabled()) map.animateCamera(update, CAMERA_MOVE_MS, landing(id)) else moveNow(map, update, id)
     }
@@ -196,8 +195,17 @@ class UmwegMapState internal constructor(
         landed(id)
     }
 
+    /**
+     * A camera move starts: it holds the pen until it has [landed]. Returns its id, which tells it
+     * from the moves after it. Tests start flights with it, and end them through [landing].
+     */
+    internal fun startFlight(): Int {
+        cameraBusy = true
+        return ++flight
+    }
+
     /** What MapLibre calls when the flight [id] has ended, or was cut short (by a hand, by the next move). */
-    private fun landing(id: Int) = object : MapLibreMap.CancelableCallback {
+    internal fun landing(id: Int) = object : MapLibreMap.CancelableCallback {
         override fun onCancel() = landed(id)
 
         override fun onFinish() = landed(id)
