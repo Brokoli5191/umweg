@@ -32,8 +32,8 @@ import org.maplibre.android.maps.MapView
  * screen asks again for what it showed) is dropped; a different one runs, from the restored
  * camera. It also remembers which route and stops it has already drawn in, so they are not
  * drawn in again, and says while a camera flight it was asked for is still under way, so that
- * the plan's pen waits for it ([cameraBusy]). A fit the camera all but shows already is not
- * flown: the pen does not wait for a flight hardly seen ([movesHardly]).
+ * the plan's pen waits for it ([cameraBusy]). A fit the camera all but shows already, while it
+ * is at rest, is not flown: the pen does not wait for a flight hardly seen ([keepsCamera]).
  */
 @Stable
 class UmwegMapState internal constructor(
@@ -94,6 +94,15 @@ class UmwegMapState internal constructor(
     /** Counts the moves; only the end of the latest one frees [cameraBusy]. */
     private var flight = 0
 
+    /**
+     * True while MapLibre moves the camera, by a hand, a fling or a flight: from the start of a
+     * move until the camera is idle again. MapLibre reports both a moment after they happen (on
+     * the main thread, in order), and its camera position is up to date again when it reports
+     * the camera idle; during a fling or the glide after a pinch it is not.
+     */
+    internal var cameraMoving = false
+        private set
+
     /** The stops that popped in already. */
     internal var shownStops: Set<String> = restoredShownStops
 
@@ -152,13 +161,8 @@ class UmwegMapState internal constructor(
         this.view = view
         this.marginPx = marginPx
         this.stillPx = stillPx
-        map.addOnCameraMoveStartedListener { reason ->
-            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gestureMoves++
-        }
-        map.addOnCameraIdleListener {
-            val position = map.cameraPosition
-            position.target?.let { camera = MapCamera(LatLon(it.latitude, it.longitude.wrapLongitude()), position.zoom) }
-        }
+        map.addOnCameraMoveStartedListener(::cameraMoveStarted)
+        map.addOnCameraIdleListener { cameraIdle(map.cameraPosition) }
         cameraToRestore?.let {
             cameraToRestore = null
             val move = Move.Center(it.center, it.zoom, animate = false)
@@ -175,7 +179,27 @@ class UmwegMapState internal constructor(
         view = null
         flight++
         cameraBusy = false
+        cameraMoving = false
     }
+
+    /** MapLibre's camera has started to move, for [reason]: a hand on the map is a move by a gesture. */
+    internal fun cameraMoveStarted(reason: Int) {
+        cameraMoving = true
+        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gestureMoves++
+    }
+
+    /** MapLibre's camera has come to rest, at [position]. */
+    internal fun cameraIdle(position: CameraPosition) {
+        cameraMoving = false
+        position.target?.let { camera = MapCamera(LatLon(it.latitude, it.longitude.wrapLongitude()), position.zoom) }
+    }
+
+    /**
+     * Whether a fit is not flown, and the camera stays as it is: only while the camera is at rest,
+     * and if [almostThere] says it all but shows the fit already. A move under way (a fling, a
+     * flight to a place just picked) would go on, and end somewhere else; a flight stops it.
+     */
+    internal fun keepsCamera(almostThere: () -> Boolean): Boolean = !cameraMoving && almostThere()
 
     internal fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
         padding = intArrayOf(left, top, right, bottom)
@@ -195,8 +219,8 @@ class UmwegMapState internal constructor(
                 } else {
                     val bounds = LatLngBounds.from(box.north, box.east, box.south, box.west)
                     val fit = IntArray(4) { side -> insets[side] + marginPx }
-                    // The camera is all but there: it stays, and the pen sets off at once.
-                    if (showsAlmost(map, bounds, fit, width, height)) return landed(id)
+                    // The camera rests all but there: it stays, and the pen sets off at once.
+                    if (keepsCamera { showsAlmost(map, bounds, fit, width, height) }) return landed(id)
                     CameraUpdateFactory.newLatLngBounds(bounds, fit[0], fit[1], fit[2], fit[3])
                 }
             }

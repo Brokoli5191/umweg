@@ -10,6 +10,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap.OnCameraMoveStartedListener.REASON_API_ANIMATION
+import org.maplibre.android.maps.MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
 import org.robolectric.RobolectricTestRunner
 
 /** The camera and what was drawn in survive the screen being made again (a rotation, the settings). */
@@ -172,6 +176,53 @@ class UmwegMapStateTest {
             assertFalse(state.cameraBusy)
         }
     }
+
+    // The fit left unflown (see MovesHardlyTest for how near is near enough): only with the camera
+    // at rest, as MapLibre reports it.
+
+    @Test
+    fun aFitAllButThereIsLeftAsItIsOnlyWhileTheCameraRests() {
+        val state = UmwegMapState()
+        assertTrue("at rest", state.keepsCamera { true })
+        assertFalse("at rest, but not there", state.keepsCamera { false })
+        // A fling: the camera glides on, and a fit there is flown (the flight stops the fling).
+        state.cameraMoveStarted(REASON_API_GESTURE)
+        assertFalse("while a fling glides", state.keepsCamera { true })
+        state.cameraIdle(resting)
+        assertTrue("at rest again", state.keepsCamera { true })
+    }
+
+    @Test
+    fun aFitAskedForDuringAnEarlierFlightIsFlown() {
+        // The flight to a destination just picked; the walk comes back within its 0.7 s.
+        val state = UmwegMapState()
+        state.cameraMoveStarted(REASON_API_ANIMATION)
+        assertFalse(state.keepsCamera { true })
+        // A flight is no move by hand.
+        assertEquals(0, state.gestureMoves)
+    }
+
+    @Test
+    fun aMapGoneWhileItsCameraMovedLeavesTheNextOneAtRest() {
+        val state = UmwegMapState()
+        state.cameraMoveStarted(REASON_API_GESTURE)
+        state.detach()
+        assertTrue(state.keepsCamera { true })
+    }
+
+    @Test
+    fun theCameraIsWhereMapLibreSaysItCameToRest() {
+        val state = UmwegMapState()
+        state.cameraMoveStarted(REASON_API_GESTURE)
+        assertEquals(1, state.gestureMoves)
+        state.cameraIdle(resting)
+        assertEquals(camera.zoom, checkNotNull(state.camera).zoom, 0.0)
+        assertEquals(camera.center.lat, checkNotNull(state.camera).center.lat, 1e-9)
+        assertEquals(camera.center.lon, checkNotNull(state.camera).center.lon, 1e-9)
+    }
+
+    /** Where MapLibre says its camera came to rest: [camera]. */
+    private val resting = CameraPosition.Builder().target(LatLng(camera.center.lat, camera.center.lon)).zoom(camera.zoom).build()
 
     /** Runs [block] with the system's animator duration scale (developer options) at [scale]. */
     private fun withAnimatorScale(scale: Float, block: () -> Unit) {
