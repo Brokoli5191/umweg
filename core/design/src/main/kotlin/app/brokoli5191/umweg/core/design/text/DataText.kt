@@ -384,9 +384,11 @@ private fun lacksAny(text: String, coverage: HandCoverage): Boolean {
 /**
  * [text] with each run the hand font does not draw ([fallbackRuns]) set at [size], as a span: the
  * text, its other spans (a language, say) and its semantics stay as they are. A run under a size
- * of the text's own (a span of [text] with a font size) takes the fallback font's share of that
- * size instead. [text] itself where there is no such run, or where [coverage] is unknown (null):
- * then nothing changes.
+ * of the text's own (a span of [text] with a font size), in part or in whole, takes the fallback
+ * font's share of the size it is set at instead (an em size), all of it: also where it reaches
+ * past that span, where at a larger font scale the share comes out smaller than Material's size
+ * ([fallbackSize]). No caller passes a text with size spans. [text] itself where there is no
+ * such run, or where [coverage] is unknown (null): then nothing changes.
  */
 internal fun fallbackSized(text: AnnotatedString, coverage: HandCoverage?, size: TextUnit): AnnotatedString {
     if (coverage == null) return text
