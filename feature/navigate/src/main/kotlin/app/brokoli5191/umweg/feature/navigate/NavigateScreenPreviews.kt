@@ -238,6 +238,52 @@ private fun WalkingArrivalOnlyNightPreview() = NavigatePreview(Palette.Dark, Pre
 @Composable
 private fun WalkingArrivalOnlyGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
 
+// With a stop to pass, the card outranks the arrival time: where the bar with it would leave the card no room for its
+// smallest, the bar leaves out its line. Without a card it keeps the arrival time at these sizes, as above.
+
+@Preview(name = "passing, 360x400, font 2.0", showBackground = true, widthDp = 360, heightDp = 400, fontScale = 2f)
+@Composable
+private fun PassingOverArrivalPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
+
+@Preview(name = "passing, night, 360x400, font 2.0, de", showBackground = true, widthDp = 360, heightDp = 400, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingOverArrivalNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passing)
+
+@Preview(name = "passing, grey, 320x424, font 2.0, rtl", showBackground = true, widthDp = 320, heightDp = 424, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingOverArrivalGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
+
+// Beside the map buttons the card keeps a readable start of its title, its first three letters: where the attribution's
+// "i" in their row would leave it narrower, the "i" goes a gap above the eye, the end button. The smallest phone at large
+// text, the map moved by hand. The grey look is 18 dp lower for the same room: its bar is lower there.
+
+@Preview(name = "passing, moved by hand, 320x486, font 1.8", showBackground = true, widthDp = 320, heightDp = 486, fontScale = 1.8f)
+@Composable
+private fun PassingMovedAttributionAbovePreview() = NavigatePreview(Palette.Light, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, night, 320x486, font 1.8, de", showBackground = true, widthDp = 320, heightDp = 486, fontScale = 1.8f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedAttributionAboveNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, grey, 320x468, font 1.8, rtl", showBackground = true, widthDp = 320, heightDp = 468, fontScale = 1.8f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedAttributionAboveGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
+
+// Where the "i" above the eye would reach under the banner, the card does not show, though it would have the height for
+// its smallest: the same, a little lower. The stop is still on the map.
+
+@Preview(name = "passing, moved by hand, 320x460, font 1.8", showBackground = true, widthDp = 320, heightDp = 460, fontScale = 1.8f)
+@Composable
+private fun PassingMovedTooNarrowPreview() = NavigatePreview(Palette.Light, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, night, 320x460, font 1.8, de", showBackground = true, widthDp = 320, heightDp = 460, fontScale = 1.8f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedTooNarrowNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
+
+@Preview(name = "passing, moved by hand, grey, 320x440, font 1.8, rtl", showBackground = true, widthDp = 320, heightDp = 440, fontScale = 1.8f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingMovedTooNarrowGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
+
 // Where not even the bar without its line and a row of buttons fit below the banner, the buttons sit over the edges of
 // the map's room, and the banner keeps fewer lines of its instruction so that they cover no text: a split screen.
 
