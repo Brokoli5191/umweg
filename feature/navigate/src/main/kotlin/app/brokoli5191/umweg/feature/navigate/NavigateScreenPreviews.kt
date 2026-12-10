@@ -181,6 +181,7 @@ private fun LongNameMovedBesideBarNoLineGreyRtlPreview() = NavigatePreview(Palet
 
 // Where the room between the banner and the bar is lower than the card's least, the card takes all of it, its picture
 // lower: a small phone on its side, 640 x 360 dp less a status bar and a 48 dp navigation bar (previews have no bars).
+// The grey look is 12 dp taller for the same room: its Arabic numbers and units make the banner and the bar taller.
 
 @Preview(name = "passing, moved by hand, 640x288", showBackground = true, widthDp = 640, heightDp = 288)
 @Composable
@@ -190,7 +191,7 @@ private fun PassingMovedBelowLeastPreview() = NavigatePreview(Palette.Light, Pre
 @Composable
 private fun PassingMovedBelowLeastNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
 
-@Preview(name = "passing, moved by hand, grey, 640x288, rtl", showBackground = true, widthDp = 640, heightDp = 288, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, moved by hand, grey, 640x300, rtl", showBackground = true, widthDp = 640, heightDp = 300, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingMovedBelowLeastGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
