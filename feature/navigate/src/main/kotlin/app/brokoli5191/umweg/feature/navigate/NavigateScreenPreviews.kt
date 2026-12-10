@@ -255,7 +255,7 @@ private fun PassingOverArrivalGreyRtlPreview() = NavigatePreview(Palette.Grey, P
 
 // Beside the map buttons the card keeps a readable start of its title, its first three letters: where the attribution's
 // "i" in their row would leave it narrower, the "i" goes a gap above the eye, the end button. The smallest phone at large
-// text, the map moved by hand. The grey look is 18 dp lower for the same room: its bar is lower there.
+// text, the map moved by hand. The grey look is 19 dp lower for about the same room: its bar is lower there.
 
 @Preview(name = "passing, moved by hand, 320x486, font 1.8", showBackground = true, widthDp = 320, heightDp = 486, fontScale = 1.8f)
 @Composable
@@ -265,7 +265,7 @@ private fun PassingMovedAttributionAbovePreview() = NavigatePreview(Palette.Ligh
 @Composable
 private fun PassingMovedAttributionAboveNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
 
-@Preview(name = "passing, moved by hand, grey, 320x468, font 1.8, rtl", showBackground = true, widthDp = 320, heightDp = 468, fontScale = 1.8f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, moved by hand, grey, 320x467, font 1.8, rtl", showBackground = true, widthDp = 320, heightDp = 467, fontScale = 1.8f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingMovedAttributionAboveGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
