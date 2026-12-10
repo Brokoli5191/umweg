@@ -80,6 +80,13 @@ the owner decides.
   plan: the next plan builds its blocks again from the cells that aren't fresh, asks that
   quarter again and never reaches the blocks after it. Remembering such a quarter for a
   while, or asking its cells one at a time, would let the rest of the corridor load.
+- **Each park once when an answer is cut off.** When the places answer for a block is cut off
+  at its limit, the cache asks the block again in parts, and each part brings the whole ground
+  of every park it touches. The first plan of recorded walk 2 got 188 copies of 92 parks, walk
+  4's 435 of 212 (2026-12-08): the parks' ground added 271 and 714 KB to the answers, and would
+  add 133 and 342 KB with each park once. That needs the source to say which of its three
+  outputs was cut off, a query for the parts without the parks, and a store that keeps the
+  cut-off answer's parks when the parts replace the places in their boxes.
 - **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
   centre of its bounding box, which can lie off the object; the walk then aims at that point.
   Taking the point of the way nearest the route, or only named ways, would help.
@@ -112,7 +119,9 @@ the owner decides.
 - **Find the position again at Start.** A plan keeps the start it was made with. Started an hour
   later, the walk begins at the old place and settles through a re-route after some seconds, with
   stops chosen for the old start. Locating again when Start is tapped, and planning again if the
-  walker has moved, would avoid that.
+  walker has moved, would avoid that. Planning again at Start would also read the parks' opening
+  hours for the time the walk now takes: planned at 16:00 and started at 17:20, a walk keeps the
+  stops in a park that closes at 17:30.
 - **Clear the arrival note once seen.** The arrival notification stays until "Done" even when
   the walker opens the app from the launcher and sees the arrival screen. It could go as soon as
   the screen shows.
