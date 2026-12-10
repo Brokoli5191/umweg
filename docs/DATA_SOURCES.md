@@ -171,8 +171,10 @@ gets no request from the app until that time has passed (at most an hour;
   (`heritage`, `historic`) comes in the places output too, with its middle; the one with the
   ground stays. In the box of the recorded walks (66 km² of Vienna, 2026-12-08), the 302 named
   parks' ground takes their part of the answer from about 68 KB to 448 KB (as compact JSON;
-  10,012 points); simplified and stored as polylines it is 22 KB. A place cached before 1.2.0 has no
-  ground and counts as before until it is 7 days old.
+  10,012 points); simplified and stored as polylines it is 22 KB. The cache keeps the bounds of a park's
+  ground and reads the park for every box that ground meets, also where its middle lies
+  outside. The cache of 1.1, whose parks have no ground, is dropped once (`PoiDatabase`
+  version 3).
 - Opening hours (`OpeningHours`): only what can be read for sure is read (`24/7`, months,
   weekdays, times, `off`/`closed`, as <https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification>
   writes them); anything else (public holidays, sunrise and sunset, fallbacks, comments) means

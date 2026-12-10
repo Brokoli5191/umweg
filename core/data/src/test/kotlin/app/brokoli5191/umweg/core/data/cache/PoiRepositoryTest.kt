@@ -18,6 +18,7 @@ import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
@@ -290,6 +291,53 @@ class PoiRepositoryTest {
         }
         repository.load(source, box, listOf("de"))
         assertEquals(listOf(park), repository.load(source, box, listOf("de")).batch.places)
+    }
+
+    /**
+     * A park is read for every box its ground reaches into: a park 1.2 km wide, its middle 410 m
+     * east of the box asked for, and a statue on its ground inside the box. A walk in the box
+     * keeps out of the park when it closes, and so out of the statue.
+     */
+    @Test
+    fun aParkIsReadWhereverItsGroundReaches() = runTest {
+        val ground = listOf(LatLon(48.200, 16.370), LatLon(48.200, 16.386), LatLon(48.210, 16.386), LatLon(48.210, 16.370), LatLon(48.200, 16.370))
+        val park = Poi(
+            "osm:way/1", Category.Park, LatLon(48.205, 16.378), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = "Big park",
+            park = ParkArea(listOf(Polyline.encode(ground)), "Mo-Su 06:00-21:00"),
+        )
+        val statue = Poi("osm:node/2", Category.Art, LatLon(48.2052, 16.3715), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = "Statue")
+        val source = object : PoiSource {
+            override val id = "osm"
+            override suspend fun fetch(box: BoundingBox, languages: List<String>) = PoiBatch(places = listOf(park, statue))
+        }
+        val read = repository.load(source, BoundingBox(48.2045, 16.3705, 48.2060, 16.3725), listOf("de")).batch.places
+        assertEquals(listOf("osm:node/2", "osm:way/1"), read.map { it.id }.sorted())
+        assertEquals(park, read.single { it.id == "osm:way/1" })
+        // Once, where its middle lies in the box too.
+        assertEquals(1, repository.load(source, BoundingBox(48.2045, 16.3705, 48.2060, 16.3790), listOf("de")).batch.places.count { it.id == "osm:way/1" })
+        // Not beside its ground.
+        assertTrue(repository.load(source, BoundingBox(48.2105, 16.3705, 48.2115, 16.3725), listOf("de")).batch.places.none { it.id == "osm:way/1" })
+    }
+
+    /**
+     * The cache of the app before 1.2.0 (version 2, parks without their ground) starts empty: a
+     * park in it could not be found closed nor kept as a stop for up to seven days.
+     */
+    @Test
+    fun theCacheFromBeforeParksHadTheirGroundStartsEmpty() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.getDatabasePath("places.db")
+        file.parentFile?.mkdirs()
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            for (sql in VERSION_2) old.execSQL(sql)
+            old.execSQL("INSERT INTO places VALUES ('osm|de', 'osm:way/1', 48.205, 16.375, '{}', $now)")
+            old.execSQL("INSERT INTO coverage VALUES ('osm|de', 1, $now)")
+            old.version = 2
+        }
+        val db = PoiDatabase.open(context)
+        extraDatabase = db
+        assertEquals(emptyList<String>(), db.dao().places("osm|de", 48.0, 16.0, 49.0, 17.0))
+        assertEquals(emptyList<Long>(), db.dao().freshCells("osm|de", listOf(1L), 0L))
     }
 
     @Test
@@ -1061,5 +1109,19 @@ class PoiRepositoryTest {
         assertEquals(48.4, asked.north, 1e-9)
         assertEquals(2, loaded.batch.places.size)
         assertTrue(driver.cellsPerQuery.all { it <= PoiRepository.MAX_CELLS_PER_QUERY })
+    }
+
+    private companion object {
+        /** The cache's tables in version 2 (1.1), as Room made them. */
+        val VERSION_2 = listOf(
+            "CREATE TABLE IF NOT EXISTS `places` (`cacheKey` TEXT NOT NULL, `id` TEXT NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `payload` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`, `id`))",
+            "CREATE INDEX IF NOT EXISTS `index_places_cacheKey_lat_lon` ON `places` (`cacheKey`, `lat`, `lon`)",
+            "CREATE TABLE IF NOT EXISTS `trees` (`cacheKey` TEXT NOT NULL, `id` TEXT NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `species` TEXT, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`, `id`))",
+            "CREATE INDEX IF NOT EXISTS `index_trees_cacheKey_lat_lon` ON `trees` (`cacheKey`, `lat`, `lon`)",
+            "CREATE TABLE IF NOT EXISTS `coverage` (`cacheKey` TEXT NOT NULL, `cell` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`, `cell`))",
+            "CREATE TABLE IF NOT EXISTS `details` (`id` TEXT NOT NULL, `payload` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '65514cb97e391592d863ebecf90f6b68')",
+        )
     }
 }

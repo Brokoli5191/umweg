@@ -275,8 +275,14 @@ class PoiRepository internal constructor(
         return ((matched + returned - 1) / returned).coerceAtLeast(4)
     }
 
+    /**
+     * What is cached for [key] in [box]: the places there, and the parks whose ground reaches into
+     * it, wherever their position lies (a park that closes keeps a walk out of all its ground).
+     */
     private suspend fun read(key: String, box: BoundingBox): PoiBatch = PoiBatch(
-        places = dao.places(key, box.south, box.west, box.north, box.east).mapNotNull { decode(it) },
+        places = (dao.places(key, box.south, box.west, box.north, box.east) + dao.parks(key, box.south, box.west, box.north, box.east))
+            .mapNotNull { decode(it) }
+            .distinctBy { it.id },
         trees = dao.trees(key, box.south, box.west, box.north, box.east).map { TreePoint(it.id, LatLon(it.lat, it.lon), it.species) },
     )
 
@@ -304,7 +310,8 @@ class PoiRepository internal constructor(
     suspend fun purge(olderThan: Duration) = dao.purge(clock() - olderThan.inWholeMilliseconds)
 
     private fun placeRows(key: String, places: List<Poi>, now: Long) = places.map {
-        PlaceRow(key, it.id, it.position.lat, it.position.lon, json.encodeToString(Poi.serializer(), it), now)
+        val ground = it.park?.let { park -> BoundingBox.around(park.rings.flatten()) }
+        PlaceRow(key, it.id, it.position.lat, it.position.lon, json.encodeToString(Poi.serializer(), it), now, ground?.south, ground?.west, ground?.north, ground?.east)
     }
 
     private fun treeRows(key: String, trees: List<TreePoint>, now: Long) = trees.map {
