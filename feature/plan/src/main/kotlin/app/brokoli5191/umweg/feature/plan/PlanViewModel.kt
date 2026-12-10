@@ -588,8 +588,8 @@ class PlanViewModel(
     /**
      * The direct walk of [planned], or where it runs through one of the [closed] parks, the
      * router's walk around them ([ringsToAvoid]). That walk is asked once for each set of parks
-     * it keeps out of, so moving the slider asks no more; where the router finds none, the
-     * direct walk stays.
+     * it keeps out of: moving the slider asks again only where the detour changes which parks may
+     * close while the walk takes. Where the router finds none, the direct walk stays.
      */
     private suspend fun directWalk(planned: Planned, closed: List<ParkArea>): Route {
         val direct = listOf(Waypoint(planned.start), Waypoint(planned.end))

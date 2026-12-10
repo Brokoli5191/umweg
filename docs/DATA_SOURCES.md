@@ -113,9 +113,10 @@ gets no request from the app until that time has passed (at most an hour;
   never takes in the pavement beside it (the Augarten's 89 points become 28). The parks the
   walk runs through longest go first, as many as fit 100 points and 9,900 m (Valhalla measures
   on a slightly larger earth). A ring that holds a waypoint is left out. Where the request
-  fails or finds no walk, the first walk stays. The direct walk is asked for around a park once
-  per plan, not again when the slider moves, and a walk planned again on the way keeps out of
-  the parks found closed for the plan.
+  fails or finds no walk, the first walk stays. The direct walk is asked for around the parks
+  once for each set of them it runs through: moving the slider asks again only where the
+  detour changes which parks may close while the walk takes, and a walk planned again on the
+  way keeps out of the parks found closed for the plan.
   Recorded on 2026-12-08 (`fixtures/valhalla/valhalla_route_augarten*.json`): the direct walk
   from Karmeliterplatz to Wallensteinplatz runs 891 m (44 %) through the Augarten; with its
   ring it runs none there, is 39 m shorter, and Valhalla answered in 0.24 s instead of 0.17 s.
