@@ -168,8 +168,8 @@ the owner decides.
 - **Fly while the walk is planned.** After a slider move the plan map waits for the new walk,
   flies to fit it in 0.7 s, and only then the pen draws it: the slider rests for 0.4 s, the walk
   is planned (1.1 to 1.3 s on the timing harness's 1.2 km walk with its places in the cache), the
-  camera flies, the pen draws for 1 to 2 s by the walk's length. So the map stands still for the
-  flight once the walk is known. Since 1.2.0 a fit that would move no point of the map by more
+  camera flies, the pen draws for 1 to 2 s by the walk's length. So once the walk is known, the
+  pen waits 0.7 s for the flight. Since 1.2.0 a fit that would move no point of the map by more
   than 8 dp is not flown, which helps only when the new walk covers nearly the same ground. The
   camera could instead fit the area the new walk can reach as soon as a re-plan starts:
   `wanderWalk` already works it out for the place search (`Corridor.forBudget` with the direct
