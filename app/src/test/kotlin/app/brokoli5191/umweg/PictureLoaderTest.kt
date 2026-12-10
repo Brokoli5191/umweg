@@ -41,7 +41,7 @@ class PictureLoaderTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
                 try {
-                    Thread.sleep(300)
+                    Thread.sleep(500)
                 } finally {
                     running.decrementAndGet()
                 }
