@@ -2,11 +2,13 @@ package app.brokoli5191.umweg.feature.navigate
 
 import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.data.walk.Walk
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.nav.OffRouteDetector
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.PlannedStop
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
@@ -143,6 +145,24 @@ class NavigationSessionTest {
         // The rail goes on from where the walker left the old route.
         assertEquals(100.0, walking.behindMeters, 1.0)
         assertTrue(walking.extraSeconds <= extra)
+    }
+
+    /** The parks the plan kept out of, closed while the walk runs: the walk planned again keeps out of them too. */
+    @Test
+    fun aNewRouteKeepsOutOfTheParksThePlanKeptOutOf() = runTest(dispatcher) {
+        val ring = listOf(at(400.0, 20.0), at(500.0, 20.0), at(500.0, 70.0), at(400.0, 70.0), at(400.0, 20.0))
+        val ground = ParkArea(listOf(Polyline.encode(ring)), "Mo-Su 06:00-21:00")
+        val session = session()
+        session.start(Walk(TestWalk.plan(), TestWalk.end, detour = 0.3, score = { 1.0 }, closed = listOf(ground)))
+        runCurrent()
+        walkTo(100.0, 0.0)
+        repeat(11) { walkTo(100.0, 80.0) }
+
+        // The direct walk from here runs through the park: asked again around it. The walk through
+        // the stops passes south of it.
+        assertEquals(listOf(listOf(at(100.0, 80.0), TestWalk.end), listOf(at(100.0, 80.0), TestWalk.end)), router.requests.take(2).map { r -> r.map { it.position } })
+        assertEquals(listOf(emptyList(), ground.rings, emptyList()), router.avoided)
+        assertEquals(listOf(TestWalk.fountain, TestWalk.statue), session.walking.stops.map { it.poi })
     }
 
     @Test

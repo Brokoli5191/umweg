@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.feature.plan.timing
 import app.brokoli5191.umweg.core.city.CityPack
 import app.brokoli5191.umweg.core.data.places.PlaceCatalog
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
+import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
@@ -18,10 +19,15 @@ internal class TimedRouter(private val router: Router) : Router {
 
     fun spans(): List<Span> = synchronized(log) { log.toList() }
 
-    override suspend fun route(waypoints: List<Waypoint>): Route {
+    override suspend fun route(waypoints: List<Waypoint>): Route = timed(waypoints) { router.route(waypoints) }
+
+    override suspend fun route(waypoints: List<Waypoint>, avoid: List<List<LatLon>>): Route =
+        timed(waypoints) { router.route(waypoints, avoid) }
+
+    private inline fun timed(waypoints: List<Waypoint>, route: () -> Route): Route {
         val start = System.nanoTime()
         try {
-            return router.route(waypoints)
+            return route()
         } finally {
             log += Span("route ${waypoints.size}", start, System.nanoTime())
         }

@@ -5,11 +5,15 @@ import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Polyline
+import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.STONE_GROUP
@@ -24,10 +28,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.util.Locale
 import kotlin.math.floor
+import kotlin.math.hypot
 
 /**
  * OpenStreetMap places through the Overpass API (docs/DATA_SOURCES.md): one bounded query per
- * corridor with a server-side timeout.
+ * corridor with a server-side timeout. Parks mapped as areas come with their ground.
  */
 class OverpassPoiSource(private val client: Call.Factory, baseUrl: String, private val limit: Int = 2000) : PoiSource {
     override val id = "osm"
@@ -38,8 +43,21 @@ class OverpassPoiSource(private val client: Call.Factory, baseUrl: String, priva
         val body = client.fetch(post(endpoint, placesQuery(box, limit))).successBody(SOURCE)
         val language = languages.firstOrNull()
         val elements = parse(body)
-        return PoiBatch(places = elements.mapNotNull { it.toPoi(language) }, truncated = elements.size >= limit)
+        // A park that is also a monument comes twice: with its middle, and with its ground.
+        val grounds = elements.filter { it.bounds != null }.mapTo(HashSet()) { it.type to it.id }
+        val places = elements.filter { it.bounds != null || (it.type to it.id) !in grounds }
+        return PoiBatch(places = places.mapNotNull { it.toPoi(language) }, truncated = cutOff(elements, limit))
     }
+}
+
+/**
+ * Whether an output of [placesQuery] holds [limit] elements: then the server left out what came
+ * after. The places come with their middle; the parks, ways and relations each in an output of
+ * their own, with their bounds.
+ */
+private fun cutOff(elements: List<Element>, limit: Int): Boolean {
+    val (parks, places) = elements.partition { it.bounds != null }
+    return places.size >= limit || parks.count { it.type == "way" } >= limit || parks.count { it.type == "relation" } >= limit
 }
 
 /**
@@ -90,7 +108,12 @@ private fun header(box: BoundingBox): String =
 
 private fun f(value: Double) = String.format(Locale.ROOT, "%.6f", value)
 
-/** The tags of docs/SPEC.md, section 4. Unnamed heritage objects, old buildings and parks are left out. */
+/**
+ * The tags of docs/SPEC.md, section 4. Unnamed heritage objects, old buildings and parks are
+ * left out. A park mapped as an area comes in an output of its own with its ground: a way with
+ * its points, a relation (a multipolygon) with those of its member ways. The server does not
+ * cut that ground to the box.
+ */
 internal fun placesQuery(box: BoundingBox, limit: Int): String = """
     ${header(box)}
     (
@@ -101,9 +124,13 @@ internal fun placesQuery(box: BoundingBox, limit: Int): String = """
     nwr["amenity"="fountain"];
     node["natural"="tree"]["denotation"="natural_monument"];
     way["building"]["start_date"~"^~?(1[0-8][0-9][0-9]|[1-9][0-9]{0,2})([^0-9]|$)"]["name"];
-    nwr["leisure"="park"]["name"];
+    node["leisure"="park"]["name"];
     );
     out tags center qt $limit;
+    way["leisure"="park"]["name"];
+    out tags geom qt $limit;
+    rel["leisure"="park"]["name"];
+    out geom qt $limit;
 """.trimIndent()
 
 internal fun treesQuery(box: BoundingBox, limit: Int): String = """
@@ -130,12 +157,21 @@ internal class Element(
     val lat: Double? = null,
     val lon: Double? = null,
     val center: Point? = null,
+    val bounds: Bounds? = null,
     val geometry: List<Point?>? = null,
+    val members: List<RelationMember>? = null,
     val tags: Map<String, String> = emptyMap(),
 )
 
 @Serializable
 internal class Point(val lat: Double, val lon: Double)
+
+@Serializable
+internal class Bounds(val minlat: Double, val minlon: Double, val maxlat: Double, val maxlon: Double)
+
+/** A member of a relation; a way's comes with its points. */
+@Serializable
+internal class RelationMember(val type: String, val role: String = "", val geometry: List<Point?>? = null)
 
 /** What a runtime error says when the query was too big for the server. */
 private val TOO_BIG = listOf("timed out", "out of memory")
@@ -162,8 +198,11 @@ internal fun parse(body: String): List<Element> {
     return response.elements ?: throw SourceUnavailableException("$SOURCE answered without elements")
 }
 
+/** A node's point, or the middle of a way's or a relation's bounds, as `out center` gives it. */
 private fun Element.position(): LatLon? =
-    (if (lat != null && lon != null) LatLon(lat, lon) else null) ?: center?.let { LatLon(it.lat, it.lon) }
+    (if (lat != null && lon != null) LatLon(lat, lon) else null)
+        ?: center?.let { LatLon(it.lat, it.lon) }
+        ?: bounds?.let { LatLon((it.minlat + it.maxlat) / 2, (it.minlon + it.maxlon) / 2) }
 
 /** Which category an OpenStreetMap object belongs to, or null if it is none of ours. */
 internal fun categoryOf(tags: Map<String, String>): Category? {
@@ -208,7 +247,108 @@ internal fun Element.toPoi(language: String?): Poi? {
         image = tags["wikimedia_commons"]?.let(::commonsImage),
         year = yearIn(tags["start_date"]),
         group = if (tags["memorial"] == "stolperstein") stoneGroup(tags) else null,
+        park = ground(),
     )
+}
+
+/**
+ * The ground of a park mapped as an area, whatever its category: the rings of its outline
+ * ([rings]), each without the points that lie within [GROUND_TOLERANCE_METERS] of the line
+ * without them ([simplified]), and its opening hours. Null for anything else, for a park whose
+ * outline closes no ring, and for a multipolygon whose outer ways do not all close ([closes]):
+ * what closes there would be a part of the park, or its ponds alone.
+ */
+internal fun Element.ground(): ParkArea? {
+    if (tags["leisure"] != "park") return null
+    val lines = when (type) {
+        "way" -> listOfNotNull(geometry?.let(::line))
+        "relation" -> {
+            val ways = members.orEmpty().filter { it.type == "way" }
+            // A way without a role is an outer one, as in multipolygons drawn before roles were.
+            val outer = ways.filter { it.role != "inner" }.map { member -> member.geometry?.let(::line) ?: return null }
+            if (!closes(outer)) return null
+            outer + ways.filter { it.role == "inner" }.mapNotNull { member -> member.geometry?.let(::line) }
+        }
+        else -> emptyList()
+    }
+    val outlines = rings(lines).map { simplified(it, GROUND_TOLERANCE_METERS) }.filter { it.size >= 4 }
+    if (outlines.isEmpty()) return null
+    return ParkArea(outlines.map { Polyline.encode(it) }, tags.filled("opening_hours"))
+}
+
+/** How far the stored outline of a park may lie from the mapped one, in meters. */
+internal const val GROUND_TOLERANCE_METERS = 1.0
+
+/** The points of a way, or null if one is missing. */
+private fun line(points: List<Point?>): List<LatLon>? = points.map { point -> point?.let { LatLon(it.lat, it.lon) } ?: return null }
+
+/**
+ * The closed rings [lines] make: a closed line is one, and open lines that meet end to end are
+ * joined (a multipolygon's ring is often drawn in several ways), in the order given. What closes
+ * no ring is left out.
+ */
+internal fun rings(lines: List<List<LatLon>>): List<List<LatLon>> =
+    joined(lines).filter { it.first() == it.last() && it.size >= 4 }
+
+/** Whether [lines] all join into closed rings ([rings]), with no line or point left over. */
+internal fun closes(lines: List<List<LatLon>>): Boolean =
+    lines.all { it.size >= 2 } && joined(lines).all { it.first() == it.last() && it.size >= 4 }
+
+/** [lines] joined where they meet end to end, the closed ones first, as they are; then the rest, in the order given. */
+private fun joined(lines: List<List<LatLon>>): List<List<LatLon>> {
+    val joined = mutableListOf<List<LatLon>>()
+    val open = mutableListOf<List<LatLon>>()
+    for (line in lines.filter { it.size >= 2 }) if (line.first() == line.last()) joined += line else open += line
+    while (open.isNotEmpty()) {
+        var ring = open.removeAt(0)
+        while (ring.first() != ring.last()) {
+            val next = open.indexOfFirst { it.first() == ring.last() || it.last() == ring.last() }.takeIf { it >= 0 }?.let { open.removeAt(it) } ?: break
+            ring = ring + (if (next.first() == ring.last()) next else next.asReversed()).drop(1)
+        }
+        joined += ring
+    }
+    return joined
+}
+
+/**
+ * [line] without the points that lie within [toleranceMeters] of the line without them
+ * (Douglas-Peucker): the first and the last point stay, and of the points between, the one
+ * farthest from the line through them, if it is farther than [toleranceMeters], and so on for
+ * the parts on either side of it.
+ */
+internal fun simplified(line: List<LatLon>, toleranceMeters: Double): List<LatLon> {
+    if (line.size < 3) return line
+    val frame = LocalFrame(line.first())
+    val points = line.map(frame::point)
+    val keep = BooleanArray(line.size)
+    keep[0] = true
+    keep[line.lastIndex] = true
+    val parts = mutableListOf(0 to line.lastIndex)
+    while (parts.isNotEmpty()) {
+        val (from, to) = parts.removeAt(parts.lastIndex)
+        var farthest = -1
+        var distance = toleranceMeters
+        for (i in from + 1 until to) {
+            val d = distanceToSegment(points[i], points[from], points[to])
+            if (d > distance) {
+                distance = d
+                farthest = i
+            }
+        }
+        if (farthest < 0) continue
+        keep[farthest] = true
+        parts += from to farthest
+        parts += farthest to to
+    }
+    return line.filterIndexed { i, _ -> keep[i] }
+}
+
+private fun distanceToSegment(p: Vec, a: Vec, b: Vec): Double {
+    val ab = b - a
+    val length2 = ab dot ab
+    val t = if (length2 == 0.0) 0.0 else (((p - a) dot ab) / length2).coerceIn(0.0, 1.0)
+    val q = a + ab * t
+    return hypot(p.x - q.x, p.y - q.y)
 }
 
 /** The text of [key] in [language] if the map has one, else the plain one. */

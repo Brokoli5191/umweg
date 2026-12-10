@@ -20,16 +20,25 @@ import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.Candidate
+import app.brokoli5191.umweg.core.wander.plan.STOPS_MARGIN_SECONDS
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
+import app.brokoli5191.umweg.core.wander.plan.around
+import app.brokoli5191.umweg.core.wander.plan.closedParks
+import app.brokoli5191.umweg.core.wander.plan.ringsToAvoid
+import app.brokoli5191.umweg.core.wander.plan.withoutClosedParks
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.bundle
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.dedupe
+import app.brokoli5191.umweg.core.wander.poi.stonesOnRoute
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +57,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -56,6 +66,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Clock
+import java.time.DateTimeException
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -69,10 +83,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   out, and a change plans the walk again.
  * @param language the app language, for search results and place texts.
  * @param compute runs the work that takes a while: reading the places (their answers are parsed
- *   and the cache decoded on it), merging them, finding the tree-lined stretches, choosing the stops.
+ *   and the cache decoded on it), merging them, finding the tree-lined stretches, choosing the
+ *   stops, finding the stumbling stones on the route.
  * @param saved what survives the process being ended: the places picked, the detour, the start
  *   field. A plan is made again from what it holds.
  * @param elapsedRealtime milliseconds since boot, asleep or not; tells how old a position is.
+ * @param clock the time now, for the opening hours of parks; they are read in the time zone of
+ *   the city pack the walk starts in, else in the clock's.
  */
 class PlanViewModel(
     private val geocoder: Geocoder,
@@ -85,8 +102,9 @@ class PlanViewModel(
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel(), PlanActions {
-    private val local = MutableStateFlow(Picks.from(saved).toState())
+    private val local = MutableStateFlow(Picks.from(saved).toState().copy(routeToken = Random.nextLong()))
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
     private val planner = WanderPlanner(router)
     private var planJob: Job? = null
@@ -99,9 +117,18 @@ class PlanViewModel(
     /** The ends and the direct walk of the current plan. */
     private var planned: Planned? = null
 
+    /**
+     * The walk planned for the current detour; [walk]. A plain class: each walk planned is a new
+     * value, also one the same as the walk before.
+     */
+    private val walks = MutableStateFlow<Walk?>(null)
+
     /** The walk planned for the current detour, ready to start; null until there is one. */
-    var walk: Walk? = null
-        private set
+    var walk: Walk?
+        get() = walks.value
+        private set(value) {
+            walks.value = value
+        }
 
     /** The language order the shown places were picked in; their details use it too. */
     private var placeLanguages: List<String> = emptyList()
@@ -126,10 +153,35 @@ class PlanViewModel(
         .onEach { fix -> if (fix != null) remember(fix) }
         .onStart { emit(null) }
 
+    /**
+     * The stumbling [stones] found on the route of [walk], the walk they were looked for on (null:
+     * none looked for yet). The walk, not its route: two walks in a row can share their route,
+     * down to its path (the direct walk, planned again), and not their places.
+     */
+    private class RouteStones(val walk: Walk?, val stones: List<Poi>)
+
+    /**
+     * The stumbling stones on the planned route, found once per walk off the main thread among
+     * the places the walk was chosen from. It starts with none, so the plan does not wait for the
+     * first search, and each result says which walk it is for: the state shows it only while
+     * that walk is shown. Kept while the screen is away (the settings, the app in the background):
+     * when it is back, they are there at once, not looked for again.
+     */
+    private val stones: StateFlow<RouteStones> = walks
+        .map { walk -> if (walk == null) NO_STONES else RouteStones(walk, stonesOnRoute(walk.others, walk.plan.route.path)) }
+        .flowOn(compute)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, NO_STONES)
+
     // A position is shown while it is recent: the newest fix may be old by the time anything else changes.
     // Before the first collector there is only the initial value, and that is what the screen
     // builds its fields from: a restored plan's places, not an empty plan.
-    val state: StateFlow<PlanUiState> = combine(local, positions) { state, _ -> state.copy(position = recentFix()?.takeIf { state.locationAccess == LocationAccess.Granted && it.isPrecise() }) }
+    val state: StateFlow<PlanUiState> = combine(local, positions, stones) { state, _, found ->
+        state.copy(
+            position = recentFix()?.takeIf { state.locationAccess == LocationAccess.Granted && it.isPrecise() },
+            // The walk is set just before its route comes into the state, in the same turn of the main thread.
+            stones = if (!state.replanning && state.route is RouteState.Ready && found.walk != null && found.walk === walk) found.stones else emptyList(),
+        )
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value)
 
     init {
@@ -258,7 +310,7 @@ class PlanViewModel(
         forgetPlan()
         searches.trySend(SearchCommand.Stop)
         local.update {
-            PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1, routeRevision = it.routeRevision)
+            PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1, routeRevision = it.routeRevision, routeToken = it.routeToken)
         }
     }
 
@@ -270,7 +322,8 @@ class PlanViewModel(
     }
 
     override fun onStopClick(id: String) {
-        val stop = local.value.stops.firstOrNull { it.id == id } ?: return
+        // A stop, or a stumbling stone on the route.
+        val stop = local.value.stops.firstOrNull { it.id == id } ?: state.value.stones.firstOrNull { it.id == id } ?: return
         local.update { it.copy(selected = stop, selectedLoading = true) }
         // Counted before the old lookup is cancelled: on the immediate main dispatcher its end
         // can run inside cancel(), and must then see that it was replaced.
@@ -298,12 +351,17 @@ class PlanViewModel(
         local.update { it.copy(selected = null, selectedLoading = false) }
     }
 
-    /** A detour without places tries the places again; any other failure plans the walk again. */
+    /**
+     * With the direct walk there, only the walk through the stops failed, or its places did: the
+     * walk is planned again, as after a slider move, the direct walk staying on the map. Any other
+     * failure is planned again from the start.
+     */
     override fun onRetry() {
         // A place source that failed is remembered for minutes: ask it again.
         places.forgetFailures()
-        val ready = local.value.route as? RouteState.Ready
-        if (ready?.note == RouteNote.PlacesFailed && planned != null) wander(debounce = false, replanning = true) else plan()
+        val route = local.value.route
+        val walkFailed = route is RouteState.Failed || (route as? RouteState.Ready)?.note == RouteNote.PlacesFailed
+        if (walkFailed && planned != null) wander(debounce = false, replanning = true) else plan()
     }
 
     /**
@@ -426,18 +484,29 @@ class PlanViewModel(
         detailsJob?.cancel()
         planned = null
         walk = null
-        local.update { it.copy(baseline = emptyList(), replanning = false, stops = emptyList(), selected = null, selectedLoading = false) }
+        // The route goes with it: a re-plan's last walk would else be shown again, no longer being planned again.
+        local.update { it.copy(route = RouteState.Idle, baseline = emptyList(), replanning = false, stops = emptyList(), selected = null, selectedLoading = false) }
     }
 
     /**
      * The walk through the stops for the current detour. After a detour change, waits for the
-     * slider to rest. While [replanning], the last plan stays on the map until the new one is
-     * there, and cannot be started.
+     * slider to rest. While [replanning], the last plan's numbers stay, and it cannot be started;
+     * its route and stops leave the map, which shows the direct walk, dashed, until the new one
+     * is there. After a failed walk there are no numbers to keep: the summary says the walk is
+     * being planned ([RouteState.Planning]).
      */
     private fun wander(debounce: Boolean, replanning: Boolean = debounce) {
         wanderJob?.cancel()
         val planned = planned ?: return
-        if (replanning) local.update { it.copy(replanning = it.route is RouteState.Ready) }
+        if (replanning) {
+            local.update {
+                when (it.route) {
+                    is RouteState.Ready -> it.copy(replanning = true, baseline = planned.baseline.path, stops = emptyList())
+                    is RouteState.Failed -> it.copy(route = RouteState.Planning, replanning = false, baseline = planned.baseline.path, stops = emptyList())
+                    else -> it.copy(replanning = false)
+                }
+            }
+        }
         wanderJob = viewModelScope.launch {
             if (debounce) delay(REPLAN_DEBOUNCE_MS)
             val detour = DetourPercents[local.value.detourStop] / 100.0
@@ -471,9 +540,11 @@ class PlanViewModel(
 
     /**
      * The places the [detour] can reach, merged across sources, with the tree-lined stretches
-     * among the street trees, less the categories switched off, and the planner's walk through
-     * the best of them, with what planning again on the way needs. Without places, the direct
-     * walk, and for a detour the note that says why.
+     * among the street trees, less the categories switched off and what lies in a park that may
+     * be closed while the walk takes at its longest, and the planner's walk through the best of
+     * them, with what planning again on the way needs. Both the direct walk and the walk through
+     * the stops keep out of such parks where the router finds a way around. Without places, the
+     * direct walk, and for a detour the note that says why.
      */
     private suspend fun wanderWalk(planned: Planned, detour: Double): Wandered {
         val hidden = hiddenCategories.first()
@@ -528,17 +599,30 @@ class PlanViewModel(
             RecentVisits(emptySet())
         }
         val scoring = Scoring(weights, language = found.languages.first(), visited = { it in recent })
-        val corridor = Corridor.forBudget(planned.start, planned.end, budget, circuity)
+        // The walk at its longest, and the time at its stops, on the clocks of where it starts.
+        val zone = found.packs.firstOrNull { planned.start in it.area }?.let { zoneOf(it.timezone) } ?: clock.zone
+        val from = ZonedDateTime.now(clock).withZoneSameInstant(zone)
+        val until = from.plusSeconds((baseline.durationSeconds * (1 + detour)).toLong() + STOPS_MARGIN_SECONDS)
+        // Every park found counts, also one whose place lies outside the corridor.
+        val closed = withContext(compute) { closedParks(found.batch.places, from, until) }
+        val grounds = closed.mapNotNull { it.park }.distinct()
+        val directRoute = directWalk(planned, grounds)
+        val corridor = Corridor.forBudget(planned.start, planned.end, directRoute.lengthMeters * (1 + detour), circuity)
+        val onTheWay = if (directRoute === baseline) near else directRoute.path.boundsWidenedBy(WanderPlanner.ON_THE_WAY_METERS)
         val candidates = withContext(compute) {
-            val reachable = found.batch.places.filter { it.position in corridor || (near != null && it.position in near) }
+            val reachable = found.batch.places.filter { it.position in corridor || (onTheWay != null && it.position in onTheWay) }
             // Merged first: the category of a place two sources know is the merged one's. Then the
-            // stones of one address become one place (they are never stops, see the planner).
-            val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }.map { Candidate(it) }
+            // stones of one address become one place (they are never stops, see the planner). With
+            // parks switched off, no walk is led into a park for being one.
+            val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }
+                .map { Candidate(if (Category.Park in hidden) it.copy(park = null) else it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
-            places + stretches
+            withoutClosedParks(places + stretches, closed)
         }
         // Measuring every place against the whole walk takes a while on a long one.
-        val plan = withContext(compute) { planner.plan(planned.start, planned.end, baseline, detour, candidates, scoring::score, circuity) }
+        val plan = withContext(compute) {
+            planner.plan(planned.start, planned.end, directRoute, detour, candidates, scoring::score, circuity, closed = grounds)
+        }
         val note = when {
             plan.stops.isNotEmpty() || detour <= 0.0 -> null
             found.failed.isNotEmpty() -> RouteNote.PlacesFailed
@@ -552,11 +636,31 @@ class PlanViewModel(
             circuity = circuity,
             others = candidates.map { it.poi },
             languages = found.languages,
+            closed = grounds,
         )
         return Wandered(walk, note)
     }
 
-    private class Planned(val start: LatLon, val end: LatLon, val baseline: Route)
+    /**
+     * The direct walk of [planned], or where it runs through one of the [closed] parks, the
+     * router's walk around them ([ringsToAvoid]). That walk is asked once for each set of parks
+     * it keeps out of: moving the slider asks again only where the detour changes which parks may
+     * close while the walk takes. Where the router finds none, the direct walk stays.
+     */
+    private suspend fun directWalk(planned: Planned, closed: List<ParkArea>): Route {
+        val direct = listOf(Waypoint(planned.start), Waypoint(planned.end))
+        val rings = withContext(compute) { ringsToAvoid(planned.baseline, closed, direct) }
+        if (rings.isEmpty()) return planned.baseline
+        planned.around[rings]?.let { return it }
+        val around = router.around(direct, rings) ?: planned.baseline
+        planned.around[rings] = around
+        return around
+    }
+
+    private class Planned(val start: LatLon, val end: LatLon, val baseline: Route) {
+        /** The direct walk around the rings it would run through, by those rings ([directWalk]). */
+        val around = mutableMapOf<List<List<LatLon>>, Route>()
+    }
 
     /** A [walk] and, if it has no stops although a detour was asked for, why. */
     private class Wandered(val walk: Walk, val note: RouteNote?)
@@ -658,6 +762,7 @@ class PlanViewModel(
         /** A position older than this is not where the walker is: not a start, not shown. */
         const val FIX_MAX_AGE_MS = 120_000L
         const val STOP_TIMEOUT_MS = 5_000L
+        private val NO_STONES = RouteStones(null, emptyList())
 
         /** The slider re-plans once it has rested this long (docs/SPEC.md, flow A). */
         const val REPLAN_DEBOUNCE_MS = 400L
@@ -668,4 +773,11 @@ private fun RoutingException.Reason.toFailure(): RouteFailure = when (this) {
     RoutingException.Reason.NoRoute -> RouteFailure.NoRoute
     RoutingException.Reason.TooFar -> RouteFailure.TooFar
     RoutingException.Reason.Unavailable -> RouteFailure.Unavailable
+}
+
+/** The time zone a city pack names, or null for a name the phone does not know. */
+private fun zoneOf(id: String): ZoneId? = try {
+    ZoneId.of(id)
+} catch (_: DateTimeException) {
+    null
 }

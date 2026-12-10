@@ -5,6 +5,7 @@ import app.brokoli5191.umweg.core.city.SourceSpec
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.poi.Category
@@ -70,14 +71,51 @@ internal class LiveWalk(
 }
 
 /**
+ * A park around the recorded walks (core/wander/src/test/resources/live/parks.json, recorded
+ * from an Overpass mirror): a way or a relation, its rings and its tags.
+ */
+internal class RecordedPark(val type: String, val id: Long, val rings: List<List<LatLon>>, val tags: Map<String, String>) {
+    val bounds: BoundingBox = checkNotNull(BoundingBox.around(rings.flatten()))
+
+    /** The middle of [bounds], as Overpass's `out center` gives it. */
+    val center = LatLon((bounds.south + bounds.north) / 2, (bounds.west + bounds.east) / 2)
+
+    companion object {
+        fun read(file: File): List<RecordedPark> =
+            Json.parseToJsonElement(file.readText()).jsonObject.getValue("parks").jsonArray.map { e ->
+                val o = e.jsonObject
+                val (type, id) = o.getValue("id").jsonPrimitive.content.removePrefix("osm:").split('/')
+                RecordedPark(
+                    type = type,
+                    id = id.toLong(),
+                    rings = o.getValue("outlines").jsonArray.map { Polyline.decode(it.jsonPrimitive.content) },
+                    tags = o.getValue("tags").jsonObject.mapValues { it.value.jsonPrimitive.content } + ("leisure" to "park"),
+                )
+            }
+    }
+}
+
+/**
  * What the fake services of the timing harness answer with, made from a [LiveWalk] and the
  * city [pack] it lies in: the recorded places where they were (all of them, or some, by
  * [density]), sorted into the sources by the score the app gave them (an article with a
  * picture scored 1.35, a fountain 0.8, …), the trees of the recorded tree-lined stretches, and
  * more of everything up to the [density] of places and trees per cell. Deterministic for a
  * [seed].
+ *
+ * A recorded park place within [PARK_MATCH_METERS] of the middle of one of [recordedParks]
+ * becomes that park, with its ground and its opening hours; the named parks of [recordedParks]
+ * with no recorded place are added. Overpass answers with their ground if [parkGrounds], else
+ * as points at their middle.
  */
-internal class TimingCity(walk: LiveWalk, pack: CityPack, val density: Density = Density.Center, seed: Long = 1) {
+internal class TimingCity(
+    walk: LiveWalk,
+    pack: CityPack,
+    val density: Density = Density.Center,
+    seed: Long = 1,
+    recordedParks: List<RecordedPark> = emptyList(),
+    val parkGrounds: Boolean = true,
+) {
     /**
      * How full the city is: one in how many of the recorded places and stretches it has, and
      * how many places and trees a cell has in all, the recorded ones counted, where those leave
@@ -112,6 +150,9 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, val density: Density =
     val language: String = pack.languages.first()
 
     val osm = mutableListOf<OsmPlace>()
+
+    /** The parks mapped as areas. */
+    val parks = mutableListOf<RecordedPark>()
 
     /** By wiki language. */
     val articles = mutableMapOf<String, MutableList<Article>>()
@@ -162,6 +203,18 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, val density: Density =
             features.getOrPut(treeSpec.id) { mutableListOf() } += Feature(nextId++, at, properties)
         }
         val described = "description:$language"
+        val named = recordedParks.filter { it.tags["name"] != null }.sortedWith(compareBy<RecordedPark> { it.type }.thenBy { it.id })
+        val matched = mutableSetOf<RecordedPark>()
+        fun park(at: LatLon, tags: Map<String, String>) {
+            val match = named.filter { it !in matched && it.center.distanceTo(at) <= PARK_MATCH_METERS }.minByOrNull { it.center.distanceTo(at) }
+            if (match == null) {
+                osmPlace(at, tags)
+            } else {
+                matched += match
+                parks += RecordedPark(match.type, match.id, match.rings, tags + match.tags.filterKeys { it == "opening_hours" })
+                count(OSM, match.center)
+            }
+        }
 
         val kept = Random(seed * 7_919)
         for ((i, c) in walk.candidates.withIndex()) {
@@ -179,8 +232,8 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, val density: Density =
                 near(c.score, 1.125) -> article(language, name, c.position, "Q$nextId", null)
                 near(c.score, 0.9) -> article("en", name, c.position, "Q$nextId", null)
                 near(c.score, 0.8) -> osmPlace(c.position, mapOf("amenity" to "fountain", "name" to name))
-                near(c.score, 0.7) -> osmPlace(c.position, mapOf("leisure" to "park", "name" to name))
-                near(c.score, 0.875) -> osmPlace(c.position, mapOf("leisure" to "park", "name" to name, described to "A park."))
+                near(c.score, 0.7) -> park(c.position, mapOf("leisure" to "park", "name" to name))
+                near(c.score, 0.875) -> park(c.position, mapOf("leisure" to "park", "name" to name, described to "A park."))
                 near(c.score, 1.25) -> osmPlace(c.position, mapOf("tourism" to "artwork", "name" to name, described to "An artwork."))
                 c.score >= 1.45 -> osmPlace(
                     c.position,
@@ -199,6 +252,12 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, val density: Density =
         val c0 = column(points.minOf { it.lon }) - 1
         val c1 = column(points.maxOf { it.lon }) + 1
         region = BoundingBox(r0 * CELL - 90, c0 * CELL - 180, (r1 + 1) * CELL - 90, (c1 + 1) * CELL - 180)
+        for (park in named) {
+            if (park !in matched && park.center in region) {
+                parks += park
+                count(OSM, park.center)
+            }
+        }
         for (row in r0..r1) for (column in c0..c1) {
             val random = Random(seed * 1_000_003 + row * 36_000 + column)
             val cell = row * COLUMNS + column
@@ -236,6 +295,9 @@ internal class TimingCity(walk: LiveWalk, pack: CityPack, val density: Density =
         private const val COLUMNS = 36_000L
         const val OSM = "osm"
         const val ROW_SPACING_METERS = 9.0
+
+        /** As in ParkReplayTest: edits since the walks were recorded moved a park's middle a little. */
+        const val PARK_MATCH_METERS = 10.0
 
         val SPECIES = listOf("Tilia cordata", "Acer platanoides", "Platanus x hispanica", "Aesculus hippocastanum")
 

@@ -42,6 +42,36 @@ private fun PassingNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.
 @Composable
 private fun PassingRtlPreview() = NavigatePreview(Palette.Light, PreviewStates.passing)
 
+// A stop's name and the next street in scripts the hand font lacks, at the fallback font's own size: made up.
+
+@Preview(name = "passing, other scripts, paper", showBackground = true)
+@Composable
+private fun PassingScriptsPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.passingScripts)
+
+@Preview(name = "passing, other scripts, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingScriptsNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingScripts)
+
+@Preview(name = "passing, other scripts, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PassingScriptsGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingScripts)
+
+// The phone set to a language the app has no translation for, in a script the hand font lacks: the UI falls back to its
+// own language, the distance and the times are written for the phone's, at the fallback font's own size. The
+// right-to-left previews above show the same with Arabic-Indic digits.
+
+@Preview(name = "walking, paper, ru", showBackground = true, locale = "ru")
+@Composable
+private fun WalkingOtherScriptPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.walking)
+
+@Preview(name = "walking, night, ru", showBackground = true, locale = "ru", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingOtherScriptNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.walking)
+
+@Preview(name = "walking, grey, ru", showBackground = true, locale = "ru", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WalkingOtherScriptGreyPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
+
 @Preview(name = "others, moved by hand, paper", showBackground = true)
 @Composable
 private fun OthersPaperPreview() = NavigatePreview(Palette.Light, PreviewStates.others)
@@ -247,6 +277,12 @@ private object PreviewStates {
         stops = rail,
         walked = 0.37f,
         passing = stops[1],
+    )
+
+    /** Passing a stop with a Greek name (the Brightwater fountain), the next street a Hebrew one (Hollow Lane). */
+    val passingScripts = passing.copy(
+        next = UpcomingManeuver(index = 3, maneuver = turn.copy(instruction = "רחוב הולו"), distanceMeters = 120.0),
+        passing = stop(6, Category.Fountain, "Κρήνη Μπράιτγουοτερ", at = 30),
     )
 
     /** The card up and the map moved by hand: both map buttons show. */

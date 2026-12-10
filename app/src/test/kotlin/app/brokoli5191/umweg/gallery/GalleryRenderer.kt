@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -35,8 +37,19 @@ import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
-/** The two languages the app ships. */
-internal enum class GalleryLanguage(val tag: String) { English("en"), German("de") }
+/**
+ * The two languages the app ships, and English right to left (`rtl`): on a phone set to a
+ * right-to-left language the app has no translation for, it shows English in a right-to-left
+ * layout. Here its numbers and units are English too, as with Android's "Force RTL layout
+ * direction"; a phone set to Arabic or Hebrew writes them in its own language. The direction is
+ * given to Compose directly: Android takes a window's direction from its locale, and English
+ * is left to right.
+ */
+internal enum class GalleryLanguage(val tag: String, val qualifiers: String, val direction: LayoutDirection = LayoutDirection.Ltr) {
+    English("en", "en"),
+    German("de", "de"),
+    RightToLeft("rtl", "en", LayoutDirection.Rtl),
+}
 
 /** The phones: a typical one, a small one and the typical one on its side, in dp. */
 internal enum class GallerySize(val token: String, val widthDp: Int, val heightDp: Int) {
@@ -62,8 +75,11 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
     /** UMWEG_GALLERY_ONLY, a regular expression for `<screen>-<state>`: draws only those, for trying a change. */
     private val only = System.getenv("UMWEG_GALLERY_ONLY")?.takeIf { it.isNotBlank() }?.toRegex()
 
-    /** UMWEG_GALLERY_QUICK=1: only English, light, font 1.0, on the phone, for trying a change. */
+    /** UMWEG_GALLERY_QUICK=1: only light, font 1.0, on the phone, and English unless [languages] says otherwise, for trying a change. */
     private val quick = System.getenv("UMWEG_GALLERY_QUICK") == "1"
+
+    /** UMWEG_GALLERY_LANG, the [GalleryLanguage] tags to draw, separated by commas (`de,rtl`); all of them by default. */
+    private val languages = System.getenv("UMWEG_GALLERY_LANG")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
 
     /** The files written, by name. */
     val written = mutableListOf<String>()
@@ -88,14 +104,18 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         if (only != null && !only.matches("$screen-$state")) return
         for (language in GalleryLanguage.entries) for (palette in Palette.entries) for (scale in listOf(1f, 2f)) for (size in GallerySize.entries) {
             if (size == GallerySize.PhoneLand && !landscape) continue
-            if (quick && (language != GalleryLanguage.English || palette != Palette.Light || scale != 1f || size != GallerySize.Phone)) continue
+            if (languages?.contains(language.tag) == false || (languages == null && quick && language != GalleryLanguage.English)) continue
+            // Right to left moves things and turns text, it does not change a colour: the light look is enough.
+            if (language == GalleryLanguage.RightToLeft && palette != Palette.Light) continue
+            if (quick && (palette != Palette.Light || scale != 1f || size != GallerySize.Phone)) continue
             val look = Look(language, palette, scale, size)
             draw(screen, state, look, size.token, size.heightDp, inspection, prepare, content)
             if (tall && size != GallerySize.PhoneLand) draw(screen, state, look, size.token + "tall", TALL_DP, inspection, prepare, content)
         }
     }
 
-    private fun draw(
+    /** One picture of one [look]; [render] draws the matrix with it. */
+    internal fun draw(
         screen: String,
         state: String,
         look: Look,
@@ -108,28 +128,27 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         // Dark and grey are both night mode, as in the app (UmwegActivity).
         val night = if (look.palette.colors.isDark) "night" else "notnight"
         val orientation = if (look.size.widthDp > heightDp) "land" else "port"
-        RuntimeEnvironment.setQualifiers("${look.language.tag}-w${look.size.widthDp}dp-h${heightDp}dp-$orientation-$night-xhdpi")
+        RuntimeEnvironment.setQualifiers("${look.language.qualifiers}-w${look.size.widthDp}dp-h${heightDp}dp-$orientation-$night-xhdpi")
         RuntimeEnvironment.setFontScale(look.fontScale)
         prepare()
+        // A phone's status bar and gesture bar, empty: the screens keep clear of them.
+        giveWindowsTheBars()
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         activity.enableEdgeToEdge()
-        // A phone's status bar and gesture bar, empty: the screens keep clear of them. They are
-        // there before the first frame, as on a phone, so that nothing is measured without them.
-        val density = app.resources.displayMetrics.density
-        val bars = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (STATUS_BAR * density).toInt(), 0, 0))
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (GESTURE_BAR * density).toInt()))
-            .build()
-        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
         activity.setContent {
             val standIn: @Composable (PaddingValues) -> Unit = { MapStandIn(look.palette) }
-            CompositionLocalProvider(LocalInspectionMode provides inspection, LocalMapStandIn provides standIn) {
+            CompositionLocalProvider(
+                LocalInspectionMode provides inspection,
+                LocalMapStandIn provides standIn,
+                LocalLayoutDirection provides look.language.direction,
+            ) {
                 UmwegTheme(look.palette) { content() }
             }
         }
-        // And again with the content in place: it takes them from the window when it is attached.
-        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
+        // The activity's window has had its first traversal; the content, composed since, takes its
+        // first insets from the window as it attaches. Nothing is measured without the bars.
+        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, WindowInsetsCompat.Builder().build())
         settle(activity)
         val shot = capture(activity)
         controller.pause().stop().destroy()
@@ -138,6 +157,45 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         out.resolve(name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         shot.recycle()
         written += name
+    }
+
+    /**
+     * Every window of the process, the activity's and those opened over it, answers each dispatch of
+     * insets with what a phone gives it. Robolectric dispatches insets of its own on a window's first
+     * traversal, none at all, after any dispatch made before it; a window is therefore not given the
+     * bars once but asked for them whenever it is told its insets, so no frame timing is involved.
+     *
+     * What a phone gives, from the window's own parameters (read when the insets are dispatched):
+     * a window that does not fit the system windows ([WindowManager.LayoutParams.getFitInsetsTypes]
+     * has a bar) is laid out between the bars and sees none: Compose's `Dialog`, which also floats in
+     * the middle of the screen. A window that does not fit and fills the screen, as the activity under
+     * `enableEdgeToEdge` and material3's `ModalBottomSheet` (its own window, `decorFitsSystemWindows`
+     * off) do, lies under both bars and sees both in full: 24 dp on top, 16 dp at the bottom. (Probed
+     * with these libraries: the dialog's window has fit types 519, the sheet's and the activity's 0.)
+     *
+     * The windows are met as they are added: the list the window manager keeps of them is replaced
+     * by one that lets the bars in before the first traversal.
+     */
+    private fun giveWindowsTheBars() {
+        val global = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+        val field = global.javaClass.getDeclaredField("mViews").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val views = field.get(global) as ArrayList<View>
+        if (views is BarsGivingViews) return
+        field.set(global, BarsGivingViews(views))
+    }
+
+    /** The window manager's list of window roots; it sees each one before the window is traversed. */
+    private class BarsGivingViews(from: Collection<View>) : ArrayList<View>(from) {
+        override fun add(element: View): Boolean {
+            ViewCompat.setOnApplyWindowInsetsListener(element, ::barsFor)
+            return super.add(element)
+        }
+
+        override fun add(index: Int, element: View) {
+            ViewCompat.setOnApplyWindowInsetsListener(element, ::barsFor)
+            super.add(index, element)
+        }
     }
 
     /**
@@ -201,7 +259,7 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         return (field.get(global) as List<View>).toList()
     }
 
-    private companion object {
+    internal companion object {
         /** dp. */
         const val STATUS_BAR = 24f
         const val GESTURE_BAR = 16f
@@ -239,4 +297,18 @@ private fun MapStandIn(palette: Palette) {
             y += step
         }
     }
+}
+
+/** What a phone's windows see of its bars; see [GalleryRenderer]. */
+private fun barsFor(window: View, insets: WindowInsetsCompat): WindowInsetsCompat {
+    val params = window.layoutParams as? WindowManager.LayoutParams ?: return insets
+    val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+    val fits = params.fitInsetsTypes and bars != 0
+    val fillsScreen = params.width == WindowManager.LayoutParams.MATCH_PARENT && params.height == WindowManager.LayoutParams.MATCH_PARENT
+    if (fits || !fillsScreen) return ViewCompat.onApplyWindowInsets(window, insets)
+    val density = window.resources.displayMetrics.density
+    return WindowInsetsCompat.Builder()
+        .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (GalleryRenderer.STATUS_BAR * density).toInt(), 0, 0))
+        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (GalleryRenderer.GESTURE_BAR * density).toInt()))
+        .build()
 }

@@ -45,13 +45,14 @@ import kotlin.math.min
  * nothing about what it marks in every wiki is [Poi.enrichOnly].
  *
  * @param apiUrl the action API of a wiki, with `%s` for the language code.
- * @param pacer shared with every other client of Wikimedia's action API in the app.
+ * @param pacer the one every other client of Wikimedia's action API in the app is given too.
+ *   There is no default, so that no client gets a pacer of its own by being left without one.
  */
 class WikipediaPoiSource(
     private val client: Call.Factory,
     private val apiUrl: String = DEFAULT_API,
     private val limit: Int = MAX_LIMIT,
-    private val pacer: WikimediaPacer = WikimediaPacer(),
+    private val pacer: WikimediaPacer,
 ) : PoiSource {
     override val id = "wikipedia"
 
@@ -134,14 +135,15 @@ class WikipediaPoiSource(
  * license and author of its picture. The article is the one in the first of the languages that
  * has one; for a place in another language than the app's, Wikidata names it.
  *
- * @param pacer shared with every other client of Wikimedia's action API in the app.
+ * @param pacer the one every other client of Wikimedia's action API in the app is given too.
+ *   There is no default, so that no client gets a pacer of its own by being left without one.
  */
 class WikipediaDetails(
     private val client: Call.Factory,
     private val apiUrl: String = WikipediaPoiSource.DEFAULT_API,
     private val wikidataUrl: String = WIKIDATA_API,
     private val commonsUrl: String = COMMONS_API,
-    private val pacer: WikimediaPacer = WikimediaPacer(),
+    private val pacer: WikimediaPacer,
 ) {
     /**
      * [poi] with its text and image filled in where the article or the image file has them;

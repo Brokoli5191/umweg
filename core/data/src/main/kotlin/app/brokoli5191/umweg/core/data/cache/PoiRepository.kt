@@ -5,6 +5,7 @@ import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.Details
+import app.brokoli5191.umweg.core.data.poi.LoadFailure
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -175,9 +176,14 @@ class PoiRepository internal constructor(
 
     /**
      * One load of a source: what its requests share. [tooBig] says whether the server has found
-     * a block of it too big, and [failed] whether one of its requests has failed; both are set
-     * while that request still holds its turn at the [gate], which lets [parallelRequests]
-     * requests run at once, so a request that gets its turn after them sees them.
+     * a block of it too big, and [failed] whether one of its requests has failed or an answer
+     * could not be stored. A too-big block or a failed request is noted while that request still
+     * holds its turn at the [gate], which lets [parallelRequests] requests run at once, so a
+     * request that gets its turn later sees it. An answer that could not be stored is noted only
+     * after the turn: another request may get its turn in between and go out, and only the
+     * load's cancellation stops it. [failure] carries [failed] into the context of the load's
+     * requests, for a wiki request, which waits for a turn at the Wikimedia pacer too and looks
+     * at it again once it has that turn ([LoadFailure]).
      */
     private class Load(
         val source: PoiSource,
@@ -190,8 +196,9 @@ class PoiRepository internal constructor(
         @Volatile
         var tooBig = false
 
-        @Volatile
-        var failed = false
+        val failure = LoadFailure()
+
+        var failed by failure::failed
     }
 
     /**
@@ -200,7 +207,7 @@ class PoiRepository internal constructor(
      * cancels the load, as it would without the coroutines in between.
      */
     private suspend fun fetchAll(load: Load, blocks: List<Cells.Block>, retry: Boolean) {
-        coroutineScope { blocks.map { block -> async(CallTimes(ticker)) { fetch(load, block, retry) } }.awaitAll() }
+        coroutineScope { blocks.map { block -> async(CallTimes(ticker) + load.failure) { fetch(load, block, retry) } }.awaitAll() }
     }
 
     /**
@@ -275,8 +282,14 @@ class PoiRepository internal constructor(
         return ((matched + returned - 1) / returned).coerceAtLeast(4)
     }
 
+    /**
+     * What is cached for [key] in [box]: the places there, and the parks whose ground reaches into
+     * it, wherever their position lies (a park that closes keeps a walk out of all its ground).
+     */
     private suspend fun read(key: String, box: BoundingBox): PoiBatch = PoiBatch(
-        places = dao.places(key, box.south, box.west, box.north, box.east).mapNotNull { decode(it) },
+        places = (dao.places(key, box.south, box.west, box.north, box.east) + dao.parks(key, box.south, box.west, box.north, box.east))
+            .mapNotNull { decode(it) }
+            .distinctBy { it.id },
         trees = dao.trees(key, box.south, box.west, box.north, box.east).map { TreePoint(it.id, LatLon(it.lat, it.lon), it.species) },
     )
 
@@ -304,7 +317,8 @@ class PoiRepository internal constructor(
     suspend fun purge(olderThan: Duration) = dao.purge(clock() - olderThan.inWholeMilliseconds)
 
     private fun placeRows(key: String, places: List<Poi>, now: Long) = places.map {
-        PlaceRow(key, it.id, it.position.lat, it.position.lon, json.encodeToString(Poi.serializer(), it), now)
+        val ground = it.park?.let { park -> BoundingBox.around(park.rings.flatten()) }
+        PlaceRow(key, it.id, it.position.lat, it.position.lon, json.encodeToString(Poi.serializer(), it), now, ground?.south, ground?.west, ground?.north, ground?.east)
     }
 
     private fun treeRows(key: String, trees: List<TreePoint>, now: Long) = trees.map {

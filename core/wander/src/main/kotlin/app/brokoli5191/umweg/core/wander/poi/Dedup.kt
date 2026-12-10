@@ -12,8 +12,8 @@ import kotlin.math.floor
  * [nameRadiusMeters]. Two stumbling stones never merge by name: each stands for one person, and
  * stones of people with the same or a similar name at one address stay apart. A stone is
  * never merged with a place that is not one (a plaque for the same person). The one with the higher [score], taken without its article, stays; it
- * takes over what it lacks from the others (name, item, picture, text), each with its own
- * credit, and of two articles the one with which it scores higher. A record that is
+ * takes over what it lacks from the others (name, item, picture, text, the ground of a
+ * park), each with its own credit, and of two articles the one with which it scores higher. A record that is
  * [Poi.enrichOnly] never stays as the base and is dropped unless it merges into a place.
  */
 fun dedupe(
@@ -123,6 +123,7 @@ private fun Poi.absorb(other: Poi, score: (Poi) -> Double): Poi = copy(
     image = image ?: other.image,
     text = betterText(other),
     year = year ?: other.year,
+    park = park ?: other.park,
 )
 
 /**

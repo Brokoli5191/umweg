@@ -106,6 +106,17 @@ class DedupTest {
         assertNull(other.text?.credit)
     }
 
+    /** An article about a park beats the park on the map, and takes its ground: the walk still goes into the park. */
+    @Test
+    fun theWinnerTakesTheGroundOfAPark() {
+        val ground = ParkArea(listOf("_c`|@_c`|@_ibE?"), "Mo-Su 06:00-21:00")
+        val osm = place("osm:way/9", "Augarten", wikidata = "Q699540").copy(category = Category.Park, park = ground)
+        val wiki = place("wikipedia:de:9", "Augarten", at = north(80.0), wikidata = "Q699540", source = SourceKind.Wikipedia, article = Article("de", "Augarten"))
+        val kept = dedupe(listOf(osm, wiki), scores("wikipedia:de:9", "osm:way/9")).single()
+        assertEquals("wikipedia:de:9", kept.id)
+        assertEquals(ground, kept.park)
+    }
+
     @Test
     fun anUnnamedWinnerTakesTheName() {
         val unnamed = place("osm:node/5", null, wikidata = "Q1")

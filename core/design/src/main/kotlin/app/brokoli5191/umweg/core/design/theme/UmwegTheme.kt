@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalLayoutDirection
 import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.font.UiFont
 import app.brokoli5191.umweg.core.design.text.uiScriptCode
@@ -35,7 +36,8 @@ fun UmwegTheme(
     val colors = palette.colors
     val font = HandFont.forScript(uiScriptCode())
     val colorScheme = remember(colors) { colors.toColorScheme() }
-    val typography = remember(font) { umwegTypography(font) }
+    val layoutDirection = LocalLayoutDirection.current
+    val typography = remember(font, layoutDirection) { umwegTypography(font, layoutDirection) }
     CompositionLocalProvider(
         LocalUmwegColors provides colors,
         LocalUiFont provides font,

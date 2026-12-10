@@ -40,6 +40,21 @@ class SelectionTest {
     }
 
     @Test
+    fun eachWaypointAddsWhatTheRoutersWalkAddsThere() {
+        val allowing = Estimator(start, end, baselineMeters = 1_250.0, circuity = 1.25, waypointMeters = 75.0)
+        val place = point("p", 300.0, 200.0)
+        assertEquals(estimator.cheapestInsertion(emptyList(), place).added + 75.0, allowing.cheapestInsertion(emptyList(), place).added, 1e-9)
+        // A stretch has two waypoints, its ends.
+        val stretch = Candidate(
+            Poi("s", Category.Tree, at(500.0, 20.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+            ends = at(600.0, 20.0) to at(400.0, 20.0),
+        )
+        val visits = estimator.cheapestInsertion(emptyList(), place).into(emptyList()).let { estimator.cheapestInsertion(it, stretch).into(it) }
+        assertEquals(estimator.total(visits) + 3 * 75.0, allowing.total(visits), 1e-9)
+        assertEquals(1_250.0, allowing.total(emptyList()), 1e-9)
+    }
+
+    @Test
     fun theGreedyStopsAtTheBudgetAndAtEightStops() {
         val onTheWay = (1..12).map { point("p$it", it * 75.0, 5.0) }
         assertEquals(WanderPlanner.MAX_STOPS, select(onTheWay, estimator, 2_000.0, { 1.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS).size)
@@ -88,6 +103,22 @@ class SelectionTest {
         val off = point("off", 500.0, 150.0)
         // 55 m for a 1.3 against 0 m for a 1.0: the old floor of 10 m picked the one on the way.
         assertEquals("off", best(onTheWay, off, score = { if (it.id == "off") 1.3 else 1.0 }))
+    }
+
+    /**
+     * The floor is held against what the straight lines add, and a waypoint's 75 m come on top:
+     * 200 m extra allowed for two stops make a floor of 100 m. By straight lines "a" adds nothing
+     * and "b" 55 m, both within the floor, so they tie and the one farther out wins; with the 75 m
+     * of its waypoint each, only one fits. Held against the 75 m too, "b" would cost 130 m and
+     * "a" 100 m, and the walk would keep to the way.
+     */
+    @Test
+    fun theFloorIsHeldAgainstTheStraightLinesAndTheWaypointsComeOnTop() {
+        val allowing = Estimator(start, end, baselineMeters = 1_250.0, circuity = 1.25, waypointMeters = 75.0)
+        val onTheWay = point("a", 500.0, 5.0)
+        val off = point("b", 500.0, 150.0)
+        val picked = select(listOf(onTheWay, off), allowing, 1_450.0, { 1.0 }, 2, WanderPlanner.MAX_WAYPOINTS)
+        assertEquals(listOf("b"), picked.map { it.candidate.poi.id })
     }
 
     @Test

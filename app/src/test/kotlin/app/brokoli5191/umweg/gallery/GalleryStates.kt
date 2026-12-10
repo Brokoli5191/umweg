@@ -21,6 +21,7 @@ import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.STONE_GROUP
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.route.Maneuver
@@ -52,8 +53,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 // The content of the gallery: made-up places with long German names, a long place text, a
-// picture that is a placeholder, many stops. Built from the screens' public state types only,
-// so a change inside a screen does not break it; a change to a state type does, on purpose.
+// picture that is a placeholder, many stops. The one exception is `plaque`, which is a real place
+// (OpenStreetMap node 9233234967, with its tags as they are): the owner's own case, a title that
+// wraps over an inscription in two scripts, belongs in the gallery as it is. Built from the
+// screens' public state types only, so a change inside a screen does not break it; a change to a
+// state type does, on purpose.
 
 /** Places, stops and routes shared by the plan and walk screens. */
 internal object GalleryWorld {
@@ -75,6 +79,18 @@ internal object GalleryWorld {
     )
 
     val start = Place("gallery:start", "Hauptbahnhof Elmwyn, Gleis 3 bis 9", listOf("Bahnhofsvorplatz 1"), here)
+
+    /**
+     * One made-up name, Kelmarin, in several scripts the hand font lacks (Greek, Hebrew, Thai,
+     * Devanagari) and once in Latin with signs it lacks: what a search typed in Greek could find.
+     */
+    val scriptSuggestions = listOf(
+        Place("gallery:scripts:1", "Πλατεία Κελμαρίνης", listOf("Οδός Βάλτου 12", "Κελμαρίνη"), LatLon(47.011, 9.021)),
+        Place("gallery:scripts:2", "גן קלמרין", listOf("רחוב הערבה 4", "קלמרין"), LatLon(47.012, 9.022)),
+        Place("gallery:scripts:3", "สวนเคลมาริน", listOf("ซอย 3", "เคลมาริน"), LatLon(47.013, 9.023)),
+        Place("gallery:scripts:4", "केलमारिन बाग़", listOf("गली 7", "केलमारिन"), LatLon(47.014, 9.024)),
+        Place("gallery:scripts:5", "Kelmarin-Hof 💧", listOf("Ufer № 5 {Nord}", "Kelmarin"), LatLon(47.015, 9.025)),
+    )
 
     /** A wavy direct walk of about 3.4 km. */
     val direct: List<LatLon> = List(60) { i ->
@@ -117,6 +133,44 @@ internal object GalleryWorld {
         image = picture,
     )
 
+    /**
+     * A memorial with a two-line title and a plaque's inscription: a Hebrew paragraph and then the
+     * German lines as the plaque breaks them (a newline, with a space before it), and a picture.
+     * The tags are those of OpenStreetMap node 9233234967.
+     */
+    val plaque = Poi(
+        id = "gallery:plaque",
+        category = Category.Historic,
+        position = detourPath[36],
+        attribution = osm,
+        name = "Vereinssynagoge Kluckygasse",
+        text = Text(
+            "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des \n" +
+                "Architekten Jakob Gartner \nerbaute Synagoge, \nzerstört in der \"Reichskristallnacht\" \nam 10.November 1938.",
+            inscription = true,
+        ),
+        image = picture,
+        year = 1988,
+    )
+
+    /**
+     * A plaque whose inscription is a list of names, one per row: the flow cannot tell it from a
+     * sentence. All made up: a place (Tarnwick) that is not one, and founders of a society that
+     * never was.
+     */
+    val nameList = plaque.copy(
+        id = "gallery:names",
+        name = "Gründerdenkmal der Brunnengenossenschaft Tarnwick-Quillmere",
+        text = Text(
+            "Zur Erinnerung an die Gründer\n1887 – 1912\nAdele Brunnhuber\nBertold Eisenreich\nClara Feuchtwanger\nDavid Grünspan\nEmma Kornfeld\n" +
+                "Friedrich Löwensohn\nGisela Morgenthau\n\nSie haben das Wasser in die Stadt gebracht, und wir danken ihnen.",
+            language = "de",
+            inscription = true,
+        ),
+        image = null,
+        year = null,
+    )
+
     val withoutPicture = fountain.copy(id = "gallery:no-picture", image = null, name = "Dreifaltigkeitssäule")
 
     val withoutText = fountain.copy(id = "gallery:no-text", text = null, name = "Quillgate Tower", category = Category.Historic)
@@ -131,13 +185,31 @@ internal object GalleryWorld {
         name = "Elmwyn Steps",
     )
 
+    /**
+     * A memorial whose inscription is in two scripts, a Hebrew sentence and then German lines, as
+     * OpenStreetMap has it for a plaque (node 9233234967; © OpenStreetMap contributors, ODbL):
+     * each paragraph runs in its own direction.
+     */
+    val twoScripts = Poi(
+        id = "gallery:two-scripts",
+        category = Category.Historic,
+        position = detourPath[36],
+        attribution = osm,
+        name = "Vereinssynagoge Kluckygasse",
+        text = Text(
+            "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des \n" +
+                "Architekten Jakob Gartner \nerbaute Synagoge, \nzerstört in der \"Reichskristallnacht\" \nam 10.November 1938.",
+            inscription = true,
+        ),
+    )
+
     /** The stumbling stones at one address, taken together as one place: [count] made-up names. */
     fun stones(count: Int): Poi = Poi(
         id = "gallery:stones:$count",
         category = Category.Historic,
         position = detourPath[44],
         attribution = osm,
-        group = "stolperstein",
+        group = STONE_GROUP,
         members = List(count) { i -> Member("gallery:stone:$count:$i", stoneNames[i % stoneNames.size]) },
     )
 
@@ -192,6 +264,13 @@ internal object GalleryPlan {
             suggestionsFor = "Bürger",
             locationAccess = LocationAccess.Granted,
         ),
+        "typing-results-scripts" to PlanUiState(
+            destinationQuery = "Κελμ",
+            editing = PlanField.Destination,
+            suggestions = w.scriptSuggestions,
+            suggestionsFor = "Κελμ",
+            locationAccess = LocationAccess.Granted,
+        ),
         "typing-searching" to PlanUiState(destinationQuery = "Bürger", editing = PlanField.Destination, search = SearchStatus.Searching, locationAccess = LocationAccess.Granted),
         "typing-no-results" to PlanUiState(
             destinationQuery = "Xyzzyplatz",
@@ -211,7 +290,12 @@ internal object GalleryPlan {
         "detour-3" to detour(3, w.stops(7)),
         "detour-4" to detour(4, w.stops(9)),
         "detour-many-stops" to many.copy(detourStop = 4, stops = w.stops(24)),
-        "replanning" to detour(4, w.stops(7)).copy(replanning = true),
+        // The last walk's numbers, faded; on the map, only the direct walk, dashed.
+        "replanning" to detour(4, emptyList()).copy(replanning = true),
+        "replanning-direct" to picked.copy(route = ready(), detourStop = 3, replanning = true, baseline = w.direct),
+        "replan-failed" to detour(4, emptyList()).copy(route = RouteState.Failed(RouteFailure.Unavailable)),
+        // Tried again, or the slider moved, after that: the walk is being planned, the direct walk stays.
+        "replan-after-failure" to detour(4, emptyList()).copy(route = RouteState.Planning),
         "failed-offline" to picked.copy(route = RouteState.Failed(RouteFailure.Unavailable)),
         "failed-no-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.NotGranted, route = RouteState.Failed(RouteFailure.NoStart)),
         "failed-rough-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.Approximate, route = RouteState.Failed(RouteFailure.RoughStart)),
@@ -233,11 +317,16 @@ internal object GalleryPlan {
         ),
         "start-picked" to picked.copy(startFieldShown = true, startQuery = w.start.name, start = w.start, position = null, route = ready()),
         "stop-sheet" to many.copy(selected = w.fountain, stops = many.stops + w.fountain),
+        "stop-sheet-inscription" to many.copy(selected = w.plaque, stops = many.stops + w.plaque),
+        "stop-sheet-inscription-names" to many.copy(selected = w.nameList, stops = many.stops + w.nameList),
         "stop-sheet-no-picture" to many.copy(selected = w.withoutPicture, stops = many.stops + w.withoutPicture),
         "stop-sheet-no-text" to many.copy(selected = w.withoutText, stops = many.stops + w.withoutText),
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
+        "stop-sheet-two-scripts" to many.copy(selected = w.twoScripts, stops = many.stops + w.twoScripts),
         "stop-sheet-bare" to many.copy(selected = w.bare, stops = many.stops + w.bare),
         "stop-sheet-loading" to many.copy(selected = w.bare, selectedLoading = true, stops = many.stops + w.bare),
+        // A stone's sheet opens from the stone on the route, drawn on the map (never a stop).
+        "stop-sheet-stones" to many.copy(selected = w.stones(3), stones = listOf(w.stones(3))),
     )
 
     val actions = object : PlanActions {
@@ -313,6 +402,13 @@ internal object GalleryWalk {
         "passing-no-picture" to walking.copy(walked = 0.6f, passing = stops[2]),
         "passing-unnamed" to walking.copy(passing = stops[0]),
         "passing-long-name" to walking.copy(walked = 0.85f, passing = stops[3]),
+        // A made-up stop with a Greek name ("Kelmarin fountain"), the next street a made-up Hebrew one ("Kelmarin Street").
+        "passing-scripts" to walking.copy(
+            position = Fix(path[29], bearing = 60f, accuracyMeters = 5f),
+            walked = 0.37f,
+            passing = stop(6, Category.Fountain, "Κρήνη της Κελμαρίνης", at = 30),
+            next = UpcomingManeuver(index = 3, maneuver = turn.copy(instruction = "רחוב קלמרין"), distanceMeters = 120.0),
+        ),
         "others-moved-by-hand" to walking.copy(showOthers = true, following = false, others = others),
         "waiting-for-position" to walking.copy(position = null, next = null, walked = 0f, stops = rail.map { it.copy(reached = false) }, remainingMeters = 4_390.0, remainingSeconds = 3_190.0),
         "rerouting" to walking.copy(rerouting = true),
@@ -329,6 +425,7 @@ internal object GalleryWalk {
         "arrived" to NavigateUiState(route = path, destination = w.there, arrived = true, reachedCount = 4),
         "arrived-no-stops" to NavigateUiState(route = path, destination = w.there, arrived = true, reachedCount = 0),
         "stop-sheet" to walking.copy(selected = stops[1]),
+        "stop-sheet-inscription" to walking.copy(selected = w.plaque),
         "stop-sheet-no-picture" to walking.copy(selected = w.withoutPicture),
         "stop-sheet-no-text" to walking.copy(selected = w.withoutText),
         "stop-sheet-bare" to walking.copy(selected = w.bare),

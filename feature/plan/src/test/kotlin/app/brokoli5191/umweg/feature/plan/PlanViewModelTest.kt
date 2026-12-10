@@ -7,23 +7,29 @@ import app.brokoli5191.umweg.core.data.location.LocationReadiness
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.nav.RouteTracker
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.io.IOException
+import java.time.Clock
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -35,9 +41,12 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -54,6 +63,11 @@ class PlanViewModelTest {
     /** The elapsed-realtime clock of the view model, in milliseconds. */
     private var now = 0L
 
+    /** The phone's clock: a Monday morning, the phone in a time zone without summer time. */
+    private var clock = at(LocalDateTime.of(2026, 12, 7, 10, 0))
+
+    private fun at(time: LocalDateTime) = Clock.fixed(time.toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -65,7 +79,7 @@ class PlanViewModelTest {
      * main dispatcher, so a test lets it run ([runCurrent]) before reading it.
      */
     private fun TestScope.viewModel(saved: SavedStateHandle = SavedStateHandle(), compute: CoroutineDispatcher = dispatcher): PlanViewModel {
-        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = compute, saved = saved, elapsedRealtime = { now })
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = compute, saved = saved, elapsedRealtime = { now }, clock = clock)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()
         return vm
@@ -576,6 +590,371 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun theRoutesAreCountedUnderATokenOfTheViewModel() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        val token = vm.state.value.routeToken
+        planned(vm)
+        vm.onNewPlan()
+        planned(vm)
+        assertEquals(2, vm.state.value.routeRevision)
+        assertEquals(token, vm.state.value.routeToken)
+        // One made again (after the process ended, say) counts from the start under another.
+        assertNotEquals(token, viewModel().state.value.routeToken)
+    }
+
+    // What the map is given while a walk is planned again, and around it (see PlanOverlayTest).
+
+    @Test
+    fun aReplanTakesTheWalkAndItsStopsOffTheMapAndShowsTheDirectWalk() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        val last = vm.state.value
+        assertEquals(listOf("osm:statue"), last.stops.map { it.id })
+
+        vm.onDetourChange(3)
+        runCurrent()
+        val replanning = vm.state.value
+        assertTrue(replanning.replanning)
+        // The numbers stay, for the faded summary; the stops leave at once; the direct walk shows, dashed.
+        assertEquals(last.route, replanning.route)
+        assertEquals(emptyList<String>(), replanning.stops.map { it.id })
+        assertEquals(listOf(Here, There), replanning.baseline)
+        assertEquals(last.routeRevision, replanning.routeRevision)
+
+        advanceUntilIdle()
+        assertFalse(vm.state.value.replanning)
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(last.routeRevision + 1, vm.state.value.routeRevision)
+    }
+
+    @Test
+    fun aReplanOfTheDirectWalkShowsItDashedToo() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        planned(vm)
+        // Nothing to visit: the direct walk itself, solid, with no dashed line under it.
+        assertTrue(vm.state.value.baseline.isEmpty())
+
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        assertEquals(listOf(Here, There), vm.state.value.baseline)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.baseline.isEmpty())
+    }
+
+    @Test
+    fun aFailedReplanLeavesTheDirectWalkDashedWithoutARouteOrStops() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        router.answer = { waypoints ->
+            if (waypoints.size > 2) throw RoutingException(RoutingException.Reason.Unavailable, "offline")
+            walked(waypoints)
+        }
+        vm.onDetourChange(3)
+        advanceUntilIdle()
+        val failed = vm.state.value
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), failed.route)
+        assertFalse(failed.replanning)
+        assertTrue(failed.stops.isEmpty())
+        assertEquals(listOf(Here, There), failed.baseline)
+    }
+
+    @Test
+    fun aFailedWalkTriedAgainIsPlannedAgainWhileTheDirectWalkStaysDashed() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        // The router stops answering: the slider's walk fails, the direct walk stays, dashed.
+        router.answer = { throw RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        vm.onDetourChange(3)
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertTrue(canRetry(vm.state.value))
+        val revision = vm.state.value.routeRevision
+        val direct = router.requests.count { it.size == 2 }
+
+        // Tried again while it is still down: only the walk is planned again. There are no numbers
+        // to keep: the summary says the walk is being planned, and the direct walk never leaves the map.
+        places.findMillis = 1_000
+        val seen = mutableListOf<PlanUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { seen += it } }
+        vm.onRetry()
+        runCurrent()
+        assertEquals(listOf(Here, There), vm.state.value.baseline)
+        assertEquals(RouteState.Planning, vm.state.value.route)
+        advanceUntilIdle()
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertEquals("states without the direct walk", 0, seen.count { it.baseline != listOf(Here, There) })
+        assertEquals("the direct walk asked for again", direct, router.requests.count { it.size == 2 })
+
+        // Once the router answers, the walk comes, a new route.
+        router.answer = ::walked
+        places.findMillis = 0
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(revision + 1, vm.state.value.routeRevision)
+        assertEquals("the direct walk asked for again", direct, router.requests.count { it.size == 2 })
+    }
+
+    @Test
+    fun theSliderMovedAfterAFailedWalkSaysAtOnceThatTheWalkIsPlanned() = runTest(dispatcher) {
+        router.answer = { waypoints ->
+            if (waypoints.size > 2) throw RoutingException(RoutingException.Reason.Unavailable, "offline")
+            walked(waypoints)
+        }
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+
+        vm.onDetourChange(3)
+        runCurrent()
+        // As for a retry: the failure gives way while the walk is planned again, the direct walk stays.
+        assertEquals(RouteState.Planning, vm.state.value.route)
+        assertEquals(listOf(Here, There), vm.state.value.baseline)
+        router.answer = ::walked
+        advanceUntilIdle()
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun aFailedDirectWalkTriedAgainIsPlannedFromTheStart() = runTest(dispatcher) {
+        router.answer = { throw RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(RouteState.Failed(RouteFailure.Unavailable), vm.state.value.route)
+        assertTrue(vm.state.value.baseline.isEmpty())
+        assertTrue(canRetry(vm.state.value))
+
+        router.answer = ::walked
+        router.requests.clear()
+        vm.onRetry()
+        advanceUntilIdle()
+        // The direct walk first, then the walk through the stops.
+        assertEquals(listOf(listOf(Here, There)), router.requests.take(1).map { waypoints -> waypoints.map { it.position } })
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    @Test
+    fun theSliderMovedAgainBeforeTheWalkCameKeepsTheMapClearUntilTheLastOneComes() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        val first = vm.state.value
+        places.findMillis = 1_000
+        vm.onDetourChange(3)
+        advanceTimeBy(PlanViewModel.REPLAN_DEBOUNCE_MS + 500)
+        // The places for 50 % are on their way when the slider moves on.
+        vm.onDetourChange(4)
+        runCurrent()
+        val waiting = vm.state.value
+        assertTrue(waiting.replanning)
+        assertEquals(emptyList<String>(), waiting.stops.map { it.id })
+        assertEquals(listOf(Here, There), waiting.baseline)
+        assertEquals(first.routeRevision, waiting.routeRevision)
+
+        advanceUntilIdle()
+        // One route has come, the last one asked for.
+        assertEquals(first.routeRevision + 1, vm.state.value.routeRevision)
+        assertFalse(vm.state.value.replanning)
+        assertEquals(4, vm.state.value.detourStop)
+    }
+
+    @Test
+    fun aNewDestinationWhileReplanningNeverBringsTheLastWalkBack() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue)
+        val vm = viewModel()
+        planned(vm)
+        val last = vm.state.value.route
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+
+        // Every state, as a screen collecting them would get it: none may say the last walk is
+        // there again, which the map would draw at once (its revision was drawn in before).
+        val seen = mutableListOf<PlanUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { seen += it } }
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Zoo", LatLon(48.215, 16.36)))
+        advanceUntilIdle()
+        assertEquals("states with the last walk back on the map", 0, seen.count { it.route == last && !it.replanning })
+        val ready = vm.state.value.route as RouteState.Ready
+        assertEquals(LatLon(48.215, 16.36), ready.route.path.last())
+    }
+
+    // The stumbling stones on the route: drawn and opened like stops, never stops themselves.
+
+    /** A stumbling stone at its own address, as Overpass reads one. */
+    private fun stone(id: String, position: LatLon) = poi(id, Category.Historic, position, name = null).copy(group = "stolperstein|gasse|$id")
+
+    /** On the direct walk, a quarter of the way: on every route of these tests. */
+    private val stoneOnTheWay = stone("osm:stone-on", LatLon(48.2025, 16.3725))
+
+    /** Among the places the walk is chosen from, a few hundred metres from it. */
+    private val stoneOffTheWay = stone("osm:stone-off", LatLon(48.2025, 16.3775))
+
+    /** Plans the walk to [There] with [compute] run by hand: the main thread and the worker by turns, until the walk is there. */
+    private fun TestScope.plannedWith(vm: PlanViewModel, worker: TestCoroutineScheduler) {
+        vm.onLocationAccessChecked(LocationAccess.Granted)
+        location.current = Fix(Here, bearing = null, accuracyMeters = 10f)
+        vm.onEditingChange(PlanField.Destination)
+        vm.onPlacePicked(place("Fairground"))
+        untilWalkIsThere(vm, worker)
+    }
+
+    /** Runs the main thread and [worker] by turns until a walk is there and not being planned again, checked after each turn of the main thread. */
+    private fun TestScope.untilWalkIsThere(vm: PlanViewModel, worker: TestCoroutineScheduler) {
+        repeat(100) {
+            advanceUntilIdle()
+            if (vm.state.value.route is RouteState.Ready && !vm.state.value.replanning) return
+            worker.advanceUntilIdle()
+        }
+        fail("no walk came")
+    }
+
+    @Test
+    fun theStonesOnTheRouteAreFoundOffTheMainThreadJustAfterIt() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay, stoneOffTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = viewModel(compute = StandardTestDispatcher(worker, "worker"))
+        plannedWith(vm, worker)
+        // The walk is there; the main thread does not look for its stones, and does not wait for them.
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(listOf("osm:stone-on"), vm.state.value.stones.map { it.id })
+        // Never a stop, and the walk is the same.
+        assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+        assertEquals(listOf("osm:statue"), vm.walk?.plan?.stops?.map { it.poi.id })
+    }
+
+    @Test
+    fun theStonesLeaveWithTheirRouteAndComeBackOnlyWhenFoundForTheNext() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = viewModel(compute = StandardTestDispatcher(worker, "worker"))
+        plannedWith(vm, worker)
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(listOf("osm:stone-on"), vm.state.value.stones.map { it.id })
+
+        vm.onDetourChange(3)
+        runCurrent()
+        // The walk leaves the map, and its stones with it, at once.
+        assertTrue(vm.state.value.replanning)
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+        // The next walk is there: the stones found for the last one are not its, until found for it.
+        untilWalkIsThere(vm, worker)
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(listOf("osm:stone-on"), vm.state.value.stones.map { it.id })
+    }
+
+    @Test
+    fun theStonesAreLookedForOncePerRoute() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val vm = viewModel()
+        planned(vm)
+        val found = vm.state.value.stones
+        assertEquals(listOf("osm:stone-on"), found.map { it.id })
+        // The screen's state changes, the walk does not: the same stones, not looked for again.
+        location.fixes.emit(Fix(LatLon(48.2001, 16.3701), bearing = null, accuracyMeters = 8f))
+        vm.onMapMoved(There, 15.0)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.position != null)
+        assertSame(found, vm.state.value.stones)
+    }
+
+    @Test
+    fun aNewWalkOnTheSamePathHasNoStonesUntilTheyAreFoundForIt() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(stoneOnTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = viewModel(compute = StandardTestDispatcher(worker, "worker"))
+        vm.onDetourChange(0)
+        plannedWith(vm, worker)
+        worker.runCurrent()
+        runCurrent()
+        val first = vm.state.value
+        assertEquals(listOf("osm:stone-on"), first.stones.map { it.id })
+
+        // The stones' category is switched off: the direct walk is planned again, on the very same path.
+        hidden.value = setOf(Category.Historic)
+        untilWalkIsThere(vm, worker)
+        val next = vm.state.value
+        assertSame((first.route as RouteState.Ready).route.path, (next.route as RouteState.Ready).route.path)
+        assertEquals(first.routeRevision + 1, next.routeRevision)
+        // The stones found for the last walk are not this one's.
+        assertEquals(emptyList<String>(), next.stones.map { it.id })
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+    }
+
+    @Test
+    fun theStonesStayWhileTheScreenIsAwayAndAreNotLookedForAgainWhenItIsBack() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = StandardTestDispatcher(worker, "worker"), elapsedRealtime = { now })
+        // The screen collects the state, as viewModel() does, in a job of its own: it stops when the screen goes.
+        val screen = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        runCurrent()
+        plannedWith(vm, worker)
+        worker.advanceUntilIdle()
+        runCurrent()
+        val found = vm.state.value.stones
+        assertEquals(listOf("osm:stone-on"), found.map { it.id })
+
+        // The settings are open, or the app is in the background, for longer than the state is kept up.
+        screen.cancel()
+        advanceTimeBy(PlanViewModel.STOP_TIMEOUT_MS + 1_000)
+        val seen = mutableListOf<List<String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { seen += it.stones.map { stone -> stone.id } } }
+        runCurrent()
+        worker.advanceUntilIdle()
+        runCurrent()
+        // Back: the same stones all along, not looked for again.
+        assertEquals(listOf(listOf("osm:stone-on")), seen.distinct())
+        assertSame(found, vm.state.value.stones)
+    }
+
+    @Test
+    fun aStoneOnTheRouteOpensItsSheet() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val vm = viewModel()
+        planned(vm)
+        vm.onStopClick("osm:stone-on")
+        runCurrent()
+        assertEquals("osm:stone-on", vm.state.value.selected?.id)
+        advanceUntilIdle()
+        assertEquals(listOf("osm:stone-on"), places.details.map { it.first })
+        // A place that is neither a stop nor a stone on the route opens nothing.
+        vm.onStopDismiss()
+        vm.onStopClick("osm:stone-off")
+        runCurrent()
+        assertNull(vm.state.value.selected)
+    }
+
+    @Test
     fun anUnreachableRouterWhileWanderingCanBeRetried() = runTest(dispatcher) {
         places.places = listOf(poi("osm:statue", Category.Art, LatLon(48.205, 16.375)))
         router.answer = { waypoints ->
@@ -760,6 +1139,162 @@ class PlanViewModelTest {
         hidden.value = emptySet()
         advanceUntilIdle()
         assertEquals(listOf("osm:statue"), vm.state.value.stops.map { it.id })
+    }
+
+    /** A park that closes at nine at night, a statue in it, and a fountain outside. */
+    private fun parkAndStatue(hours: String = "Mo-Su 06:00-21:00") = listOf(
+        poi("osm:garden", Category.Park, LatLon(48.2055, 16.3745), name = "Garden").copy(
+            park = ParkArea(
+                listOf(Polyline.encode(listOf(LatLon(48.2051, 16.3739), LatLon(48.2051, 16.3751), LatLon(48.2059, 16.3751), LatLon(48.2059, 16.3739), LatLon(48.2051, 16.3739)))),
+                hours,
+            ),
+        ),
+        poi("osm:statue", Category.Art, LatLon(48.2058, 16.3749), name = "Statue"),
+        poi("osm:fountain", Category.Fountain, LatLon(48.2045, 16.3755), name = "Fountain"),
+    )
+
+    @Test
+    fun aWalkGoesIntoAParkWhileItIsOpen() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        val vm = viewModel()
+        planned(vm)
+        val stops = vm.state.value.stops.map { it.id }
+        assertTrue("$stops", "osm:garden" in stops && "osm:statue" in stops)
+    }
+
+    @Test
+    fun aWalkKeepsOutOfAParkThatClosesBeforeItEnds() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        // A quarter to nine: the direct walk takes 22 minutes, and the 30 % detour 29, so the
+        // walk could still be under way when the gates close.
+        clock = at(LocalDateTime.of(2026, 12, 7, 20, 45))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
+        // Nor are they shown as places the walk leaves out.
+        assertEquals(setOf("osm:fountain"), vm.walk?.others.orEmpty().map { it.id }.toSet())
+    }
+
+    /**
+     * The time at the stops counts too: from twenty past eight the walk takes 29 minutes and is
+     * over before nine, but not with a stop or two on the way.
+     */
+    @Test
+    fun aWalkKeepsOutOfAParkThatClosesWhileItsWalkerIsAtTheStops() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        clock = at(LocalDateTime.of(2026, 12, 7, 20, 20))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
+    }
+
+    /** The hours are read on the clocks of the city the walk is in: a phone on UTC shows 19:45 when it is 20:45 there. */
+    @Test
+    fun aParksHoursAreReadOnTheClocksOfItsCity() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue()
+        clock = at(LocalDateTime.of(2026, 12, 7, 19, 45))
+        val vm = viewModel()
+        planned(vm)
+        // Without a city pack, the phone's clock: open until the walk and its stops are over.
+        assertTrue(vm.state.value.stops.map { it.id }.toString(), "osm:garden" in vm.state.value.stops.map { it.id })
+
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK))
+        val inTheCity = viewModel()
+        planned(inTheCity)
+        assertEquals(listOf("osm:fountain"), inTheCity.state.value.stops.map { it.id })
+    }
+
+    /** On the night the clocks go forward, 45 minutes from 01:50 end at 03:35, after a park open until three has closed. */
+    @Test
+    fun theWalkOfTheNightTheClocksGoForwardEndsAnHourLaterOnThem() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = parkAndStatue("Mo-Su 06:00-03:00")
+        places.packs = listOf(CityPacks.parsePack(TEST_PACK))
+        // 01:50 in the city.
+        clock = at(LocalDateTime.of(2027, 3, 28, 0, 50))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
+    }
+
+    /** A park across the direct walk from [Here] to [There], 107 m of it, closed from nine at night. */
+    private fun crossedPark() = poi("osm:crossed", Category.Park, LatLon(48.2051, 16.3749), name = "Crossed").copy(
+        park = ParkArea(
+            listOf(Polyline.encode(listOf(LatLon(48.2046, 16.3744), LatLon(48.2046, 16.3754), LatLon(48.2056, 16.3754), LatLon(48.2056, 16.3744), LatLon(48.2046, 16.3744)))),
+            "Mo-Su 06:00-21:00",
+        ),
+    )
+
+    /**
+     * At night the direct walk keeps out of a closed park across it: the router is asked once
+     * more, and once only, whatever the slider does, and the walk handed on keeps the park's
+     * ground for a walk planned again on the way.
+     */
+    @Test
+    fun atNightTheDirectWalkGoesAroundAClosedPark() = runTest(dispatcher) {
+        router.answer = ::walked
+        val around = route(listOf(Here, LatLon(48.205, 16.372), There), seconds = 1_400.0, meters = 1_750.0)
+        router.around = { _, _ -> around }
+        val park = crossedPark()
+        places.places = listOf(park)
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+
+        assertEquals(listOf(listOf(Here, There), listOf(Here, There)), router.requests.map { r -> r.map { it.position } })
+        assertEquals(listOf(emptyList(), park.park!!.rings), router.avoided)
+        val ready = vm.state.value.route as RouteState.Ready
+        assertEquals(around.path, ready.route.path)
+        assertEquals(1_400.0, ready.baselineSeconds, 0.0)
+        assertEquals(listOf(park.park), vm.walk?.closed)
+
+        vm.onDetourChange(4)
+        advanceUntilIdle()
+        vm.onDetourChange(0)
+        advanceUntilIdle()
+        assertEquals(1, router.avoided.count { it.isNotEmpty() })
+        assertEquals(around.path, (vm.state.value.route as RouteState.Ready).route.path)
+    }
+
+    /** By day the park is open: nothing more is asked. Where the router finds no way around, the direct walk stays, asked for once. */
+    @Test
+    fun byDayOrWithoutAWayAroundTheDirectWalkStays() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(crossedPark())
+        planned(viewModel())
+        assertTrue(router.avoided.all { it.isEmpty() })
+
+        router.requests.clear()
+        router.avoided.clear()
+        router.around = { _, _ -> throw RoutingException(RoutingException.Reason.NoRoute, "no way around") }
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf(Here, There), (vm.state.value.route as RouteState.Ready).route.path)
+        vm.onDetourChange(4)
+        advanceUntilIdle()
+        assertEquals(1, router.avoided.count { it.isNotEmpty() })
+    }
+
+    /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
+    @Test
+    fun withParksSwitchedOffAHistoricParkIsVisitedWhereItsPlaceIs() = runTest(dispatcher) {
+        router.answer = ::walked
+        // An L whose bounding box's middle, the place Overpass gives, lies outside it.
+        val l = listOf(LatLon(48.205, 16.374), LatLon(48.205, 16.376), LatLon(48.2056, 16.376), LatLon(48.2056, 16.3748), LatLon(48.2068, 16.3748), LatLon(48.2068, 16.374), LatLon(48.205, 16.374))
+        val castle = poi("osm:castle-park", Category.Historic, LatLon(48.2059, 16.375), name = "Castle park").copy(park = ParkArea(listOf(Polyline.encode(l))))
+        places.places = listOf(castle)
+        val vm = viewModel()
+        planned(vm)
+        assertNotEquals(castle.position, vm.state.value.stops.single().position)
+
+        hidden.value = setOf(Category.Park)
+        advanceUntilIdle()
+        assertEquals(castle.position, vm.state.value.stops.single().position)
     }
 
     @Test

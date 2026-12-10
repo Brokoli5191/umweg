@@ -21,7 +21,9 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
     entities = [PlaceRow::class, TreeRow::class, CoverageRow::class, DetailRow::class],
     // A cache: a new version simply starts empty. 2: rows from before the bundling of stones
     // (no group, no inscription) are dropped once instead of serving for up to seven days.
-    version = 2,
+    // 3: parks from before 1.2.0 have no ground, so no park could be found closed or kept as a
+    // stop for up to seven days; and parks are read by the bounds of their ground.
+    version = 3,
     exportSchema = false,
 )
 abstract class PoiDatabase : RoomDatabase() {
@@ -36,8 +38,16 @@ abstract class PoiDatabase : RoomDatabase() {
     }
 }
 
-/** A place, stored as JSON with its position for the box queries. */
-@Entity(tableName = "places", primaryKeys = ["cacheKey", "id"], indices = [Index("cacheKey", "lat", "lon")])
+/**
+ * A place, stored as JSON with its position for the box queries. A park with its ground
+ * ([app.brokoli5191.umweg.core.wander.poi.Poi.park]) has the bounds of that ground too: it is
+ * read for every box its ground meets, also where its position lies outside.
+ */
+@Entity(
+    tableName = "places",
+    primaryKeys = ["cacheKey", "id"],
+    indices = [Index("cacheKey", "lat", "lon"), Index("cacheKey", "north")],
+)
 internal data class PlaceRow(
     val cacheKey: String,
     val id: String,
@@ -45,6 +55,10 @@ internal data class PlaceRow(
     val lon: Double,
     val payload: String,
     val fetchedAt: Long,
+    val south: Double? = null,
+    val west: Double? = null,
+    val north: Double? = null,
+    val east: Double? = null,
 )
 
 @Entity(tableName = "trees", primaryKeys = ["cacheKey", "id"], indices = [Index("cacheKey", "lat", "lon")])
@@ -72,6 +86,10 @@ internal abstract class PoiDao {
 
     @Query("SELECT payload FROM places WHERE cacheKey = :key AND lat BETWEEN :south AND :north AND lon BETWEEN :west AND :east")
     abstract suspend fun places(key: String, south: Double, west: Double, north: Double, east: Double): List<String>
+
+    /** The parks of [key] whose ground's bounds meet the box, wherever their position lies. */
+    @Query("SELECT payload FROM places WHERE cacheKey = :key AND north >= :south AND south <= :north AND east >= :west AND west <= :east")
+    abstract suspend fun parks(key: String, south: Double, west: Double, north: Double, east: Double): List<String>
 
     @Query("SELECT * FROM trees WHERE cacheKey = :key AND lat BETWEEN :south AND :north AND lon BETWEEN :west AND :east")
     abstract suspend fun trees(key: String, south: Double, west: Double, north: Double, east: Double): List<TreeRow>

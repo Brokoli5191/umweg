@@ -7,6 +7,9 @@ import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.UiFont
 import kotlin.math.max
@@ -30,9 +33,13 @@ import kotlin.math.max
  * no automatic hyphens with the simple line breaking Compose uses by default
  * (LineBreak.Strategy.Simple), so titles break as [LineBreak.Heading] (balanced: no single word
  * on the last line) and body text as [LineBreak.Paragraph] (high quality).
+ *
+ * Each paragraph takes its direction from its own text, and stands at the start edge of
+ * [layoutDirection] (TextEdges.kt).
  */
-internal fun umwegTypography(font: UiFont): Typography {
+internal fun umwegTypography(font: UiFont, layoutDirection: LayoutDirection): Typography {
     val scale = font.sizeScale
+    val align = layoutDirection.startAlign()
 
     fun style(
         size: Float,
@@ -51,13 +58,22 @@ internal fun umwegTypography(font: UiFont): Typography {
         letterSpacing = tracking.sp,
         lineBreak = lineBreak,
         hyphens = hyphens,
+        textAlign = align,
+        textDirection = TextDirection.Content,
     )
 
-    // The hand font's lines are never closer than its own line box, also the large titles, whose
-    // Material line height is tighter (1.12 to 1.22 of the size).
-    fun titleStyle(size: Float, lineHeight: Float): TextStyle {
-        val handLines = if (font.isHand) size * scale * HAND_TEXT_LINE_HEIGHT else 0f
-        return style(size * scale, max(lineHeight * scale, handLines), 0f, LineBreak.Heading, Hyphens.None, FontWeight.Normal)
+    // The hand font's titles: [lowercase] ones (every title is set in lowercase, see HandTitle) lie
+    // HAND_TITLE_LINE_HEIGHT apart, where Material's line height would leave a wide gap between
+    // the small lowercase letters. The rest are never closer than the font's own line box, which
+    // also keeps a capital's marks off the line above; also the large titles, whose Material line
+    // height is tighter (1.12 to 1.22 of the size).
+    fun titleStyle(size: Float, lineHeight: Float, lowercase: Boolean = true): TextStyle {
+        val lines = when {
+            !font.isHand -> lineHeight * scale
+            lowercase -> size * scale * HAND_TITLE_LINE_HEIGHT
+            else -> max(lineHeight * scale, size * scale * HAND_TEXT_LINE_HEIGHT)
+        }
+        return style(size * scale, lines, 0f, LineBreak.Heading, Hyphens.None, FontWeight.Normal)
     }
 
     // Material's size, line height and tracking; the hand font sets it from handSize.
@@ -83,8 +99,10 @@ internal fun umwegTypography(font: UiFont): Typography {
     val headlineSmall = titleStyle(24f, 32f)
     val titleLarge = titleStyle(22f, 28f)
     val titleMedium = titleStyle(16f, 24f)
-    val titleSmall = titleStyle(14f, 20f)
-    val labelLarge = titleStyle(14f, 20f)
+    // Not tightened: titleSmall heads the license pages, in the case the license writes it, and
+    // labelLarge sets controls (buttons, choices) whose height and touch target it gives.
+    val titleSmall = titleStyle(14f, 20f, lowercase = false)
+    val labelLarge = titleStyle(14f, 20f, lowercase = false)
     val labelMedium = labelStyle(12f, 16f, handSize = 13f)
     val labelSmall = labelStyle(11f, 16f, handSize = 12f)
     val bodyLarge = bodyStyle(16f, 24f, 0.5f)
@@ -139,6 +157,29 @@ internal fun umwegTypography(font: UiFont): Typography {
 internal const val HAND_TEXT_LINE_HEIGHT: Float = 1.225f
 
 /**
+ * The distance between the lines of a hand-font title in its size, for the roles whose text is
+ * always lowercase and drawn by the hand font: display, headline, titleLarge and titleMedium.
+ * **Only for lowercased hand titles** (HandTitle sets them: it lowercases the text, and takes
+ * Material's line height back where the font lacks a letter of it). A capital's marks reach 0.904
+ * above the baseline and need 1.206, so mixed-case text in these roles can touch the line above;
+ * text that is not lowercased takes titleSmall, labelLarge or a body role.
+ *
+ * Their lowercase letters are small (x-height 0.335, ascenders 0.531), so the 1.25 to 1.5 of
+ * Material's line heights leaves a wide gap between two lines. The ink of the lowercase text a
+ * title can hold reaches 0.791 above the baseline (ĥ; `$` is 0.790) and 0.302 below it (g, ĝ):
+ * 1.093 em. "Can hold" is what the font has of a to z, the lowercase letters of Latin-1 and
+ * Latin Extended-A, digits and punctuation. It lacks `{` `}`, 21 visible Latin-1 characters and
+ * the soft hyphen (¢ £ ¤ ¥ ¦ ª ¬ ® ¯ ± ² ³ µ ¶ ¸ ¹ º ¼ ½ ¾ ÷) and ĸ ŉ Ŋ ŋ ſ; a title with one of them
+ * or any other character it lacks is drawn from the system's font in part, and takes Material's
+ * line height (HandTitle).
+ *
+ * This adds 0.027 em to the 1.093: 0.9 dp at the sheet's title size (34.8 sp), which is a pixel
+ * at mdpi and 2 pixels between the ink of g and ĥ at xxhdpi. UmwegTypographyTest checks the
+ * clearance against the font file.
+ */
+internal const val HAND_TITLE_LINE_HEIGHT: Float = 1.12f
+
+/**
  * The texts that are not set in the hand font (docs/SPEC.md, section 2, "Typography"), in the
  * system sans, whatever the UI language.
  */
@@ -155,9 +196,13 @@ object SystemSans {
         letterSpacing = 0.5.sp,
         lineBreak = LineBreak.Paragraph,
         hyphens = Hyphens.None,
+        textDirection = TextDirection.Content,
     )
 
-    /** A license's own text on the open-source licenses page: long legal text, to be read through. */
+    /**
+     * A license's own text on the open-source licenses page: long legal text, to be read through,
+     * so at its own start, also in a layout of the other direction (TextEdges.kt).
+     */
     val licenseText: TextStyle = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
@@ -166,5 +211,7 @@ object SystemSans {
         letterSpacing = 0.2.sp,
         lineBreak = LineBreak.Paragraph,
         hyphens = Hyphens.Auto,
+        textAlign = TextAlign.Start,
+        textDirection = TextDirection.Content,
     )
 }

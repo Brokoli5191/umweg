@@ -30,14 +30,16 @@ internal data class Visit(val candidate: Candidate, val reversed: Boolean = fals
 
 /**
  * Estimates walk lengths (docs/SPEC.md, section 5): the real baseline length plus the detour
- * the visits add, the detour taken as the straight-line distances times [circuity]. A stretch
- * is a straight street, walked at its own length.
+ * the visits add, the detour taken as the straight-line distances times [circuity], and
+ * [waypointMeters] for each waypoint a visit adds. A stretch is a straight street, walked at its
+ * own length.
  */
 internal class Estimator(
     private val start: LatLon,
     private val end: LatLon,
     val baselineMeters: Double,
     private val circuity: Double,
+    val waypointMeters: Double = 0.0,
 ) {
     private val direct = start.distanceTo(end)
     private val frame = LocalFrame(start)
@@ -66,12 +68,13 @@ internal class Estimator(
             at = visit.exit
         }
         connectors += at.distanceTo(end)
-        return baselineMeters + circuity * (connectors - direct) + walked
+        return baselineMeters + circuity * (connectors - direct) + walked + waypointMeters * visits.sumOf { it.candidate.waypoints }
     }
 
     /** What putting [visit] between [before] and [after] adds to the walk. */
     fun added(before: LatLon, visit: Visit, after: LatLon): Double =
-        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + visit.candidate.lengthMeters
+        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + visit.candidate.lengthMeters +
+            waypointMeters * visit.candidate.waypoints
 
     /** The cheapest place and direction to put [candidate] into [visits]. */
     fun cheapestInsertion(visits: List<Visit>, candidate: Candidate): Insertion {
@@ -107,7 +110,8 @@ internal class Estimator(
  * the cheaper one instead gives the same eight places on the way at every level of the slider
  * wherever eight of the best score lie on the way. Taking the dearer one sends the walk back
  * behind the start, past the destination and around the stops it has: per meter of offset
- * those cost the most.) A place with a score of 0 or less is never chosen.
+ * those cost the most.) A place with a score of 0 or less is never chosen. The [first]
+ * candidate, if any, is chosen before the others, whatever its ratio (see [parkStop]).
  */
 internal fun select(
     candidates: List<Candidate>,
@@ -116,11 +120,19 @@ internal fun select(
     score: (Poi) -> Double,
     maxStops: Int,
     maxWaypoints: Int,
+    first: Candidate? = null,
 ): List<Visit> {
     var visits = emptyList<Visit>()
     var total = estimator.total(visits)
     var waypoints = 0
     val remaining = candidates.sortedBy { it.poi.id }.toMutableList()
+    if (first != null && first.waypoints <= maxWaypoints && maxStops > 0) {
+        val insertion = estimator.cheapestInsertion(visits, first)
+        visits = insertion.into(visits)
+        total += insertion.added
+        waypoints += first.waypoints
+        remaining.remove(first)
+    }
     val floor = costFloor(budgetMeters - estimator.baselineMeters, maxStops)
     while (visits.size < maxStops) {
         var best: Estimator.Insertion? = null
@@ -131,7 +143,7 @@ internal fun select(
             if (visits.any { it.candidate.isNear(candidate) }) continue
             val insertion = estimator.cheapestInsertion(visits, candidate)
             if (total + insertion.added > budgetMeters) continue
-            val ratio = valueRatio(score(candidate.poi), insertion.added, floor)
+            val ratio = valueRatio(score(candidate.poi), insertion.added, floor, estimator.waypointMeters * candidate.waypoints)
             if (best == null || ratio > bestRatio || (ratio == bestRatio && estimator.reach(candidate.poi.position) > estimator.reach(best.visit.candidate.poi.position))) {
                 best = insertion
                 bestRatio = ratio
@@ -198,6 +210,29 @@ internal fun twoOpt(visits: List<Visit>, estimator: Estimator): List<Visit> {
     return current
 }
 
+/**
+ * The park the walk keeps a stop for (docs/SPEC.md, section 5, step 5), so that a walk goes
+ * through a park even where places of a higher score lie closer to the way: of [candidates]
+ * whose park is at least [WanderPlanner.MIN_PARK_DEPTH_METERS] deep ([depths], by id) and whose
+ * visit alone adds at most [WanderPlanner.MAX_PARK_SHARE] of the allowance (what [budgetMeters]
+ * leaves beyond the direct walk), the one that goes deepest into a park per meter of detour,
+ * the detour counted at least as [floor] (see [costFloor]): within its share of the allowance
+ * the deepest park wins. Then the smaller id. Null if there is none.
+ */
+internal fun parkStop(candidates: List<Candidate>, depths: Map<String, Double>, estimator: Estimator, budgetMeters: Double, floor: Double): Candidate? {
+    val share = WanderPlanner.MAX_PARK_SHARE * (budgetMeters - estimator.baselineMeters)
+    return candidates
+        .mapNotNull { candidate ->
+            val depth = depths[candidate.poi.id]?.takeIf { it >= WanderPlanner.MIN_PARK_DEPTH_METERS } ?: return@mapNotNull null
+            val added = estimator.cheapestInsertion(emptyList(), candidate).added
+            // The way from the street to the park and back, which every stop costs, is not held against its share.
+            val waypoints = estimator.waypointMeters * candidate.waypoints
+            if (added - waypoints > share) null else candidate to valueRatio(depth, added, floor, waypoints)
+        }
+        .maxWithOrNull(compareBy<Pair<Candidate, Double>> { it.second }.thenByDescending { it.first.poi.id })
+        ?.first
+}
+
 /** A stop right on the way still costs this much, so its ratio stays finite. */
 internal const val MIN_COST_METERS = 10.0
 
@@ -213,8 +248,14 @@ internal const val SAME_STOP_METERS = 30.0
  */
 internal fun costFloor(allowanceMeters: Double, maxStops: Int): Double = max(MIN_COST_METERS, allowanceMeters / maxStops)
 
-/** What a stop is worth per meter: its [score] over its [cost] counted at least as [floor]. */
-internal fun valueRatio(score: Double, cost: Double, floor: Double): Double = score / max(cost, floor)
+/**
+ * What a stop is worth per meter: its [score] over its [cost], of which the part beyond what its
+ * [waypoints] add (the way from the street to each and back, [Estimator.waypointMeters]) is
+ * counted at least as [floor]. The floor is held against what the straight lines add, so that
+ * the waypoints' meters, which every stop costs, do not use up a stop's share of the allowance.
+ */
+internal fun valueRatio(score: Double, cost: Double, floor: Double, waypoints: Double = 0.0): Double =
+    score / (max(cost - waypoints, floor) + waypoints)
 
 internal fun Candidate.isNear(other: Candidate): Boolean = poi.position.distanceTo(other.poi.position) < SAME_STOP_METERS
 

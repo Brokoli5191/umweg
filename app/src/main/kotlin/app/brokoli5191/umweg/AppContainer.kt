@@ -51,7 +51,10 @@ class AppContainer(context: Context) {
         repoUrl = BuildConfig.REPO_URL,
     )
 
-    /** Shared by every network client, including MapLibre's tiles and Coil's pictures. */
+    /**
+     * Shared by every network client, including MapLibre's tiles; Coil's pictures go through a
+     * copy of it that runs at most two requests at a time (pictureLoader).
+     */
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(UserAgentInterceptor(userAgent))
         // FOSSGIS asks for a Referer where an app can send one (docs/DATA_SOURCES.md).

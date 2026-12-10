@@ -13,6 +13,7 @@ import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.OVERPASS_READ_TIMEOUT_SECONDS
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.OverpassTreeSource
+import app.brokoli5191.umweg.core.data.poi.WikimediaPacer
 import app.brokoli5191.umweg.core.data.poi.WikipediaPoiSource
 import app.brokoli5191.umweg.core.data.route.ValhallaRouter
 import app.brokoli5191.umweg.core.wander.geo.Corridor
@@ -37,6 +38,9 @@ import app.brokoli5191.umweg.feature.plan.PlanViewModel
 import app.brokoli5191.umweg.feature.plan.RouteState
 import app.brokoli5191.umweg.feature.plan.place
 import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -93,6 +97,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class PlanTimingHarness {
     private val reportFile: String? = System.getProperty("umweg.timing")
+
+    /** false: the fake Overpass answers with parks as points, without their ground. */
+    private val parkGrounds = System.getProperty("umweg.timing.parks") != "false"
     private val root = File(System.getProperty("umweg.rootDir") ?: "../..")
     private lateinit var executor: ExecutorService
     private lateinit var main: CoroutineDispatcher
@@ -132,12 +139,13 @@ class PlanTimingHarness {
         val walks = (System.getProperty("umweg.timing.walks") ?: "walk1,walk2,walk4").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val density = TimingCity.Density.entries.single { it.name.equals(System.getProperty("umweg.timing.city") ?: "center", ignoreCase = true) }
         val assets = assets()
+        val parks = RecordedPark.read(File(root, "core/wander/src/test/resources/live/parks.json"))
         val outcomes = mutableListOf<Outcome>()
         val profiles = StringBuilder()
         for (name in walks) {
             val walk = LiveWalk.read(File(root, "core/wander/src/test/resources/live/$name.json"))
             val pack = assets.packs.all.first { walk.start in it.area }
-            val city = TimingCity(walk, pack, density)
+            val city = TimingCity(walk, pack, density, recordedParks = parks, parkGrounds = parkGrounds)
             val fake = FakeServices(city, walk)
             val context = RuntimeEnvironment.getApplication()
             context.deleteDatabase(DATABASE)
@@ -187,7 +195,7 @@ class PlanTimingHarness {
             Places(
                 cities = { assets },
                 repository = repository,
-                global = listOf(OverpassPoiSource(overpass, FakeServices.OVERPASS_URL), WikipediaPoiSource(api, FakeServices.WIKI_URL)),
+                global = listOf(OverpassPoiSource(overpass, FakeServices.OVERPASS_URL), WikipediaPoiSource(api, FakeServices.WIKI_URL, pacer = WikimediaPacer())),
                 fallbackTrees = OverpassTreeSource(overpass, FakeServices.OVERPASS_URL),
                 citySource = { pack, spec -> citySource(pack, spec, api) },
                 complete = { poi, _ -> Details(poi) },
@@ -201,7 +209,7 @@ class PlanTimingHarness {
             // As the app does when it starts (`UmwegApplication`): the cache is opened, and trimmed, long before a plan.
             withContext(Dispatchers.IO) { repository.purge(olderThan = CACHE_KEPT) }
             vm = withContext(main) {
-                PlanViewModel(FakeGeocoder(), router, FakeLocationSource(), catalog, FakeVisits(), MutableStateFlow(emptySet()), language = { city.language })
+                PlanViewModel(FakeGeocoder(), router, FakeLocationSource(), catalog, FakeVisits(), MutableStateFlow(emptySet()), language = { city.language }, clock = MONDAY_MORNING)
             }
             scope.launch { vm.state.collect { states += System.nanoTime() to it } }
         }
@@ -373,5 +381,8 @@ class PlanTimingHarness {
 
         /** The slider: to +50 %, +80 %, back to +15 % and to +30 %. */
         val SLIDES = listOf(3 to "slider to +50 %", 4 to "slider to +80 %", 1 to "slider to +15 %", 2 to "slider to +30 %")
+
+        /** The phone's clock: a Monday at ten in the city's time zone (nine in UTC), when parks are open. */
+        val MONDAY_MORNING: Clock = Clock.fixed(Instant.parse("2026-12-07T09:00:00Z"), ZoneOffset.UTC)
     }
 }

@@ -32,15 +32,31 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
+/** What the plan's route effect sends to the map: [OverlayLayers], or a recording of it in tests. */
+internal interface RouteLayers {
+    fun setRoute(path: List<LatLon>)
+
+    fun setBaseline(path: List<LatLon>)
+
+    /** Shows the route line up to [fraction] of its length, as if a pen were drawing it. */
+    fun setReveal(fraction: Float)
+
+    /**
+     * Draws [stops]; [progress] is how far each one has popped in (missing: fully). A stop
+     * overshoots its size and wobbles a little on the way in.
+     */
+    fun setStops(stops: List<MapStop>, progress: (String) -> Float = { 1f })
+}
+
 /**
  * The [MapOverlay] as MapLibre sources and layers in one loaded [Style]. A new style (the
  * theme changed) needs a new instance; calls on a style that is no longer loaded do nothing.
  */
-internal class OverlayLayers private constructor(private val style: Style, private val pen: Int) {
+internal class OverlayLayers private constructor(private val style: Style, private val pen: Int) : RouteLayers {
 
-    fun setRoute(path: List<LatLon>) = setLine(ROUTE, path)
+    override fun setRoute(path: List<LatLon>) = setLine(ROUTE, path)
 
-    fun setBaseline(path: List<LatLon>) = setLine(BASELINE, path)
+    override fun setBaseline(path: List<LatLon>) = setLine(BASELINE, path)
 
     private fun setLine(id: String, path: List<LatLon>) {
         val source = source(id) ?: return
@@ -51,8 +67,7 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         }
     }
 
-    /** Shows the route line up to [fraction] of its length, as if a pen were drawing it. */
-    fun setReveal(fraction: Float) {
+    override fun setReveal(fraction: Float) {
         if (!style.isFullyLoaded) return
         style.getLayer(ROUTE)?.setProperties(PropertyFactory.lineGradient(revealGradient(fraction, pen)))
     }
@@ -63,11 +78,7 @@ internal class OverlayLayers private constructor(private val style: Style, priva
         setPoint(POSITION, overlay.position?.point, overlay.position?.bearing)
     }
 
-    /**
-     * Draws [stops]; [progress] is how far each one has popped in (missing: fully). A stop
-     * overshoots its size and wobbles a little on the way in.
-     */
-    fun setStops(stops: List<MapStop>, progress: (String) -> Float = { 1f }) {
+    override fun setStops(stops: List<MapStop>, progress: (String) -> Float) {
         val source = source(STOPS) ?: return
         source.setGeoJson(
             FeatureCollection.fromFeatures(

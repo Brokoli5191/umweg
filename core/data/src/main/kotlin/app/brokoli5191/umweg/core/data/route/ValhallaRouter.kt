@@ -19,6 +19,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -31,6 +35,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *
  * @param language the app language (ISO 639). Valhalla has it as an alias ("de" for de-DE) or
  *   answers in English, which is the fallback the spec asks for.
+ * @param costing the costing options of every walk, the direct one as well as the walk
+ *   through the stops, so that the extra time is the stops' alone.
  * @param minInterval the least time from the answer to one request to the start of the next;
  *   the public FOSSGIS instance allows one request per second.
  */
@@ -38,14 +44,21 @@ class ValhallaRouter(
     private val client: Call.Factory,
     baseUrl: String,
     private val language: () -> String,
+    private val costing: PedestrianCosting = PedestrianCosting(),
     minInterval: Duration = 1.seconds,
 ) : Router {
     private val endpoint: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegment("route").build()
     private val throttle = Throttle(minInterval)
 
-    override suspend fun route(waypoints: List<Waypoint>): Route {
+    override suspend fun route(waypoints: List<Waypoint>): Route = route(waypoints, emptyList())
+
+    /**
+     * The walk through [waypoints] on no way that crosses or lies inside one of the rings of
+     * [avoid], sent as `exclude_polygons`, each point as `[lon, lat]` (docs/DATA_SOURCES.md).
+     */
+    override suspend fun route(waypoints: List<Waypoint>, avoid: List<List<LatLon>>): Route {
         require(waypoints.size >= 2) { "a route needs a start and a destination" }
-        val body = ValhallaRequest(
+        val request = ValhallaRequest(
             locations = waypoints.mapIndexed { i, w ->
                 val inner = i != 0 && i != waypoints.lastIndex
                 // "via": no leg, no arrival, but a U-turn is allowed, so a stop at the end of a
@@ -53,13 +66,16 @@ class ValhallaRouter(
                 ValhallaLocation(w.position.lat, w.position.lon, if (w.passThrough && inner) "via" else "break")
             },
             language = language(),
+            costingOptions = ValhallaCostingOptions(pedestrian = costing),
         )
-        val request = Request.Builder()
+        val fields = json.encodeToJsonElement(ValhallaRequest.serializer(), request).jsonObject
+        val body = if (avoid.isEmpty()) fields else JsonObject(fields + (EXCLUDE_POLYGONS to avoid.toJson()))
+        val call = Request.Builder()
             .url(endpoint)
-            .post(json.encodeToString(ValhallaRequest.serializer(), body).toRequestBody(JSON_TYPE))
+            .post(body.toString().toRequestBody(JSON_TYPE))
             .build()
         val result = try {
-            throttle.run { client.fetch(request) }
+            throttle.run { client.fetch(call) }
         } catch (e: IOException) {
             throw RoutingException(Reason.Unavailable, "Valhalla could not be reached", e)
         }
@@ -75,8 +91,13 @@ class ValhallaRouter(
 
     private companion object {
         val JSON_TYPE = "application/json".toMediaType()
+        const val EXCLUDE_POLYGONS = "exclude_polygons"
     }
 }
+
+/** Rings as Valhalla reads them: an array of rings, each an array of `[lon, lat]` points. */
+private fun List<List<LatLon>>.toJson(): JsonArray =
+    JsonArray(map { ring -> JsonArray(ring.map { JsonArray(listOf(JsonPrimitive(it.lon), JsonPrimitive(it.lat))) }) })
 
 private val json = Json {
     ignoreUnknownKeys = true
@@ -156,10 +177,15 @@ private const val METERS_PER_MILE = 1_609.344
 private class ValhallaRequest(
     val locations: List<ValhallaLocation>,
     val costing: String = "pedestrian",
+    @SerialName("costing_options") val costingOptions: ValhallaCostingOptions,
     val units: String = "kilometers",
     val language: String,
     @SerialName("directions_type") val directionsType: String = "instructions",
 )
+
+/** `costing_options`, keyed by costing (api/route/api-reference, "Costing options"). */
+@Serializable
+private class ValhallaCostingOptions(val pedestrian: PedestrianCosting)
 
 @Serializable
 private class ValhallaLocation(val lat: Double, val lon: Double, val type: String)

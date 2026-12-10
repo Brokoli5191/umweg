@@ -8,9 +8,9 @@ the owner decides.
 - **One stop per spot.** Places that stand together, such as several plaques on one
   building, are not duplicates (they have different names). A place within 30 m of a stop
   already chosen is not chosen, so they do not fill a walk. Stumbling stones are settled
-  since 1.2.0: they are never a stop, and the walk map draws only those within 15 m of the route
-  (`STONE_ON_ROUTE_METERS`), as one place per address (50 m for one address, 10 m and at most
-  8 stones without one). What is left: those distances could come from the city pack, since in
+  since 1.2.0: they are never a stop, and the plan and walk maps draw only those within 15 m of
+  the route (`STONE_ON_ROUTE_METERS`), as one place per address (50 m for one address, 10 m and
+  at most 8 stones without one). What is left: those distances could come from the city pack, since in
   Berlin a stone can lie 0.1 m from one of another address; and a bundle's sheet could open the
   stones' inscriptions as a list.
 - **Name mixed avenues by their genus.** A stretch is named by its species only when its
@@ -20,23 +20,40 @@ the owner decides.
   One stop across a river or behind a railway, where the router's way is far longer than the
   straight line, can so cost the walk most of its stops. Valhalla's legs give the length between
   each pair of stops: comparing them with the estimate would name the stop to drop.
-- **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct
-  walk (once in each plan of the timing harness), each request starting a second after the
-  answer to the one before. FOSSGIS's Valhalla (3.9.3) also answers `sources_to_targets`: a
-  one-off matrix request for the candidates, with the routes' costing, could replace the
-  planner's estimates, but that changes which stops a walk gets. A self-hosted Valhalla without
-  the rate limit would make a first plan whose places are in the cache quicker by about 0.9 s:
-  on the 1.2 km walk of the timing harness, 0.9 of its 2.0 s are the wait between the direct
-  walk and the walk through the stops. The harness keeps that wait as the app paces it; what
-  it flatters (see "Load a bigger detour's places ahead") does not touch the wait.
+- **Fewer router calls per plan.** After the direct walk, a plan asked Valhalla 2.0 times on
+  average and 4 times at most in a live sample of 20 plans (2026-12-10), with the 75 m the
+  estimate counts for each waypoint's way from the street (docs/DATA_SOURCES.md); the replay's
+  model of Valhalla has 1.45 and 3. Each request starts a second after the answer to the one
+  before. The 75 m are measured in Vienna: a city pack could set its own, as it can the
+  circuity. Under that model, with a router that adds only 40 m a waypoint, the walks of the
+  same plans would use 69 % of their extra distance, and 83 % if the estimate counted nothing
+  for a waypoint (a study of 2026-12-10). FOSSGIS's Valhalla (3.9.3) also answers
+  `sources_to_targets`: a one-off matrix request for the candidates, with the routes' costing,
+  could replace the planner's estimates, but that changes which stops a walk gets. A
+  self-hosted Valhalla without the rate limit would make a first plan whose places are in the
+  cache quicker by about 0.9 s: on the 1.2 km walk of the timing harness, 0.9 of its 2.0 s are
+  the wait between the direct walk and the walk through the stops. The harness keeps that wait
+  as the app paces it; what it flatters (see "Load a bigger detour's places ahead") does not
+  touch the wait.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
 - **More signs in the hand font.** Umweg Hand 1.100 lacks `{ }`, which could be drawn from its
   parentheses; `÷` and `±`, from its drawn bar and dots and its plus; the other Latin-1 signs,
-  such as `®`, `£`, `¢`, `¥` and `²`; and ĸ ŉ Ŋ ŋ ſ of Latin Extended-A. No shipped string uses
-  them (`FontCoverageTest` would name one), but data such as a place's name or text can, and
-  Android then draws the sign from a system font. They are the owner's to draw.
+  such as `®`, `£`, `¢`, `¥` and `²`; ĸ ŉ Ŋ ŋ ſ of Latin Extended-A; and the narrow no-break
+  and thin spaces (U+202F, U+2009), which French punctuation and grouped digits use. No shipped
+  string uses them (`FontCoverageTest` would name one), but data such as a place's name or text
+  can, and Android then draws the sign from a system font, at that font's own size. They are the
+  owner's to draw.
+- **A tight line for every title that fits.** A title with letters the hand font lacks gets
+  Material's line height, not the hand font's tight 1.12, because a fallback font's marks can
+  reach the line above. Set at the fallback's own size, Devanagari, Vietnamese and Hebrew would
+  fit the tight lines (measured at font scales 1.0 and 2.0), Thai only at 1.0, as Material's size
+  is a larger share of the title's at 2.0; Tibetan would not. Measuring each title's ink once it
+  is laid out would give the tight line back to the titles that fit. Tibetan over Tibetan does
+  not clear even Material's line height from font scale 1.3 on: in a two-line titleLarge title
+  the two lines' marks reach 9 px into each other at 1.3 and 25 px at 2.0 (xhdpi), where some
+  touch. Material's own Tibetan text, at its sizes and lines, overlaps more.
 - **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
   docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
   with the sound or vibration of its channel, and in front TalkBack reads the banner's
@@ -80,6 +97,23 @@ the owner decides.
   plan: the next plan builds its blocks again from the cells that aren't fresh, asks that
   quarter again and never reaches the blocks after it. Remembering such a quarter for a
   while, or asking its cells one at a time, would let the rest of the corridor load.
+- **Each park once when an answer is cut off.** When the places answer for a block is cut off
+  at its limit, the cache asks the block again in parts, and each part brings the whole ground
+  of every park it touches. The first plan of recorded walk 2 got 188 copies of 92 parks, walk
+  4's 435 of 212 (2026-12-08): the parks' ground added 271 and 714 KB to the answers, and would
+  add 133 and 342 KB with each park once. That needs the source to say which of its three
+  outputs was cut off, a query for the parts without the parks, and a store that keeps the
+  cut-off answer's parks when the parts replace the places in their boxes.
+- **Know before asking that a square's answer will be cut off.** A partly cached square is asked
+  for whole unless the cache already holds as many of the source's places and trees in it as
+  the largest cut-off answer since the app started. Where the cache holds only part of the
+  square, that count says too little: on the timing harness's dense 6.4 km walk, the +80 %
+  move asked a square of city trees whole, got it cut off at 12,000 and then asked it in parts,
+  3.0 s more than asking for only the missing cells. Scaling the cached count up to the whole
+  square would foresee such answers, at the cost of more requests where places are uneven. For
+  the place search, the largest cut-off answer counts the places of all wikis together, while
+  the limit cuts off each wiki's answer on its own; counting the places of the wiki that was
+  cut off would match better.
 - **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
   centre of its bounding box, which can lie off the object; the walk then aims at that point.
   Taking the point of the way nearest the route, or only named ways, would help.
@@ -112,7 +146,9 @@ the owner decides.
 - **Find the position again at Start.** A plan keeps the start it was made with. Started an hour
   later, the walk begins at the old place and settles through a re-route after some seconds, with
   stops chosen for the old start. Locating again when Start is tapped, and planning again if the
-  walker has moved, would avoid that.
+  walker has moved, would avoid that. Planning again at Start would also read the parks' opening
+  hours for the time the walk now takes: planned at 16:00 and started at 17:20, a walk keeps the
+  stops in a park that closes at 17:30.
 - **Clear the arrival note once seen.** The arrival notification stays until "Done" even when
   the walker opens the app from the launcher and sees the arrival screen. It could go as soon as
   the screen shows.
@@ -165,3 +201,22 @@ the owner decides.
   a 411 dp high phone that is room for one suggestion at 100 % text and for part of one at 200 %.
   Leaving the link out while the keyboard is open there would give its 57 dp to the suggestions,
   most of a second one.
+- **Opening hours with holidays and the sun.** 4 of the 23 named parks with `opening_hours` around
+  the recorded walks (2026-12-08) use `PH` or `sunset`, which the app does not read, so they are
+  never stops. A list of public holidays in the city pack, and sunrise and sunset worked out
+  for the date and the place, would make them readable.
+- **Fly while the walk is planned.** After a slider move the plan map waits for the new walk,
+  flies to fit it in 0.7 s, and only then the pen draws it: the slider rests for 0.4 s, the walk
+  is planned (1.1 to 1.3 s on the timing harness's 1.2 km walk with its places in the cache), the
+  camera flies, the pen draws for 1 to 2 s by the walk's length. So once the walk is known, the
+  pen waits 0.7 s for the flight. Since 1.2.0 a fit that would move no point of the map by more
+  than 8 dp is not flown, which helps only when the new walk covers nearly the same ground. The
+  camera could instead fit the area the new walk can reach as soon as a re-plan starts:
+  `wanderWalk` already works it out for the place search (`Corridor.forBudget` with the direct
+  walk's length × (1 + detour) and the city's circuity). When the walk comes, the pen would set
+  off at once if the walk lies in the view, and the camera would fly first, as now, if not. For:
+  planning takes longer than a flight, so the usual wait goes; the pen still draws on a map at
+  rest; and the zoom shows at once that the slider took effect. Against: the view is often wider
+  than the walk that comes (the corridor is what the detour allows, not what the walk uses), the
+  camera moves before there is a route to show, and a slider moved back and forth moves the map
+  with it. It changes what a person sees while a walk is planned.
