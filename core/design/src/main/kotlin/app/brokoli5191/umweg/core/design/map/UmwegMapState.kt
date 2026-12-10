@@ -266,9 +266,10 @@ class UmwegMapState internal constructor(
         val fit = map.getCameraForLatLngBounds(bounds, padding) ?: return false
         val center = fit.target ?: return false
         // The fit's center: where it is on the screen now, and where the fit puts it, in the middle
-        // of its padding (the camera's own, if the fit brings none).
+        // of its padding. MapLibre (13.8.0) always gives the padding back with the fit, in px; it
+        // is null only by its type.
         val from = map.projection.toScreenLocation(center)
-        val inset = fit.padding ?: now.padding ?: DoubleArray(4)
+        val inset = fit.padding ?: return false
         val toX = inset[0] + (width - inset[0] - inset[2]) / 2
         val toY = inset[1] + (height - inset[1] - inset[3]) / 2
         return movesHardly(width.toFloat(), height.toFloat(), from.x, from.y, toX.toFloat(), toY.toFloat(), fit.zoom - now.zoom, stillPx)
