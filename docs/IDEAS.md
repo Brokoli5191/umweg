@@ -80,6 +80,16 @@ the owner decides.
   plan: the next plan builds its blocks again from the cells that aren't fresh, asks that
   quarter again and never reaches the blocks after it. Remembering such a quarter for a
   while, or asking its cells one at a time, would let the rest of the corridor load.
+- **Know before asking that a square's answer will be cut off.** A partly cached square is asked
+  for whole unless the cache already holds as many of the source's places and trees in it as
+  the largest cut-off answer since the app started. Where the cache holds only part of the
+  square, that count says too little: on the timing harness's dense 6.4 km walk, the +80 %
+  move asked a square of city trees whole, got it cut off at 12,000 and then asked it in parts,
+  3.0 s more than asking for only the missing cells. Scaling the cached count up to the whole
+  square would foresee such answers, at the cost of more requests where places are uneven. For
+  the place search, the largest cut-off answer counts the places of all wikis together, while
+  the limit cuts off each wiki's answer on its own; counting the places of the wiki that was
+  cut off would match better.
 - **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
   centre of its bounding box, which can lie off the object; the walk then aims at that point.
   Taking the point of the way nearest the route, or only named ways, would help.
