@@ -40,7 +40,10 @@ the owner decides.
   reach the line above. Set at the fallback's own size, Devanagari, Vietnamese and Hebrew would
   fit the tight lines (measured at font scales 1.0 and 2.0), Thai only at 1.0, as Material's size
   is a larger share of the title's at 2.0; Tibetan would not. Measuring each title's ink once it
-  is laid out would give the tight line back to the titles that fit.
+  is laid out would give the tight line back to the titles that fit. Tibetan over Tibetan does
+  not clear even Material's line height from font scale 1.3 on: in a two-line titleLarge title
+  the two lines' marks reach 9 px into each other at 1.3 and 25 px at 2.0 (xhdpi), where some
+  touch. Material's own Tibetan text, at its sizes and lines, overlaps more.
 - **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
   docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
   with the sound or vibration of its channel, and in front TalkBack reads the banner's
