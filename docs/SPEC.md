@@ -122,7 +122,7 @@ All 34 glyphs are **final and already in `design/glyphs/`** (fill-only, single-c
 Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by default). The settings row "App icon" switches them via `PackageManager.setComponentEnabledSetting`. Add a short note in settings that the launcher may take a moment to update.
 
 ### Motion
-- Draw the route line in with an animated `trimPath`-style reveal when a plan arrives: on the plan map each route that comes (also one the same as before), once the camera has come to rest, like a pen from the start to the destination, in 1–2 s by the walk's length, slow at both ends; on the walk map a new route (a re-route) in ≈ 900 ms, ease-out. A map made again (the theme changed, the screen came back) shows it at once.
+- Draw the route line in with an animated `trimPath`-style reveal when a plan arrives: on the plan map each route that comes (also one the same as before), once the camera has come to rest, like a pen from the start to the destination, in 1–2 s by the walk's length, slow at both ends; on the walk map each new route (the first one, and a re-route) in ≈ 900 ms, ease-out. A map made again (the theme changed, the screen came back) shows it at once.
 - Glyphs pop in with a slight scale and rotation wobble: on the plan map each one as the pen reaches it, on the walk map staggered.
 - The "you're passing" card slides up with a spring.
 - Use expressive but sparing motion: no motion on scroll, and respect the system's reduced-motion setting (with animations off, a route and its glyphs are there at once).
