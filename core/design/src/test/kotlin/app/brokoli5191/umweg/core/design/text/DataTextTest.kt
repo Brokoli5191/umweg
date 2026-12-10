@@ -36,8 +36,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class DataTextTest {
-    /** Like the hand font: printable ASCII but the braces, a few more Latin letters and signs, no combining marks. */
-    private val coverage = HandCoverage((0x20..0x7E).filter { it != '{'.code && it != '}'.code } + "äöüßéÄÖÜ°©€".codePoints().toArray().toList())
+    /** Like the hand font: printable ASCII but the braces, a few more Latin letters and signs, a no-break space, no combining marks. */
+    private val coverage = HandCoverage((0x20..0x7E).filter { it != '{'.code && it != '}'.code } + "äöüßéÄÖÜ°©€\u00A0".codePoints().toArray().toList())
 
     private fun runs(text: String, cover: HandCoverage = coverage): List<String> = fallbackRuns(text, cover).map { text.substring(it.start, it.end) }
 
@@ -83,8 +83,8 @@ class DataTextTest {
     }
 
     @Test
-    fun anEmojiIsARunAndTheFullStopAfterItGoesWithIt() {
-        assertEquals(listOf("☕", "🌳."), runs("Café ☕ am Bach 🌳."))
+    fun anEmojiIsARunAndTheFullStopAfterItIsTheHandFonts() {
+        assertEquals(listOf("☕", "🌳"), runs("Café ☕ am Bach 🌳."))
         assertEquals(listOf("👨‍👩‍👧"), runs("👨‍👩‍👧 Familie"))
         assertEquals(listOf("1️⃣"), runs("1️⃣ Kelmarin"))
     }
@@ -96,18 +96,39 @@ class DataTextTest {
     }
 
     @Test
-    fun controlAndFormatCharactersDrawNothing() {
+    fun bidiMarksIsolatesAndJoinersAskForNoFont() {
         // Bidi marks around and between Hebrew words go with them.
-        assertEquals(listOf("‏שלום‏ עולם"), runs("‏שלום‏ עולם"))
-        // A joiner, a zero-width space or a soft hyphen in a Latin word asks for no other font.
-        assertEquals(emptyList<String>(), runs("Kel‍mar​in­hof"))
+        assertEquals(listOf("\u200Fשלום\u200F עולם"), runs("\u200Fשלום\u200F עולם"))
+        // A joiner, a soft hyphen or a word joiner in a Latin word asks for no other font, nor do
+        // left-to-right marks and isolates around Latin words and numbers.
+        assertEquals(emptyList<String>(), runs("Kel\u200Dmar\u00ADin\u2060hof, Ufer\u200C!"))
+        assertEquals(emptyList<String>(), runs("\u2068Kelmarin\u2069 \u200E12\u200E km, \u2066Ufer\u2069. Hof\u2060?"))
+        // After a bidi mark or an isolate the text stack chooses the font afresh: the comma is the
+        // hand font's. After a soft hyphen it draws on in the font before it: the comma is Roboto's.
+        assertEquals(listOf("Οδός"), runs("Οδός\u200E, 5 km"))
+        assertEquals(listOf("\u2067Οδός"), runs("\u2067Οδός\u2069, 5 km"))
+        assertEquals(listOf("Οδός\u00AD,"), runs("Οδός\u00AD, 5 km"))
+    }
+
+    @Test
+    fun aSpaceTheHandFontLacksIsTheFallbacksAndThePunctuationAfterItTheHandFonts() {
+        // A narrow no-break space before French punctuation, a thin space between thousands.
+        assertEquals(listOf("\u202F", "\u202F"), runs("Bienvenue\u202F! Oui\u202F?"))
+        assertEquals(listOf("\u2009"), runs("12\u2009345 m"))
+        assertEquals(listOf("\u2009"), runs("Oui\u2009!"))
+        // A zero-width space and a tab are the system's sans's.
+        assertEquals(listOf("\u200B"), runs("Ufer\u200B! Hof"))
+        assertEquals(listOf("\t", "\t"), runs("Kelmarin\t5, Hof\t!"))
+        // The hand font's no-break space is its own, but after a Hebrew word it goes with the word.
+        assertEquals(emptyList<String>(), runs("Kelmarin\u00A0! 12\u00A0km"))
+        assertEquals(listOf("שלום\u00A0,"), runs("שלום\u00A0, 5 km"))
     }
 
     @Test
     fun digitsBesideASignTheHandFontLacksKeepItsSize() {
         assertEquals(listOf("′", "″"), runs("48°12′30″ N"))
         assertEquals(listOf("№", "{", "}"), runs("Ufer № 5 {Nord}"))
-        assertEquals(listOf("½,", "£"), runs("Kelmarin Hof 12½, £3 Eintritt"))
+        assertEquals(listOf("½", "£"), runs("Kelmarin Hof 12½, £3 Eintritt"))
     }
 
     @Test
@@ -182,27 +203,45 @@ class DataTextTest {
             "Ufer № 5 {Nord} ± 2 km²",
             "48°12′30″ N, 16°22′ O",
             "Halle™ Saal® ‰ ¥ ₹ ₽ $ €",
+            // Spaces, marks and isolates the hand font lacks, and the punctuation after them.
+            "Bienvenue\u202F! Oui\u202F? Non\u202F: a\u202F; b",
+            "Kelmarin\u00A0! 12\u00A0km",
+            "12\u2009345 m, 5\u2007km, a\u200Ab, c\u2002d, e\u3000f",
+            "\u2068שלום\u2069, 5 km",
+            "שלום\u200F, 5 km",
+            "שלום\u00A0, 5 km",
+            "Οδός\u202F: 5",
+            "\u200E12\u200E km \u2066Kelmarin\u2069 \u2067שלום\u2069.",
+            "Kel\u200Dmar\u200Bin\u00ADhof\u2060. Ufer\u200B! Weg\u200C, Hof\u2060? Platz\u00AD: Tor\uFEFF; Bach\u034F.",
+            "Οδός\u200E, 5 km",
+            "\u2067Οδός\u2069, 5 km",
+            "a\u2061b\u2062c\u2063d\u2064e! Kelmarin\t5, Hof\t!",
+            "Oui\u2009! Οδός\u00AD, 5 km",
         )
         val outside = mutableListOf<String>()
+        val clusters = BreakIterator.getCharacterInstance()
         for (text in texts) {
             val runs = fallbackRuns(text, handCoverage)
-            val clusters = BreakIterator.getCharacterInstance()
             clusters.setText(text)
-            var start = clusters.first()
-            var end = clusters.next()
-            var glyphs = 0
-            while (end != BreakIterator.DONE) {
-                // The text up to this cluster's end, shaped in its context: the glyphs it adds are the cluster's.
-                val shaped = TextRunShaper.shapeTextRun(text, 0, end, 0, text.length, 0f, 0f, false, paint)
-                val count = shaped.glyphCount()
-                // The hand font is read from the app's resources; the system's fonts are files.
-                val other = count > glyphs && shaped.getFont(count - 1).file != null
-                if (other && runs.none { start >= it.start && end <= it.end }) {
-                    outside += "\"${text.substring(start, end)}\" in \"$text\" (${shaped.getFont(count - 1).file?.name})"
+            // With the size spans, the text stack lays out each run, and each stretch between two, on
+            // its own, choosing its fonts afresh: so it is shaped here.
+            val edges = (listOf(0, text.length) + runs.flatMap { listOf(it.start, it.end) }).distinct().sorted()
+            for ((pieceStart, pieceEnd) in edges.zipWithNext()) {
+                var start = pieceStart
+                var glyphs = 0
+                while (start < pieceEnd) {
+                    val end = clusters.following(start)
+                    // The piece up to this cluster's end: the glyphs it adds are the cluster's.
+                    val shaped = TextRunShaper.shapeTextRun(text, pieceStart, end - pieceStart, pieceStart, pieceEnd - pieceStart, 0f, 0f, false, paint)
+                    val count = shaped.glyphCount()
+                    // The hand font is read from the app's resources; the system's fonts are files.
+                    val other = count > glyphs && shaped.getFont(count - 1).file != null
+                    if (other && runs.none { start >= it.start && end <= it.end }) {
+                        outside += "\"${text.substring(start, end)}\" in \"$text\" (${shaped.getFont(count - 1).file?.name})"
+                    }
+                    glyphs = count
+                    start = end
                 }
-                glyphs = count
-                start = end
-                end = clusters.next()
             }
         }
         assertEquals("clusters another font draws, outside every run", emptyList<String>(), outside)

@@ -77,20 +77,15 @@ object HandFont {
     /**
      * Whether the hand font draws every character of [text] itself, none of it from the system's
      * fallback font (which a place's name in Thai, Devanagari or with stacked Vietnamese marks
-     * gets). Characters that [draw nothing][drawsNothing] do not count.
+     * gets). Characters that draw nothing (control, format and space characters) do not count.
      * Not known (the font could not be read) counts as not covered: the safe answer.
      */
     fun covers(text: String, resources: Resources): Boolean = codePoints(resources)?.let { covers(text, it) } == true
 
-    internal fun covers(text: String, codePoints: Set<Int>): Boolean = text.codePoints().allMatch { it in codePoints || drawsNothing(it) }
-
-    /**
-     * Whether [codePoint] draws nothing of its own, so that no font needs a glyph for it: control,
-     * format and space characters (a newline, a bidi mark, a joiner, a no-break space).
-     */
-    fun drawsNothing(codePoint: Int): Boolean = when (Character.getType(codePoint)) {
-        Character.CONTROL.toInt(), Character.FORMAT.toInt(), Character.SPACE_SEPARATOR.toInt() -> true
-        else -> false
+    internal fun covers(text: String, codePoints: Set<Int>): Boolean = text.codePoints().allMatch {
+        it in codePoints || Character.getType(it).let { type ->
+            type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() || type == Character.SPACE_SEPARATOR.toInt()
+        }
     }
 
     fun forScript(script: String): UiFont = when (script) {
