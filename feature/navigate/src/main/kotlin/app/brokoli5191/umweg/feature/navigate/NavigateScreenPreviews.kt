@@ -269,18 +269,20 @@ private fun PassingMovedAttributionAboveNightPreview() = NavigatePreview(Palette
 @Composable
 private fun PassingMovedAttributionAboveGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
-// Where the "i" above the eye would reach under the banner, the card does not show, though it would have the height for
-// its smallest: the same, a little lower. The stop is still on the map.
+// Where the "i" above the eye would reach under the banner, and leaving out the bar's line would not bring the card either,
+// the card does not show, though it would have the height for its smallest: a split screen at a little larger text,
+// 360 x 320 dp less a status bar and a 3-button bar at the end (previews have no bars). The grey look is 14 dp taller for
+// about the same room. The stop is still on the map.
 
-@Preview(name = "passing, moved by hand, 320x460, font 1.8", showBackground = true, widthDp = 320, heightDp = 460, fontScale = 1.8f)
+@Preview(name = "passing, moved by hand, 312x296, font 1.3", showBackground = true, widthDp = 312, heightDp = 296, fontScale = 1.3f)
 @Composable
 private fun PassingMovedTooNarrowPreview() = NavigatePreview(Palette.Light, PreviewStates.passingMoved)
 
-@Preview(name = "passing, moved by hand, night, 320x460, font 1.8, de", showBackground = true, widthDp = 320, heightDp = 460, fontScale = 1.8f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, moved by hand, night, 312x296, font 1.3, de", showBackground = true, widthDp = 312, heightDp = 296, fontScale = 1.3f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingMovedTooNarrowNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
 
-@Preview(name = "passing, moved by hand, grey, 320x440, font 1.8, rtl", showBackground = true, widthDp = 320, heightDp = 440, fontScale = 1.8f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, moved by hand, grey, 312x310, font 1.3, rtl", showBackground = true, widthDp = 312, heightDp = 310, fontScale = 1.3f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingMovedTooNarrowGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 

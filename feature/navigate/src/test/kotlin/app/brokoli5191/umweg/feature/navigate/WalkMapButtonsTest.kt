@@ -94,11 +94,11 @@ import app.brokoli5191.umweg.core.design.R as DesignR
  * either direction. The bar keeps its time left, extra time, "detour" and end button whole, and
  * shows its distance and arrival line where that fits whole with a row of buttons, else the line's
  * arrival part where that fits, else neither; screen readers still say the whole line. The card
- * outranks the arrival part: with a stop to pass, the bar keeps that only where it leaves the card
- * a place, or where leaving it out would not either. Beside the buttons the card's title shows at
- * least its readable start, its first three letters and the ellipsis: where the "i" in their row
- * would leave it narrower, the "i" goes a gap above the eye, and where that is not below the
- * banner, the card does not show. Only where the window is too
+ * outranks the line: with a stop to pass, the bar keeps all of it, or its arrival part, only where
+ * that leaves the card a place, or where leaving it out would not either. Beside the buttons the
+ * card's title shows at least its readable start, its first three letters and the ellipsis: where
+ * the "i" in their row would leave it narrower, the "i" goes a gap above the eye, and where that
+ * is not below the banner, the card has no place there. Only where the window is too
  * short for the banner, the bar without that line and a row of buttons ([WalkFit.TooShort], in
  * the windows of [tooShort]) do the buttons go over the room's edges, and there they cover no text
  * either: where they would, the banner leaves out lines of its instruction, which screen readers
@@ -215,8 +215,12 @@ class WalkMapButtonsTest {
             .build()
     }
 
-    /** Draws the walk in a window of the given size; [bars], [scale] and [state] change it from then on. */
+    /** The window's height in dp, which [show] sets and a test may change from then on. */
+    private var windowHeightDp by mutableStateOf(0)
+
+    /** Draws the walk in a window of the given size; [bars], [scale], [state] and [windowHeightDp] change it from then on. */
     private fun show(widthDp: Int, heightDp: Int, direction: LayoutDirection = LayoutDirection.Ltr) {
+        windowHeightDp = heightDp
         compose.setContent {
             inputMode = LocalInputModeManager.current
             CompositionLocalProvider(LocalInspectionMode provides true) {
@@ -229,7 +233,7 @@ class WalkMapButtonsTest {
                     focusManager = LocalFocusManager.current
                     view = LocalView.current
                     OnTheSystemsCurve(scale) {
-                        UmwegTheme { Box(Modifier.size(widthDp.dp, heightDp.dp)) { NavigateScreen(state, actions) } }
+                        UmwegTheme { Box(Modifier.size(widthDp.dp, windowHeightDp.dp)) { NavigateScreen(state, actions) } }
                     }
                 }
             }
@@ -488,31 +492,38 @@ class WalkMapButtonsTest {
     private fun free(): Float = one(hasTestTag(BarTag))!!.boundsInRoot.top - one(hasTestTag(BannerTag))!!.boundsInRoot.bottom
 
     /**
-     * The card outranks the bar's arrival time, and only that: a card changes how the bar and the
-     * buttons fit only where it shows, from the bar with only its line's arrival part to the bar
-     * without its line, and only where the arrival part left it no place: no room for its smallest,
-     * or a place beside the [buttons] where, with the "i" in their row, its title would be narrower
-     * than its readable start. [without] is the fit without a card, and the room between the banner
-     * and the bar then.
+     * The card outranks the bar's distance and arrival line, and only that: a card changes how the
+     * bar and the buttons fit only where it shows, from the bar with all of its line, or with its
+     * arrival part, to a bar with less of it, and only where the bar with more of it left the card no
+     * place: no room for its smallest, or a place beside the [buttons] where, with the "i" in their
+     * row, its title would be narrower than its readable start. [without] is the fit without a card,
+     * and the room between the banner and the bar then.
      */
-    private fun assertTheCardTakesOnlyTheArrivalTime(case: String, fit: WalkFit, without: Pair<WalkFit, Float>, widthDp: Int, bars: Bars, buttons: Int) {
+    private fun assertTheCardTakesOnlyTheBarsLine(case: String, fit: WalkFit, without: Pair<WalkFit, Float>, widthDp: Int, bars: Bars, buttons: Int) {
         val (fitWithout, freeWithout) = without
         if (fit == fitWithout) return
         val d = density
         assertNotNull("$case: the card changes the fit from $fitWithout to $fit, and does not show", shownCard())
         assertTrue(
-            "$case: the card changes the fit from $fitWithout to $fit, not from the arrival part to the bar's least",
-            (fitWithout == WalkFit.Part || fitWithout == WalkFit.PartBeside) && (fit == WalkFit.Least || fit == WalkFit.LeastBeside),
+            "$case: the card changes the fit from $fitWithout to $fit, not to a bar with less of its line",
+            fitWithout != WalkFit.TooShort && fit != WalkFit.TooShort && lineLeft(fit) < lineLeft(fitWithout),
         )
         val smallest = cardSmallest()
         val least = max(smallest, (THUMBNAIL + 2 * (CARD_PADDING + CARD_MARGIN)) * d)
         val inRow = titleBesideTheButtons(widthDp, bars, buttons, withAttribution = true)
         assertTrue(
-            "$case: the bar leaves out its arrival part for the card, which had ${freeWithout / d} dp with it, enough for its smallest of ${smallest / d} dp, " +
-                "and its title $inRow dp beside the buttons, its start ${titleStart() / d} dp",
+            "$case: the bar leaves out all or part of its line for the card, which had ${freeWithout / d} dp with it, enough for its smallest of " +
+                "${smallest / d} dp, and its title $inRow dp beside the buttons, its start ${titleStart() / d} dp",
             freeWithout < smallest - SLACK ||
-                fitWithout == WalkFit.Part && freeWithout - least < BUTTON * d - SLACK && inRow < titleStart() / d,
+                (fitWithout == WalkFit.Whole || fitWithout == WalkFit.Part) && freeWithout - least < BUTTON * d - SLACK && inRow < titleStart() / d,
         )
+    }
+
+    /** How much of its distance and arrival line the bar keeps in [fit]: all of it 2, its arrival part 1, none 0. */
+    private fun lineLeft(fit: WalkFit): Int = when (fit) {
+        WalkFit.Whole, WalkFit.WholeBeside -> 2
+        WalkFit.Part, WalkFit.PartBeside -> 1
+        WalkFit.Least, WalkFit.LeastBeside, WalkFit.TooShort -> 0
     }
 
     /** The texts of the bar and its end button's target, by name. */
@@ -680,7 +691,7 @@ class WalkMapButtonsTest {
                             }
                             assertCardAtItsSmallestOrNotAtAll("$case [$fit]", card, fit, widthDp, bars, if (movedByHand) 2 else 1)
                             val setting = listOf(turn, scale, bars, movedByHand)
-                            if (card) assertTheCardTakesOnlyTheArrivalTime(case, fit, withoutCard.getValue(setting), widthDp, bars, if (movedByHand) 2 else 1) else withoutCard[setting] = fit to free()
+                            if (card) assertTheCardTakesOnlyTheBarsLine(case, fit, withoutCard.getValue(setting), widthDp, bars, if (movedByHand) 2 else 1) else withoutCard[setting] = fit to free()
                             assertBarAndTitleWhole("$case [$fit]", fit, card)
                             assertRailReadOnlyWhereDrawn("$case [$fit]")
                             if (bannerLeavesOutLines(turn.instruction)) {
@@ -1091,26 +1102,50 @@ class WalkMapButtonsTest {
     }
 
     /**
-     * The card outranks the bar's arrival time: where the bar with only the arrival part of its line
-     * leaves the card no room for its smallest and the bar without the line does, the bar leaves out
-     * the line and the card shows. Without a stop to pass, the bar keeps the arrival time there.
+     * The card outranks the bar's line: where the bar as it is without a card ([withoutCard]) leaves
+     * the card no place, and the bar with less of its line ([withCard]) does, the bar leaves that out
+     * and the card shows. By default the bar keeps only the arrival part of its line without a card,
+     * and leaves out the line with one. [forItsTitle]: the bar as it is without a card leaves the card
+     * room for its smallest, but beside the buttons, where, with the "i" in their row, its title would
+     * be narrower than its readable start, and the "i" a gap above the eye would not be below the
+     * banner.
      */
-    private fun assertTheCardOutranksTheArrivalTime(widthDp: Int, heightDp: Int, bars: Bars, scale: Scale, turn: Maneuver, movedByHand: List<Boolean>) {
+    private fun assertTheCardOutranksTheLine(
+        widthDp: Int,
+        heightDp: Int,
+        bars: Bars,
+        scale: Scale,
+        turn: Maneuver,
+        movedByHand: List<Boolean>,
+        withoutCard: WalkFit = WalkFit.Part,
+        withCard: WalkFit = WalkFit.Least,
+        forItsTitle: Boolean = false,
+    ) {
         this.bars = bars
         this.scale = scale
         state = walking(card = false, movedByHand.first(), turn)
         show(widthDp, heightDp)
+        val d = density
         for (moved in movedByHand) {
             val case = "$widthDp x $heightDp dp, '${turn.instruction}', $scale, ${bars.name}, " + if (moved) "map moved by hand" else "following"
+            val buttons = if (moved) 2 else 1
             state = walking(card = false, moved, turn)
             compose.waitForIdle()
-            assertEquals("$case, no card: the bar keeps its line's arrival part", WalkFit.Part, fit())
+            assertEquals("$case, no card: the bar keeps ${if (withoutCard == WalkFit.Part) "its line's arrival part" else "its whole line"}", withoutCard, fit())
+            val room = free()
             state = walking(card = true, moved, turn)
             compose.waitForIdle()
-            assertEquals("$case, a card: the bar leaves out its line for the card", WalkFit.Least, fit())
+            assertEquals("$case, a card: the bar leaves out ${if (withCard == WalkFit.Part) "its distance" else "its line"} for the card", withCard, fit())
             assertNotNull("$case: the card shows", shownCard())
-            assertCardAtItsSmallestOrNotAtAll(case, card = true, WalkFit.Least, widthDp, bars, if (moved) 2 else 1)
-            assertBarAndTitleWhole(case, WalkFit.Least, card = true)
+            assertTheCardTakesOnlyTheBarsLine(case, withCard, withoutCard to room, widthDp, bars, buttons)
+            if (forItsTitle) {
+                val inRow = titleBesideTheButtons(widthDp, bars, buttons, withAttribution = true)
+                assertTrue("$case: the bar with its line leaves ${room / d} dp, less than the card's smallest of ${cardSmallest() / d} dp", room >= cardSmallest() - SLACK)
+                assertTrue("$case: beside the buttons, with the \"i\" in their row, the title would be $inRow dp, no narrower than its start (${titleStart() / d} dp)", inRow < titleStart() / d)
+            }
+            assertButtonsWholeAndClear(case, widthDp, heightDp, bars, LayoutDirection.Ltr, card = true, movedByHand = moved)
+            assertCardAtItsSmallestOrNotAtAll(case, card = true, withCard, widthDp, bars, buttons)
+            assertBarAndTitleWhole(case, withCard, card = true)
         }
     }
 
@@ -1118,12 +1153,12 @@ class WalkMapButtonsTest {
     @Test
     @Config(qualifiers = "w320dp-h568dp")
     fun onTheSmallestPhoneTheCardOutranksTheArrivalTime() =
-        assertTheCardOutranksTheArrivalTime(320, 568, threeButtonsAtTheBottom, Scale(2f), turns.last(), listOf(false, true))
+        assertTheCardOutranksTheLine(320, 568, threeButtonsAtTheBottom, Scale(2f), turns.last(), listOf(false, true))
 
     @Test
     @Config(qualifiers = "de-w320dp-h568dp")
     fun inGermanOnTheSmallestPhoneTheCardOutranksTheArrivalTime() =
-        assertTheCardOutranksTheArrivalTime(320, 568, threeButtonsAtTheBottom, Scale(2f), turns.last(), listOf(false, true))
+        assertTheCardOutranksTheLine(320, 568, threeButtonsAtTheBottom, Scale(2f), turns.last(), listOf(false, true))
 
     /**
      * At font 1.3 with a gesture bar, under a short instruction, the map moved by hand, at twice the
@@ -1132,24 +1167,67 @@ class WalkMapButtonsTest {
     @Test
     @Config(qualifiers = "w360dp-h320dp-xhdpi")
     fun inASplitScreenTheCardOutranksTheArrivalTime() =
-        assertTheCardOutranksTheArrivalTime(360, 320, gesture16, Scale(1.3f), turns.first(), listOf(true))
+        assertTheCardOutranksTheLine(360, 320, gesture16, Scale(1.3f), turns.first(), listOf(true))
 
     /**
-     * Beside the map buttons, the map moved by hand, under the long instruction: with the "i" in
-     * their row the card's title would be narrower than its readable start, its first three letters
-     * and the ellipsis. Where the "i" a gap above the eye is below the banner, it goes there and the
-     * card shows, wider by it ([shown]); else the card does not show, though it has the room for its
-     * smallest, and the "i" stays in the row. At twice the density, as a phone has it.
+     * The card outranks the bar's whole line too. On a small phone at the largest text, from 422 to
+     * 462 dp tall, the whole bar leaves the card less than its smallest. With a stop to pass, the bar
+     * leaves out its distance for the card and keeps the arrival time; with the map moved by hand,
+     * the card's title beside the two buttons would be narrower than its start, so the bar leaves
+     * out the arrival time too. Without a stop to pass, the bar is whole there.
      */
-    private fun assertTheTitleKeepsItsStart(widthDp: Int, heightDp: Int, bars: Bars, scale: Scale, shown: Boolean, direction: LayoutDirection = LayoutDirection.Ltr) {
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun onASmallPhoneAtTheLargestTextTheCardOutranksTheBarsWholeLine() {
+        scale = Scale(2f)
+        show(360, 422)
+        for (heightDp in 422..462 step 2) {
+            windowHeightDp = heightDp
+            for ((moved, expected) in listOf(false to WalkFit.Part, true to WalkFit.Least)) {
+                val case = "360 x $heightDp dp, '${turns.first().instruction}', $scale, ${noBars.name}, " + if (moved) "map moved by hand" else "following"
+                state = walking(card = false, moved, turns.first())
+                compose.waitForIdle()
+                assertEquals("$case, no card: the bar is whole", WalkFit.Whole, fit())
+                val whole = free()
+                state = walking(card = true, moved, turns.first())
+                compose.waitForIdle()
+                assertTrue(
+                    "$case: the whole bar leaves the card ${whole / density} dp, less than its smallest of ${cardSmallest() / density} dp",
+                    whole < cardSmallest() - SLACK,
+                )
+                assertEquals("$case, a card: the bar leaves out its line for the card, the distance first", expected, fit())
+                assertNotNull("$case: the card shows", shownCard())
+                assertCardAtItsSmallestOrNotAtAll(case, card = true, expected, 360, noBars, if (moved) 2 else 1)
+                assertBarAndTitleWhole(case, expected, card = true)
+            }
+        }
+    }
+
+    /**
+     * Beside the map buttons, the map moved by hand: with the "i" in their row the card's title would
+     * be narrower than its readable start, its first three letters and the ellipsis. Where the "i" a
+     * gap above the eye is below the banner, it goes there and the card shows, wider by it ([shown]);
+     * else the card does not show, though it has the room for its smallest, and the "i" stays in the
+     * row. The bar fits as [expected]. At twice the density, as a phone has it.
+     */
+    private fun assertTheTitleKeepsItsStart(
+        widthDp: Int,
+        heightDp: Int,
+        bars: Bars,
+        scale: Scale,
+        shown: Boolean,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        turn: Maneuver = turns.last(),
+        expected: WalkFit = WalkFit.Whole,
+    ) {
         this.bars = bars
         this.scale = scale
-        state = walking(card = true, movedByHand = true, turns.last())
+        state = walking(card = true, movedByHand = true, turn)
         show(widthDp, heightDp, direction)
-        val case = "$widthDp x $heightDp dp ${direction.name}, '${turns.last().instruction}', $scale, ${bars.name}, map moved by hand, a card"
+        val case = "$widthDp x $heightDp dp ${direction.name}, '${turn.instruction}', $scale, ${bars.name}, map moved by hand, a card"
         val d = density
         val fit = fit()
-        assertEquals("$case: the bar is whole", WalkFit.Whole, fit)
+        assertEquals("$case: how the bar fits", expected, fit)
         val buttons = buttons(movedByHand = true, case)
         val inRow = titleBesideTheButtons(widthDp, bars, buttons.size, withAttribution = true)
         assertTrue("$case: with the \"i\" in the buttons' row the title would be $inRow dp, no narrower than its start (${titleStart() / d} dp)", inRow < titleStart() / d)
@@ -1179,16 +1257,39 @@ class WalkMapButtonsTest {
     fun onASmallPhoneTheAttributionGoesAboveTheEyeForTheCardsTitle() =
         assertTheTitleKeepsItsStart(360, 640, gesture16, Scale(2f), shown = true)
 
-    /** With a gesture bar of 24 dp the room is too low for the "i" above the eye. */
+    /**
+     * With a gesture bar of 24 dp the whole bar leaves the room too low for the "i" above the eye:
+     * the bar leaves out its line, under which the card shows as wide as the window, below a row of
+     * buttons.
+     */
     @Test
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
-    fun onTheSmallestPhoneTheCardShowsNotAtAllWithoutItsTitlesStart() =
-        assertTheTitleKeepsItsStart(320, 568, gesture24, Scale(1.8f), shown = false)
+    fun onTheSmallestPhoneTheBarLeavesOutItsLineForTheCardsTitle() =
+        assertTheCardOutranksTheLine(320, 568, gesture24, Scale(1.8f), turns.last(), listOf(true), WalkFit.Whole, WalkFit.Least, forItsTitle = true)
 
+    /** The same on a small phone at the largest text, where leaving out the distance does. */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun onASmallPhoneTheCardShowsNotAtAllWithoutItsTitlesStart() =
-        assertTheTitleKeepsItsStart(360, 640, gesture24, Scale(2f), shown = false)
+    fun onASmallPhoneTheBarLeavesOutItsDistanceForTheCardsTitle() =
+        assertTheCardOutranksTheLine(360, 640, gesture24, Scale(2f), turns.last(), listOf(true), WalkFit.Whole, WalkFit.Part, forItsTitle = true)
+
+    /**
+     * In a split screen with a 3-button bar at the end, at the normal text size, under a short
+     * instruction: the bar with its line's arrival part leaves the card room for its smallest, but
+     * not for the "i" above the eye, and the bar's least would not either, so the bar keeps the
+     * arrival part and the card does not show.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h320dp-xhdpi")
+    fun inASplitScreenTheCardShowsNotAtAllWithoutItsTitlesStart() = assertTheTitleKeepsItsStart(
+        360,
+        320,
+        Bars("a status bar and a 3-button bar at the end", top = 24, right = 48),
+        Scale(1f),
+        shown = false,
+        turn = turns.first(),
+        expected = WalkFit.Part,
+    )
 
     /**
      * On the smallest phone on its side at the largest text, under a two-line instruction: with a

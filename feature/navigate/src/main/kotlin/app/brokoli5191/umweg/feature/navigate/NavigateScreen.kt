@@ -291,8 +291,8 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  *
  * What gives way to what, the first the last to give way: the map buttons (whole 48 dp targets
  * inside the safe area, covering nothing and not each other), the banner, the bar's time left,
- * extra time and end button (whole, no value split), the bar's whole distance and arrival line,
- * the card, the line's arrival part on its own (the distance gives way first), the map's room.
+ * extra time and end button (whole, no value split), the card, the bar's distance and arrival line
+ * (the distance gives way first, then the arrival part), the map's room.
  * The banner gives up lines of its instruction only where the buttons would otherwise cover text
  * ([WalkFit.TooShort]). The bar may take everything below the banner and is never cut while it
  * fits there. The card and the bar take at most [BottomShare] of the window together, so the bar
@@ -308,7 +308,11 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  * room for it. Asked for its height at a width, the bar says how tall it is
  * whole (its maximum intrinsic height), with only the arrival part of its distance and arrival line
  * (its maximum while [WalkBar.part] is set) and without the line (its minimum, its least; see
- * [TimeAndExtraPolicy]). The first of these that holds is taken ([WalkFit]):
+ * [TimeAndExtraPolicy]). The first of these that holds is taken ([WalkFit]); with a stop to pass,
+ * though, the bar keeps its whole line, or the line's arrival part, only where that leaves the
+ * card a place (room for its smallest and, beside the buttons, for its title's readable start),
+ * else the line gives way, the distance first, as far as brings the card. Where nothing brings
+ * it, the line stays, as leaving it out would be for nothing:
  * - [WalkFit.Whole]: the whole bar, as wide as the window, leaves a bare row of buttons between
  *   it and the banner. The buttons sit at the bottom end of the room, [MapButtonMargin] above the
  *   card or the bar, one above the other where the room holds both, else side by side (the eye
@@ -324,9 +328,7 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  *   it wraps more.
  * - [WalkFit.Part], [WalkFit.PartBeside]: the same with only the line's arrival part: the bar
  *   leaves out the distance, which the time left already gives as a walker counts it, and keeps
- *   the arrival time ([TimeBlockPolicy]). With a stop to pass, only where that leaves the card
- *   room for its smallest, or where the bar's least would not leave it that either: the card
- *   outranks the arrival time, which is not left out for nothing.
+ *   the arrival time ([TimeBlockPolicy]).
  * - [WalkFit.Least], [WalkFit.LeastBeside]: the same with the bar's least: it leaves out the
  *   line. Screen readers say the whole line after the time left, whatever the bar shows of it.
  * - [WalkFit.TooShort]: the window is too short for the banner, the bar's least and a row of
@@ -354,8 +356,9 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  * easy to reach as they are, and neither covers the other; the bar and the card beside the buttons
  * end before it too. Only where it would leave the card beside them narrower than its title's
  * readable start does it go a gap above the end one instead, where that is below the banner, and
- * the card is wider by it; where that is not, the card shows not at all ([CardPlace]). (At the
- * bottom end of a room lower than its target, it would be under the banner.)
+ * the card is wider by it; where that is not, the card has no place beside them ([CardPlace]): the
+ * bar's line gives way for it, as above, or it shows not at all. (At the bottom end of a room lower
+ * than its target, it would be under the banner.)
  *
  * Which of these it is, and where the "i" goes with the buttons, are decided here, while measuring,
  * on the room the card leaves once it has arrived: no frame shows another arrangement, the buttons
@@ -438,16 +441,19 @@ private fun WalkLayout(
         // The buttons' row without the "i", which goes above them where in their row it would leave the card narrower than that.
         val bareRowWidth = rowWidth - if (target > 0) target + gap else 0
 
-        /** The first arrangement that holds with [avail] below the banner; with [leastOnly], the first with the bar's least. */
-        fun fitBelow(avail: Int, leastOnly: Boolean): WalkFit? {
+        /**
+         * The first arrangement that holds with [avail] below the banner, of [from] and those after it: from the whole bar, from
+         * the bar with only its line's arrival part ([WalkFit.Part]) or from the bar's least ([WalkFit.Least]).
+         */
+        fun fitBelow(avail: Int, from: WalkFit = WalkFit.Whole): WalkFit? {
             if (buttonPlaceables.isEmpty()) return null
             // Beside the buttons the bar is no taller than as wide as the window, so that nothing in it wraps more.
             fun beside(narrowHeight: Lazy<Int>, wideHeight: Lazy<Int>) = holdsValues.value && narrowHeight.value <= wideHeight.value && narrowHeight.value <= avail
             return when {
-                !leastOnly && wholeWide.value <= avail - rowHeight -> WalkFit.Whole
-                !leastOnly && beside(wholeNarrow, wholeWide) -> WalkFit.WholeBeside
-                !leastOnly && partWide.value <= avail - rowHeight -> WalkFit.Part
-                !leastOnly && beside(partNarrow, partWide) -> WalkFit.PartBeside
+                from <= WalkFit.Whole && wholeWide.value <= avail - rowHeight -> WalkFit.Whole
+                from <= WalkFit.WholeBeside && beside(wholeNarrow, wholeWide) -> WalkFit.WholeBeside
+                from <= WalkFit.Part && partWide.value <= avail - rowHeight -> WalkFit.Part
+                from <= WalkFit.PartBeside && beside(partNarrow, partWide) -> WalkFit.PartBeside
                 leastWide.value <= avail - rowHeight -> WalkFit.Least
                 beside(leastNarrow, leastWide) -> WalkFit.LeastBeside
                 else -> WalkFit.TooShort
@@ -472,7 +478,7 @@ private fun WalkLayout(
         val leastRoom = rowHeight - (BannerPadding + BannerMargin).roundToPx() - rowReach
         val bannerWhole = bannerMeasurable?.maxIntrinsicHeight(width) ?: 0
         // Shorter, the banner's instruction keeps only the lines that leave the room that tall, at least one (BannerTexts).
-        val shortened = bannerMeasurable != null && fitBelow(height - bannerWhole, leastOnly = false) == WalkFit.TooShort &&
+        val shortened = bannerMeasurable != null && fitBelow(height - bannerWhole) == WalkFit.TooShort &&
             height - bannerWhole - leastWide.value < leastRoom
         val bannerRoom = if (shortened) max(height - leastWide.value - leastRoom, bannerMeasurable.minIntrinsicHeight(width)) else height
         val bannerPlaceable = bannerMeasurable?.measure(Constraints(maxWidth = width, maxHeight = bannerRoom))
@@ -503,13 +509,15 @@ private fun WalkLayout(
         /** Whether the card shows with the bar in [fit]. */
         fun cardFits(fit: WalkFit) = cardPlace(fit, barHeight(fit, avail)) != CardPlace.None
         // The bar's line has given way before the banner: with lines left out of the banner, the bar keeps its least. The card
-        // outranks the line's arrival part: where the bar with it leaves the card no room and the bar's least does, it keeps its
-        // least. Where neither does, the arrival part stays: leaving it out would not bring the card.
-        val first = fitBelow(avail, leastOnly = shortened)
-        val fit = if (first != null && (first == WalkFit.Part || first == WalkFit.PartBeside) && cardSmallest > 0 && !cardFits(first)) {
-            fitBelow(avail, leastOnly = true)?.takeIf { it != WalkFit.TooShort && cardFits(it) } ?: first
-        } else {
+        // outranks the line: where the bar with all of it, or with its arrival part, leaves the card no place, the line gives
+        // way, the distance first, as far as brings the card. Where nothing does, the line stays: leaving it out would not bring
+        // the card.
+        val first = fitBelow(avail, from = if (shortened) WalkFit.Least else WalkFit.Whole)
+        val fit = if (first == null || cardSmallest == 0 || first >= WalkFit.Least || cardFits(first)) {
             first
+        } else {
+            listOf(WalkFit.Part, WalkFit.Least).filter { it > first }
+                .firstNotNullOfOrNull { from -> fitBelow(avail, from)?.takeIf { it != WalkFit.TooShort && cardFits(it) } } ?: first
         }
         val besideBar = fit == WalkFit.WholeBeside || fit == WalkFit.PartBeside || fit == WalkFit.LeastBeside
         val barPlaceable = barMeasurable.measure(
