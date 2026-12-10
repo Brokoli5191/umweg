@@ -91,7 +91,10 @@ import app.brokoli5191.umweg.core.design.R as DesignR
  * shows its distance and arrival line where that fits whole with a row of buttons, else the line's
  * arrival part where that fits, else neither; screen readers still say the whole line. The card
  * outranks the arrival part: with a stop to pass, the bar keeps that only where it leaves the card
- * room for its smallest, or where leaving it out would not either. Only where the window is too
+ * a place, or where leaving it out would not either. Beside the buttons the card's title shows at
+ * least its readable start, its first three letters and the ellipsis: where the "i" in their row
+ * would leave it narrower, the "i" goes a gap above the eye, and where that is not below the
+ * banner, the card does not show. Only where the window is too
  * short for the banner, the bar without that line and a row of buttons ([WalkFit.TooShort], in
  * the windows of [tooShort]) do the buttons go over the room's edges, and there they cover no text
  * either: where they would, the banner leaves out lines of its instruction, which screen readers
@@ -290,8 +293,10 @@ class WalkMapButtonsTest {
      * The attribution's "i" leads the [buttons]: its target is inside the window and clear of its
      * bars, a gap before a button on that button's start side and in line with it, and meets no
      * button; its icon shows over the map, neither under the banner's surface (inside its margin)
-     * nor under the card or the bar. With the buttons in the room or beside the card or the bar,
-     * the target meets nothing else either; over the room's edges, it covers no text.
+     * nor under the card or the bar. Only beside a card whose title it would leave narrower than
+     * its readable start in the buttons' row is it a gap above the end button, the eye, instead.
+     * With the buttons in the room or beside the card or the bar, the target meets nothing else
+     * either; over the room's edges, it covers no text.
      */
     private fun assertAttributionLeadsTheButtons(case: String, widthDp: Int, heightDp: Int, bars: Bars, direction: LayoutDirection, buttons: List<Pair<String, Rect>>, overTheEdges: Boolean) {
         val d = density
@@ -303,10 +308,18 @@ class WalkMapButtonsTest {
         )
         for ((name, b) in buttons) assertFalse("$case: the \"i\"'s target ($target) meets $name ($b)", target meets b)
         val gapBefore = { b: Rect -> if (direction == LayoutDirection.Ltr) b.left - target.right else target.left - b.right }
-        assertTrue(
-            "$case: the \"i\"'s target ($target) is not $GAP_TO_BUTTON dp before a button in line with it: $buttons",
-            buttons.any { (_, b) -> abs(b.center.y - target.center.y) <= SLACK && abs(gapBefore(b) - GAP_TO_BUTTON * d) <= SLACK },
-        )
+        val before = buttons.any { (_, b) -> abs(b.center.y - target.center.y) <= SLACK && abs(gapBefore(b) - GAP_TO_BUTTON * d) <= SLACK }
+        val eye = buttons.first { it.first == "the eye" }.second
+        val above = abs(eye.center.x - target.center.x) <= SLACK && abs(eye.top - GAP_TO_BUTTON * d - target.bottom) <= SLACK
+        assertTrue("$case: the \"i\"'s target ($target) is neither $GAP_TO_BUTTON dp before a button in line with it nor above the eye: $buttons", before || above)
+        if (above) {
+            assertNotNull("$case: the \"i\" is above the eye without a card", shownCard())
+            val inRow = titleBesideTheButtons(widthDp, bars, buttons.size, withAttribution = true)
+            assertTrue(
+                "$case: the \"i\" is above the eye, though in the buttons' row it would leave the card's title $inRow dp, its start ${titleStart() / d} dp",
+                inRow < titleStart() / d,
+            )
+        }
         val icon = icon(target)
         val banner = one(hasTestTag(BannerTag))!!.boundsInRoot
         val bar = one(hasTestTag(BarTag))!!.boundsInRoot
@@ -391,6 +404,26 @@ class WalkMapButtonsTest {
     private fun titleNode(): SemanticsNode = one(hasText(stop.name!!.lowercase()))!!
 
     /**
+     * The card's title's readable start, in px: its first three letters and the ellipsis after
+     * them, in the style and at the size the card gives it.
+     */
+    private fun titleStart(): Float {
+        val input = layoutOf(titleNode()).layoutInput
+        return TextMeasurer(input.fontFamilyResolver, input.defaultLocaleList, input.density, input.layoutDirection)
+            .measure(input.text.text.take(3) + ELLIPSIS, input.style, maxLines = 1, softWrap = false).size.width.toFloat()
+    }
+
+    /**
+     * How wide the card's title is beside the [buttons] in a window [widthDp] wide, in dp: the card
+     * ends a margin before their row, which the "i"'s target and its gap lead [withAttribution], and
+     * keeps the side bars, its margin and padding, its picture and the space after it from its title.
+     */
+    private fun titleBesideTheButtons(widthDp: Int, bars: Bars, buttons: Int, withAttribution: Boolean): Float {
+        val row = buttons * BUTTON + (buttons - 1) * GAP_TO_BUTTON + if (withAttribution) TARGET + GAP_TO_BUTTON else 0f
+        return widthDp - row - BUTTON_MARGIN - (bars.left + bars.right) - 2 * (CARD_SIDE + CARD_PADDING) - THUMBNAIL - THUMBNAIL_GAP
+    }
+
+    /**
      * The card's smallest, in px: its paper a whole touch target round one line of its title, and its
      * margin above and below. The line is the title's laid out on one line, in the style and at the
      * font size the card gives it.
@@ -406,9 +439,12 @@ class WalkMapButtonsTest {
     /**
      * With a stop to pass, the card shows exactly where the room between the banner and the bar
      * holds its smallest (its picture lower than its own where the room is lower than the card's
-     * least), and there it is at least that tall and not cut; elsewhere it is not placed.
+     * least), and there it is at least that tall and not cut; elsewhere it is not placed. Where the
+     * room holds it but the card does not show, it would be beside the [buttons] (no bare row of them
+     * fits above its least), and there, with the "i" in their row, its title would be narrower than
+     * its readable start.
      */
-    private fun assertCardAtItsSmallestOrNotAtAll(case: String, card: Boolean) {
+    private fun assertCardAtItsSmallestOrNotAtAll(case: String, card: Boolean, fit: WalkFit, widthDp: Int, bars: Bars, buttons: Int) {
         val shown = shownCard()
         if (!card) {
             assertNull("$case: a card shows without a stop to pass", shown)
@@ -417,6 +453,16 @@ class WalkMapButtonsTest {
         val d = density
         val room = free()
         val smallest = cardSmallest()
+        if (room >= smallest - SLACK && shown == null) {
+            val least = max(smallest, (THUMBNAIL + 2 * (CARD_PADDING + CARD_MARGIN)) * d)
+            assertTrue(
+                "$case: the card does not show, with ${room / d} dp for its smallest of ${smallest / d} dp, and not beside the buttons",
+                (fit == WalkFit.Whole || fit == WalkFit.Part || fit == WalkFit.Least) && room - least < BUTTON * d - SLACK,
+            )
+            val inRow = titleBesideTheButtons(widthDp, bars, buttons, withAttribution = true)
+            assertTrue("$case: the card does not show, with its title $inRow dp wide beside the buttons, its start ${titleStart() / d} dp", inRow < titleStart() / d)
+            return
+        }
         assertEquals(
             "$case: the card shows, with ${room / d} dp between the banner and the bar for its smallest of ${smallest / d} dp",
             room >= smallest - SLACK,
@@ -435,10 +481,12 @@ class WalkMapButtonsTest {
     /**
      * The card outranks the bar's arrival time, and only that: a card changes how the bar and the
      * buttons fit only where it shows, from the bar with only its line's arrival part to the bar
-     * without its line, and only where the arrival part left it no room for its smallest. [without]
-     * is the fit without a card, and the room between the banner and the bar then.
+     * without its line, and only where the arrival part left it no place: no room for its smallest,
+     * or a place beside the [buttons] where, with the "i" in their row, its title would be narrower
+     * than its readable start. [without] is the fit without a card, and the room between the banner
+     * and the bar then.
      */
-    private fun assertTheCardTakesOnlyTheArrivalTime(case: String, fit: WalkFit, without: Pair<WalkFit, Float>) {
+    private fun assertTheCardTakesOnlyTheArrivalTime(case: String, fit: WalkFit, without: Pair<WalkFit, Float>, widthDp: Int, bars: Bars, buttons: Int) {
         val (fitWithout, freeWithout) = without
         if (fit == fitWithout) return
         val d = density
@@ -447,9 +495,14 @@ class WalkMapButtonsTest {
             "$case: the card changes the fit from $fitWithout to $fit, not from the arrival part to the bar's least",
             (fitWithout == WalkFit.Part || fitWithout == WalkFit.PartBeside) && (fit == WalkFit.Least || fit == WalkFit.LeastBeside),
         )
+        val smallest = cardSmallest()
+        val least = max(smallest, (THUMBNAIL + 2 * (CARD_PADDING + CARD_MARGIN)) * d)
+        val inRow = titleBesideTheButtons(widthDp, bars, buttons, withAttribution = true)
         assertTrue(
-            "$case: the bar leaves out its arrival part for the card, which had ${freeWithout / d} dp with it, enough for its smallest of ${cardSmallest() / d} dp",
-            freeWithout < cardSmallest() - SLACK,
+            "$case: the bar leaves out its arrival part for the card, which had ${freeWithout / d} dp with it, enough for its smallest of ${smallest / d} dp, " +
+                "and its title $inRow dp beside the buttons, its start ${titleStart() / d} dp",
+            freeWithout < smallest - SLACK ||
+                fitWithout == WalkFit.Part && freeWithout - least < BUTTON * d - SLACK && inRow < titleStart() / d,
         )
     }
 
@@ -577,6 +630,10 @@ class WalkMapButtonsTest {
             assertNotCut(case, "the card's title", title)
             val layout = layoutOf(title)
             assertTrue("$case: the card's title is lower (${layout.size.height / density} dp) than its first line (${layout.getLineBottom(0) / density} dp)", layout.size.height >= layout.getLineBottom(0) - SLACK)
+            assertTrue(
+                "$case: the card's title is ${title.size.width / density} dp wide, narrower than its start, its first three letters and the ellipsis (${titleStart() / density} dp)",
+                title.size.width >= titleStart() - SLACK,
+            )
         }
         assertTextWhole(case, timeLeft, oneLine = true)
         assertTextWhole(case, extraTime, oneLine = false)
@@ -612,9 +669,9 @@ class WalkMapButtonsTest {
                             } else {
                                 assertButtonsWholeAndClear(case, widthDp, heightDp, bars, direction, card, movedByHand)
                             }
-                            assertCardAtItsSmallestOrNotAtAll("$case [$fit]", card)
+                            assertCardAtItsSmallestOrNotAtAll("$case [$fit]", card, fit, widthDp, bars, if (movedByHand) 2 else 1)
                             val setting = listOf(turn, scale, bars, movedByHand)
-                            if (card) assertTheCardTakesOnlyTheArrivalTime(case, fit, withoutCard.getValue(setting)) else withoutCard[setting] = fit to free()
+                            if (card) assertTheCardTakesOnlyTheArrivalTime(case, fit, withoutCard.getValue(setting), widthDp, bars, if (movedByHand) 2 else 1) else withoutCard[setting] = fit to free()
                             assertBarAndTitleWhole("$case [$fit]", fit, card)
                             assertRailReadOnlyWhereDrawn("$case [$fit]")
                             if (bannerLeavesOutLines(turn.instruction)) {
@@ -995,7 +1052,7 @@ class WalkMapButtonsTest {
             compose.waitForIdle()
             assertEquals("$case, a card: the bar leaves out its line for the card", WalkFit.Least, fit())
             assertNotNull("$case: the card shows", shownCard())
-            assertCardAtItsSmallestOrNotAtAll(case, card = true)
+            assertCardAtItsSmallestOrNotAtAll(case, card = true, WalkFit.Least, widthDp, bars, if (moved) 2 else 1)
             assertBarAndTitleWhole(case, WalkFit.Least, card = true)
         }
     }
@@ -1019,6 +1076,62 @@ class WalkMapButtonsTest {
     @Config(qualifiers = "w360dp-h320dp-xhdpi")
     fun inASplitScreenTheCardOutranksTheArrivalTime() =
         assertTheCardOutranksTheArrivalTime(360, 320, gesture16, Scale(1.3f), turns.first(), listOf(true))
+
+    /**
+     * Beside the map buttons, the map moved by hand, under the long instruction: with the "i" in
+     * their row the card's title would be narrower than its readable start, its first three letters
+     * and the ellipsis. Where the "i" a gap above the eye is below the banner, it goes there and the
+     * card shows, wider by it ([shown]); else the card does not show, though it has the room for its
+     * smallest, and the "i" stays in the row. At twice the density, as a phone has it.
+     */
+    private fun assertTheTitleKeepsItsStart(widthDp: Int, heightDp: Int, bars: Bars, scale: Scale, shown: Boolean, direction: LayoutDirection = LayoutDirection.Ltr) {
+        this.bars = bars
+        this.scale = scale
+        state = walking(card = true, movedByHand = true, turns.last())
+        show(widthDp, heightDp, direction)
+        val case = "$widthDp x $heightDp dp ${direction.name}, '${turns.last().instruction}', $scale, ${bars.name}, map moved by hand, a card"
+        val d = density
+        val fit = fit()
+        assertEquals("$case: the bar is whole", WalkFit.Whole, fit)
+        val buttons = buttons(movedByHand = true, case)
+        val inRow = titleBesideTheButtons(widthDp, bars, buttons.size, withAttribution = true)
+        assertTrue("$case: with the \"i\" in the buttons' row the title would be $inRow dp, no narrower than its start (${titleStart() / d} dp)", inRow < titleStart() / d)
+        assertTrue("$case: the room (${free() / d} dp) is lower than the card's smallest (${cardSmallest() / d} dp)", free() >= cardSmallest() - SLACK)
+        assertEquals("$case: the card shows", shown, shownCard() != null)
+        val target = attributionTarget(widthDp, heightDp, direction)
+        val eye = buttons.first { it.first == "the eye" }.second
+        val above = abs(eye.center.x - target.center.x) <= SLACK && abs(eye.top - GAP_TO_BUTTON * d - target.bottom) <= SLACK
+        assertEquals("$case: the \"i\" ($target) is a gap above the eye ($eye)", shown, above)
+        assertButtonsWholeAndClear(case, widthDp, heightDp, bars, direction, card = true, movedByHand = true)
+        assertCardAtItsSmallestOrNotAtAll("$case [$fit]", card = true, fit, widthDp, bars, buttons.size)
+        assertBarAndTitleWhole("$case [$fit]", fit, card = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun onTheSmallestPhoneTheAttributionGoesAboveTheEyeForTheCardsTitle() =
+        assertTheTitleKeepsItsStart(320, 568, noBars, Scale(1.8f), shown = true)
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun rightToLeftOnTheSmallestPhoneTheAttributionGoesAboveTheEyeForTheCardsTitle() =
+        assertTheTitleKeepsItsStart(320, 568, noBars, Scale(1.8f), shown = true, LayoutDirection.Rtl)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun onASmallPhoneTheAttributionGoesAboveTheEyeForTheCardsTitle() =
+        assertTheTitleKeepsItsStart(360, 640, gesture16, Scale(2f), shown = true)
+
+    /** With a gesture bar of 24 dp the room is too low for the "i" above the eye. */
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun onTheSmallestPhoneTheCardShowsNotAtAllWithoutItsTitlesStart() =
+        assertTheTitleKeepsItsStart(320, 568, gesture24, Scale(1.8f), shown = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun onASmallPhoneTheCardShowsNotAtAllWithoutItsTitlesStart() =
+        assertTheTitleKeepsItsStart(360, 640, gesture24, Scale(2f), shown = false)
 
     /**
      * On the smallest phone on its side at the largest text, under a two-line instruction: with a
@@ -1161,7 +1274,18 @@ class WalkMapButtonsTest {
         /** The least height of a touch target, in dp: the card's paper is never lower. */
         const val TOUCH_TARGET = 48f
 
-        /** The card's picture, in dp, as high where the card has the room. */
+        /** The card's picture, in dp, as high where the card has the room, and the space after it. */
         const val THUMBNAIL = 56f
+        const val THUMBNAIL_GAP = 14f
+
+        /** Beside the card's paper, inside its place, in dp. */
+        const val CARD_SIDE = 12f
+
+        /** A map button, and the margin before the buttons' row, in dp. */
+        const val BUTTON = 48f
+        const val BUTTON_MARGIN = 12f
+
+        /** What a text cut short ends with. */
+        const val ELLIPSIS = "\u2026"
     }
 }

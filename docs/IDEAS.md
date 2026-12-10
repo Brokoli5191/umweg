@@ -128,7 +128,8 @@ the owner decides.
   detour" on one line), which would give the map back some 40 dp.
 - **Say the stop passed where the card has no room.** In a window too small for the "you're
   passing" card at its smallest, a touch target with one line of its title (a split screen, or a
-  small phone at the largest text, mostly under a long instruction), the card does not show, so
+  small phone at the largest text, mostly under a long instruction; beside the map buttons, also
+  where that line would not show its first letters), the card does not show, so
   TalkBack does not hear it come up either; the stop is still on the map and among its actions. A
   polite live region of its own, or the walk's notification also while the app is in front, could
   say it.

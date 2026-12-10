@@ -90,6 +90,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,11 +126,13 @@ import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.design.R as DesignR
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
+import java.text.BreakIterator
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -303,7 +306,9 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  *   it where their row fits above the card's least (its picture and one line of the title), and
  *   the card gives up its label, its category and the second line of its title, in that order,
  *   for them (see [PassingTexts]); else they sit beside it, at the end, and the card is narrower
- *   (and lower than its least where the room is).
+ *   (and lower than its least where the room is), but no narrower than leaves its title a
+ *   readable start, its first letters ([PassingCard]): narrower, it shows not at all, as where it
+ *   is too low.
  * - [WalkFit.WholeBeside]: the bar is narrower and the buttons sit side by side beside it, where
  *   it holds every value whole there and is no taller than at the window's width, so nothing in
  *   it wraps more.
@@ -335,8 +340,10 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  * the buttons wherever they go: its 48 dp target a gap before the first of them, beside the last
  * where they are one above the other. So it is always over the map, inside the safe area and as
  * easy to reach as they are, and neither covers the other; the bar and the card beside the buttons
- * end before it too. (At the bottom end of a room lower than its target, it would be under the
- * banner.)
+ * end before it too. Only where it would leave the card beside them narrower than its title's
+ * readable start does it go a gap above the end one instead, where that is below the banner, and
+ * the card is wider by it; where that is not, the card shows not at all ([CardPlace]). (At the
+ * bottom end of a room lower than its target, it would be under the banner.)
  *
  * Which of these it is, and where the "i" goes with the buttons, are decided here, while measuring,
  * on the room the card leaves once it has arrived: no frame shows another arrangement, the buttons
@@ -413,6 +420,10 @@ private fun WalkLayout(
         // Its least, with its whole picture: where the buttons go and what it keeps beyond the cap are decided on that.
         val wholePicture = ThumbnailSize.roundToPx() + 2 * (CardPadding.roundToPx() + CardMargin.roundToPx())
         val cardLeast = if (cardSmallest == 0) 0 else max(cardSmallest, wholePicture)
+        // Beside the buttons its least width: its picture whole and its title a readable start (PassingTexts).
+        val cardLeastWidth = lazy(LazyThreadSafetyMode.NONE) { cardMeasurable.minIntrinsicWidth(Constraints.Infinity) }
+        // The buttons' row without the "i", which goes above them where in their row it would leave the card narrower than that.
+        val bareRowWidth = rowWidth - if (target > 0) target + gap else 0
 
         /** The first arrangement that holds with [avail] below the banner; with [leastOnly], the first with the bar's least. */
         fun fitBelow(avail: Int, leastOnly: Boolean): WalkFit? {
@@ -456,8 +467,26 @@ private fun WalkLayout(
         // The most the card and the bar take together, for the card's sake.
         val most = min((height * BottomShare).roundToInt(), avail)
 
-        /** Whether the card has the room for its smallest between the banner and the bar in [fit]. */
-        fun cardFits(fit: WalkFit) = cardSmallest > 0 && avail - barHeight(fit, avail) >= cardSmallest
+        /** Where the card goes with the bar [barHeight] tall in [fit] (see [CardPlace]). */
+        fun cardPlace(fit: WalkFit?, barHeight: Int): CardPlace {
+            val free = (avail - barHeight).coerceAtLeast(0)
+            // Down to its smallest or not at all: below it the card has no room for a line of its title, and as a button lower
+            // than a touch target, read out of turn, it would only be in the way (see the KDoc above).
+            if (shortened || cardSmallest == 0 || free < cardSmallest) return CardPlace.None
+            // A bare row of buttons fits above the card at its least, or the buttons are beside the bar.
+            if ((fit != WalkFit.Whole && fit != WalkFit.Part && fit != WalkFit.Least) || free - cardLeast >= rowHeight) return CardPlace.Wide
+            // Beside the buttons, at least its least width: with the "i" leading them...
+            if (width - rowWidth - margin >= cardLeastWidth.value) return CardPlace.Beside
+            // ...else with the "i" a gap above the end one, where that is below the banner: they are in the middle of its height.
+            val wider = width - bareRowWidth - margin
+            if (target == 0 || wider < cardLeastWidth.value) return CardPlace.None
+            val settled = min(cardMeasurable.maxIntrinsicHeight(wider), min(max(most - barHeight, cardLeast), free))
+            val rowTop = height - barHeight - (max(settled, rowHeight) + rowHeight) / 2
+            return if (rowTop - gap - target >= top) CardPlace.BesideIAbove else CardPlace.None
+        }
+
+        /** Whether the card shows with the bar in [fit]. */
+        fun cardFits(fit: WalkFit) = cardPlace(fit, barHeight(fit, avail)) != CardPlace.None
         // The bar's line has given way before the banner: with lines left out of the banner, the bar keeps its least. The card
         // outranks the line's arrival part: where the bar with it leaves the card no room and the bar's least does, it keeps its
         // least. Where neither does, the arrival part stays: leaving it out would not bring the card.
@@ -486,14 +515,17 @@ private fun WalkLayout(
         // What the card and the map's room share.
         val free = (barTop - top).coerceAtLeast(0)
 
-        // Down to its smallest or not at all: below it the card has no room for a line of its title, and as a button lower
-        // than a touch target, read out of turn, it would only be in the way (see the KDoc above).
-        val cardShown = !shortened && cardSmallest > 0 && free >= cardSmallest
+        val place = cardPlace(fit, barPlaceable.height)
+        val cardShown = place != CardPlace.None
         // No bare row of buttons fits above the card at its least: they go beside the card.
-        val besideCard = cardShown && (fit == WalkFit.Whole || fit == WalkFit.Part || fit == WalkFit.Least) && free - cardLeast < rowHeight
+        val besideCard = place == CardPlace.Beside || place == CardPlace.BesideIAbove
         val inRoom = fit != null && !besideBar && !besideCard
         // The card keeps the system bars outside its paper, so this leaves a margin before the buttons whatever they are.
-        val cardWidth = if (besideCard) (width - rowWidth - margin).coerceAtLeast(0) else width
+        val cardWidth = when (place) {
+            CardPlace.Beside -> (width - rowWidth - margin).coerceAtLeast(0)
+            CardPlace.BesideIAbove -> (width - bareRowWidth - margin).coerceAtLeast(0)
+            else -> width
+        }
         // Up to the cap, at least its least: that it keeps even beyond the cap, over the map's room.
         val cardMost = max(most - barPlaceable.height, cardLeast)
         val cardRoom = when {
@@ -528,12 +560,17 @@ private fun WalkLayout(
             // The margin below gives way only should the room be a little short of a row after all.
             else -> row(buttonPlaceables, groupEnd, top = stackTop - rowHeight - min(margin, (roomHeight - rowHeight).coerceAtLeast(0)), gap)
         }
-        // The "i" a gap before the first button, or beside the last where they are one above the other; for the map, its
-        // target's end and bottom from the window's edges, which are the map's.
+        // The "i" a gap before the first button, beside the last where they are one above the other, or a gap above the end one
+        // beside a card it would leave too narrow; for the map, its target's end and bottom from the window's edges, which are
+        // the map's.
         val attributionTarget = if (target == 0) null else {
-            val beside = if (stacked) buttonPlaceables.lastIndex else 0
-            val x = positions[beside].x - gap - target
-            val y = positions[beside].y + (buttonPlaceables[beside].height - target) / 2
+            val (x, y) = if (place == CardPlace.BesideIAbove) {
+                val end = buttonPlaceables.lastIndex
+                positions[end].x + (buttonPlaceables[end].width - target) / 2 to positions[end].y - gap - target
+            } else {
+                val beside = if (stacked) buttonPlaceables.lastIndex else 0
+                positions[beside].x - gap - target to positions[beside].y + (buttonPlaceables[beside].height - target) / 2
+            }
             PaddingValues(end = (width - x - target).toDp(), bottom = (height - y - target).toDp())
         }
 
@@ -586,6 +623,21 @@ internal enum class WalkFit {
 
     /** No room for the banner, the bar's least and a row of buttons: the buttons over the room's edges, the one case they cover something. */
     TooShort,
+}
+
+/** Where [WalkLayout] puts the passing card. */
+private enum class CardPlace {
+    /** Not at all: lower than its smallest, or beside the buttons narrower than its least width. */
+    None,
+
+    /** As wide as the window: below a row of buttons, or with the buttons beside the bar. */
+    Wide,
+
+    /** Beside the buttons, which the attribution's "i" leads. */
+    Beside,
+
+    /** Beside the buttons, the "i" a gap above the end one: in their row it would leave the card narrower than its least width. */
+    BesideIAbove,
 }
 
 /**
@@ -847,13 +899,16 @@ private fun OthersToggle(shown: Boolean, onChange: (Boolean) -> Unit) {
  * "You're passing": picture, title and category of the stop within reach; opens its sheet. With
  * little room (large text) the card gives up its label first, then the category, then the
  * title's second line ([PassingTexts]), then the height of its picture, down to its smallest: its
- * paper a whole touch target with one line of the title ([ThumbnailPolicy]). Screen readers get
- * the label, the whole title and the category all the same.
+ * paper a whole touch target with one line of the title ([ThumbnailPolicy]). Beside the map
+ * buttons it is no narrower than leaves its title a readable start ([rememberTitleStart]). Screen
+ * readers get the label, the whole title and the category all the same.
  */
 @Composable
 private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val title = stop.title()
+    val titleStyle = MaterialTheme.typography.titleLarge
+    val titleStart = rememberTitleStart(title, titleStyle)
     val category = stop.category.displayLabel()
     val label = stringResource(R.string.nav_passing)
     // Said as one text, in this order, whatever the card shows of it: a text that is not placed is not said.
@@ -878,13 +933,34 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
     ) {
         Thumbnail(stop)
         Spacer(Modifier.width(14.dp))
-        PassingTexts(Modifier.weight(1f)) {
+        PassingTexts(Modifier.weight(1f), titleStart) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
-            HandTitle(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
+            HandTitle(title, style = titleStyle, maxLines = 2)
             if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
         }
+    }
+}
+
+/**
+ * How wide the passing card's title has to be to show a readable start: its first
+ * [TitleStartLetters] letters and the ellipsis after them, lowercase as [HandTitle] writes it, in
+ * [style]; a title no longer than that, whole. Narrower, it shows a letter or two, or the ellipsis
+ * alone. In px.
+ */
+@Composable
+private fun rememberTitleStart(title: String, style: TextStyle): Int {
+    val measurer = rememberTextMeasurer()
+    val locale = rememberUiLocale()
+    return remember(title, style, locale, measurer) {
+        val lowercase = title.lowercase(locale)
+        // Letters as a reader counts them, a base letter with its marks as one.
+        val letters = BreakIterator.getCharacterInstance(locale).apply { setText(lowercase) }
+        var end = 0
+        repeat(TitleStartLetters) { letters.next().let { if (it != BreakIterator.DONE) end = it } }
+        val start = if (end < lowercase.length) lowercase.substring(0, end) + ELLIPSIS else lowercase
+        measurer.measure(start, style, maxLines = 1, softWrap = false).size.width
     }
 }
 
@@ -894,14 +970,17 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
  * the category; the title keeps what is left, at least one line (ellipsized). A text left out is
  * still measured, only not placed, and so not said by a screen reader: the card says all three
  * itself ([PassingCard]). The least height, one line of the title, and the picture's least
- * ([ThumbnailPolicy]) make the card's smallest: how small [WalkLayout] lets the card get.
+ * ([ThumbnailPolicy]) make the card's smallest: how small [WalkLayout] lets the card get. The
+ * least width is [titleStart], the title's readable start: how narrow it lets the card get beside
+ * the map buttons.
  */
 @Composable
-private fun PassingTexts(modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier, PassingTextsPolicy)
+private fun PassingTexts(modifier: Modifier, titleStart: Int, content: @Composable () -> Unit) {
+    val policy = remember(titleStart) { PassingTextsPolicy(titleStart) }
+    Layout(content, modifier, policy)
 }
 
-private object PassingTextsPolicy : MeasurePolicy {
+private class PassingTextsPolicy(private val titleStart: Int) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val label = measurables[0]
         val title = measurables[1]
@@ -937,8 +1016,8 @@ private object PassingTextsPolicy : MeasurePolicy {
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
         measurables.sumOf { it.maxIntrinsicHeight(width) }
 
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        measurables.maxOf { it.minIntrinsicWidth(height) }
+    /** The title's readable start: narrower, it would show a letter or two, or the ellipsis alone. */
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = titleStart
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
         measurables.maxOf { it.maxIntrinsicWidth(height) }
@@ -1365,6 +1444,16 @@ private val CardPadding = 12.dp
 
 /** The least height of a touch target: the passing card's paper is never lower ([ThumbnailPolicy]). */
 private val TouchTarget = 48.dp
+
+/**
+ * Beside the map buttons the passing card's title shows at least this many of its first letters,
+ * and the ellipsis after them: a readable start ([rememberTitleStart]). At the largest text, that
+ * is "mem…" of a "memorial".
+ */
+private const val TitleStartLetters = 3
+
+/** What a text cut short ends with ([TextOverflow.Ellipsis]): the horizontal ellipsis. */
+private const val ELLIPSIS = "\u2026"
 private val PanelRadius = 28.dp
 
 /** Above the bar's first text. */
