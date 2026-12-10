@@ -429,7 +429,7 @@ private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutin
 /**
  * The walk's route on [layers]. A new route is drawn in once; after a theme switch it is simply
  * there. The state remembers it, so a map made again for the same route (the screen came back,
- * the device turned) does not draw it in again.
+ * the device turned) does not draw it in again, also while it is drawn in.
  */
 @Composable
 internal fun WalkRoute(layers: RouteLayers?, overlay: MapOverlay, state: UmwegMapState) {
@@ -440,9 +440,11 @@ internal fun WalkRoute(layers: RouteLayers?, overlay: MapOverlay, state: UmwegMa
             current.setReveal(1f)
             return@LaunchedEffect
         }
+        // Counted as drawn in from now on, as the plan's (see UmwegMapState.drawIn): a draw-in
+        // cut short by a map made again is not started again.
+        state.revealedRoute = overlay.route.hashCode()
         current.setReveal(0f)
         Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
-        state.revealedRoute = overlay.route.hashCode()
     }
     LaunchedEffect(layers, overlay.baseline) {
         layers?.setBaseline(overlay.baseline)
