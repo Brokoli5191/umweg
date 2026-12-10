@@ -95,6 +95,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -140,6 +141,7 @@ import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.Wordmark
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.poi.Poi
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -187,19 +189,13 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
     var startTop by remember { mutableIntStateOf(0) }
     val panelShown = state.destination != null && state.editing == null
     val ready = state.route as? RouteState.Ready
-    val stops = state.stops.map { MapStop(it.id, it.position, it.category.glyph, it.title()) }
-    val overlay = MapOverlay(
-        route = ready?.route?.path.orEmpty(),
-        baseline = state.baseline,
-        start = state.start?.position,
-        destination = state.destination?.position,
-        position = state.position?.let { MapPosition(it.position, it.bearing) },
-        stops = stops,
-    )
+    val resources = LocalResources.current
+    val overlay = planOverlay(state) { it.title(resources) }
 
-    // The camera follows the plan: the destination when it is picked, the whole route when it
-    // arrives, and the position once, when the screen opens without a plan.
-    LaunchedEffect(ready?.route) {
+    // The camera follows the plan: the destination when it is picked, the whole route each time
+    // one comes (the pen then draws it, once the camera is at rest), and the position once, when
+    // the screen opens without a plan.
+    LaunchedEffect(state.routeRevision) {
         ready?.route?.path?.let(mapState::showAll)
     }
     LaunchedEffect(state.destination) {
@@ -739,6 +735,26 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
             }
         }
     }
+}
+
+/**
+ * What the plan's map shows (flow A in docs/SPEC.md): the route with its stops and the stumbling
+ * stones on it, drawn in once per [PlanUiState.routeRevision]; while a new walk is planned, only
+ * the direct walk, dashed, and never stops without their route. [label] names a place.
+ */
+internal fun planOverlay(state: PlanUiState, label: (Poi) -> String): MapOverlay {
+    val shown = (state.route as? RouteState.Ready)?.takeUnless { state.replanning }
+    val places = if (shown == null) emptyList() else state.stops + state.stones
+    return MapOverlay(
+        route = shown?.route?.path.orEmpty(),
+        routeRevision = state.routeRevision,
+        routeToken = state.routeToken,
+        baseline = state.baseline,
+        start = state.start?.position,
+        destination = state.destination?.position,
+        position = state.position?.let { MapPosition(it.position, it.bearing) },
+        stops = places.map { MapStop(it.id, it.position, it.category.glyph, label(it)) },
+    )
 }
 
 /** The route summary and its button, always whole: the panel's scrolling part gives way to it. */

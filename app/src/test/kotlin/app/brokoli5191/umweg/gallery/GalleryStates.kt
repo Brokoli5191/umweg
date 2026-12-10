@@ -21,6 +21,7 @@ import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.STONE_GROUP
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.route.Maneuver
@@ -137,7 +138,7 @@ internal object GalleryWorld {
         category = Category.Historic,
         position = detourPath[44],
         attribution = osm,
-        group = "stolperstein",
+        group = STONE_GROUP,
         members = List(count) { i -> Member("gallery:stone:$count:$i", stoneNames[i % stoneNames.size]) },
     )
 
@@ -211,7 +212,12 @@ internal object GalleryPlan {
         "detour-3" to detour(3, w.stops(7)),
         "detour-4" to detour(4, w.stops(9)),
         "detour-many-stops" to many.copy(detourStop = 4, stops = w.stops(24)),
-        "replanning" to detour(4, w.stops(7)).copy(replanning = true),
+        // The last walk's numbers, faded; on the map, only the direct walk, dashed.
+        "replanning" to detour(4, emptyList()).copy(replanning = true),
+        "replanning-direct" to picked.copy(route = ready(), detourStop = 3, replanning = true, baseline = w.direct),
+        "replan-failed" to detour(4, emptyList()).copy(route = RouteState.Failed(RouteFailure.Unavailable)),
+        // Tried again, or the slider moved, after that: the walk is being planned, the direct walk stays.
+        "replan-after-failure" to detour(4, emptyList()).copy(route = RouteState.Planning),
         "failed-offline" to picked.copy(route = RouteState.Failed(RouteFailure.Unavailable)),
         "failed-no-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.NotGranted, route = RouteState.Failed(RouteFailure.NoStart)),
         "failed-rough-start" to picked.copy(position = null, startFieldShown = true, locationAccess = LocationAccess.Approximate, route = RouteState.Failed(RouteFailure.RoughStart)),
@@ -238,6 +244,8 @@ internal object GalleryPlan {
         "stop-sheet-city-data" to many.copy(selected = w.shortCity, stops = many.stops + w.shortCity),
         "stop-sheet-bare" to many.copy(selected = w.bare, stops = many.stops + w.bare),
         "stop-sheet-loading" to many.copy(selected = w.bare, selectedLoading = true, stops = many.stops + w.bare),
+        // A stone's sheet opens from the stone on the route, drawn on the map (never a stop).
+        "stop-sheet-stones" to many.copy(selected = w.stones(3), stones = listOf(w.stones(3))),
     )
 
     val actions = object : PlanActions {

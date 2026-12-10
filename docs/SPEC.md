@@ -38,8 +38,8 @@ This is an **original app inspired by a concept**. Do not copy names, copy text,
   - a **detour control**: a horizontal slider whose track is a hand-drawn ink line. It is almost straight at 0 and wobbles and curls more as the value grows. It has a label at each end. Values are 0 %, +15 %, +30 %, +50 %, +80 % of the baseline walking time, with snap points.
   - a summary line: distance · duration · extra minutes, formatted per locale.
   - a primary "start" button in an ink-outline pill.
-- The map shows the wander route as a thick pen-blue line, the direct route as a thin dashed grey line, and every stop on the route as its category glyph.
-- Moving the slider re-plans with a debounce of about 400 ms.
+- The map shows the wander route as a thick pen-blue line, the direct route as a thin dashed grey line, every stop on the route as its category glyph, and the stumbling stones within 15 m of the route as theirs (never stops; a tap opens their sheet).
+- Moving the slider re-plans with a debounce of about 400 ms. While a walk is planned again (also after a category switch, or a retry once the direct route is known), the summary keeps the last numbers, faded (after a failure it shows that the walk is being planned), and the map shows only the direct route, dashed: the last route and its glyphs leave at once, and the new route is drawn in when it comes.
 
 **B. Stop detail (bottom sheet)**
 - Category glyph, a handwritten title, and a category label.
@@ -122,10 +122,10 @@ All 34 glyphs are **final and already in `design/glyphs/`** (fill-only, single-c
 Wire both as `activity-alias` launchers. Exactly one is enabled (hand-drawn by default). The settings row "App icon" switches them via `PackageManager.setComponentEnabledSetting`. Add a short note in settings that the launcher may take a moment to update.
 
 ### Motion
-- Draw the route line in with an animated `trimPath`-style reveal (≈ 900 ms, ease-out) when a plan arrives.
-- Glyphs pop in with a slight scale and rotation wobble, staggered.
+- Draw the route line in with an animated `trimPath`-style reveal when a plan arrives: on the plan map each route that comes (also one the same as before), once the camera has come to rest, like a pen from the start to the destination, in 1–2 s by the walk's length, slow at both ends; on the walk map each new route (the first one, and a re-route) in ≈ 900 ms, ease-out. A map made again (the theme changed, the screen came back) shows it at once.
+- Glyphs pop in with a slight scale and rotation wobble: on the plan map each one as the pen reaches it, on the walk map staggered.
 - The "you're passing" card slides up with a spring.
-- Use expressive but sparing motion: no motion on scroll, and respect the system's reduced-motion setting.
+- Use expressive but sparing motion: no motion on scroll, and respect the system's reduced-motion setting (with animations off, a route and its glyphs are there at once).
 - Content that loads (the first search suggestions, the route summary while a plan is drawn, a stop's picture and text, a picture from the web) gets skeletons shaped like it: faint ink on paper, breathing slowly, still with the system's animations off. A skeleton appears only after 150 ms, so a fast load shows none, and screen readers hear the screen's status ("Looking…") instead of the shapes. Finding the position keeps its text, since it can take many seconds.
 
 ## 3. Map

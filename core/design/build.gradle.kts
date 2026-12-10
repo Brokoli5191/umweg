@@ -14,6 +14,8 @@ android {
     defaultConfig {
         val tilesBaseUrl = providers.gradleProperty("umweg.tilesBaseUrl").get()
         buildConfigField("String", "TILES_BASE_URL", "\"$tilesBaseUrl\"")
+        // For the instrumented tests: a real map's camera, on a device or an emulator.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 }
 
@@ -52,4 +54,7 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     // The empty activity the Compose rule starts, merged into the debug variant's manifest.
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // MapLibre's native map does not run on the JVM: the camera on a real map is an instrumented
+    // test. The Compose rule brings the JUnit runner and AndroidJUnitRunner with it.
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }
