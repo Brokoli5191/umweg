@@ -425,21 +425,50 @@ class ParkReplayTest {
 
     /** Router calls per plan with a detour, with and without the waypoints' way from the street in the estimate. */
     private fun calls(outcomes: List<Outcome>): String = buildString {
+        fun label(allowance: Boolean) = if (allowance) "+ ${WanderPlanner.WAYPOINT_METERS.toInt()} m a waypoint in the estimate" else "nothing for a waypoint in the estimate"
         append("\nRouter calls, plans with a detour (+15 to +80 %), router as Valhalla measured (see FakeRouter):\n")
-        append("| | plans | router calls (mean, max) | asked once | first walk over budget | detour used (mean) | stops (mean) |\n")
-        append("|---|---|---|---|---|---|---|\n")
+        append("| | plans | router calls (mean, max) | asked once | first walk over budget | detour used (mean) | stops (mean) | waypoints off the line A-B (mean) | with a park stop |\n")
+        append("|---|---|---|---|---|---|---|---|---|\n")
         for (allowance in listOf(false, true)) for (v in listOf(Variant.Now, Variant.Planner)) {
             val o = outcomes.filter { it.percent > 0 && it.variant == v && it.allowance == allowance }
             if (o.isEmpty()) continue
             append(
                 String.format(
-                    Locale.ROOT, "| %s, %s | %d | %.2f, %d | %d | %d | %.2f | %.2f |\n",
-                    v.label, if (allowance) "+ ${WanderPlanner.WAYPOINT_METERS.toInt()} m a waypoint in the estimate" else "nothing for a waypoint in the estimate", o.size,
+                    Locale.ROOT, "| %s, %s | %d | %.2f, %d | %d | %d | %.2f | %.2f | %.0f m | %d |\n",
+                    v.label, label(allowance), o.size,
                     o.map { it.calls.toDouble() }.average(), o.maxOf { it.calls }, o.count { it.calls == 1 }, o.count { it.firstOver },
                     o.map { it.reached }.average(), o.map { it.plan.stops.size.toDouble() }.average(),
+                    o.flatMap { offTheLine(it) }.average(), o.count { it.parkStops.isNotEmpty() },
                 ),
             )
         }
+        append("\nBy level, the planner (router calls / detour used / stops / waypoints off the line A-B / with a park stop):\n")
+        for (allowance in listOf(false, true)) {
+            append("- ${label(allowance)}:")
+            for (percent in LEVELS.filter { it > 0 }) {
+                val o = outcomes.filter { it.percent == percent && it.variant == Variant.Planner && it.allowance == allowance }
+                if (o.isEmpty()) continue
+                append(
+                    String.format(
+                        Locale.ROOT, " +%d %%: %.2f / %.2f / %.2f / %.0f m / %d;", percent,
+                        o.map { it.calls.toDouble() }.average(), o.map { it.reached }.average(), o.map { it.plan.stops.size.toDouble() }.average(),
+                        o.flatMap { offTheLine(it) }.average(), o.count { it.parkStops.isNotEmpty() },
+                    ),
+                )
+            }
+            append("\n")
+        }
+    }
+
+    /** How far the waypoints of the walk lie from the straight line through its ends, in meters; none for the direct walk. */
+    private fun offTheLine(o: Outcome): List<Double> {
+        if (!o.plan.isDetour) return emptyList()
+        val path = o.plan.route.path
+        val frame = LocalFrame(path.first())
+        val axis = frame.point(path.last())
+        val length = sqrt(axis dot axis)
+        if (length == 0.0) return emptyList()
+        return path.drop(1).dropLast(1).map { abs(axis cross frame.point(it)) / length }
     }
 
     private fun report(outcomes: List<Outcome>): String = buildString {

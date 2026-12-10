@@ -20,7 +20,7 @@ the owner decides.
   One stop across a river or behind a railway, where the router's way is far longer than the
   straight line, can so cost the walk most of its stops. Valhalla's legs give the length between
   each pair of stops: comparing them with the estimate would name the stop to drop.
-- **Fewer router calls per plan.** After the direct walk, a plan asked Valhalla 1.36 times on
+- **Fewer router calls per plan.** After the direct walk, a plan asked Valhalla 1.45 times on
   average in the replay of the recorded walks, and at most 3 times, since the estimate counts
   75 m for each waypoint's way from the street (docs/DATA_SOURCES.md); each request starts a
   second after the answer to the one before. The 75 m are measured in Vienna: a city pack

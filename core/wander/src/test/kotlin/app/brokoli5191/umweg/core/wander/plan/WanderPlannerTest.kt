@@ -78,13 +78,13 @@ class WanderPlannerTest {
     private fun onTheWay() = (1..8).map { place("p$it", it * 100.0, 5.0, score = 2.0) }
 
     /**
-     * A router that reaches each stop off the street and turns there adds about
-     * [WanderPlanner.WAYPOINT_METERS] a waypoint. Counted in the estimate, the walk gets the stops
-     * whose way there and back still fits, and the router's first walk fits.
+     * A router that reaches each stop off the street and turns there adds 75 m a waypoint, about
+     * what Valhalla adds. Counted in the estimate ([WanderPlanner.WAYPOINT_METERS]), the walk gets
+     * the stops whose way there and back still fits, and the router's first walk fits.
      */
     @Test
     fun aStopsWayFromTheStreetAndBackIsCountedBeforeTheRouterIsAsked() = runTest {
-        router.extraMeters = { waypoints -> WanderPlanner.WAYPOINT_METERS * (waypoints.size - 2) }
+        router.extraMeters = { waypoints -> 75.0 * (waypoints.size - 2) }
         val places = (1..6).map { place("p$it", it * 140.0, 60.0) }
         val plan = WanderPlanner(router).plan(start, end, baseline, 0.3, places, score)
 

@@ -152,10 +152,13 @@ gets no request from the app until that time has passed (at most an hour;
   and the turn there. A ratio alone fits worse (2.30 times the estimated detour, 408 m root mean
   square against 236 m), and the ratio of the walks at +30 % (3.04) took those at +80 % for 600
   to 1,700 m longer than they were. So the estimate counts 75 m for each waypoint
-  (`WanderPlanner.WAYPOINT_METERS`). In the replay with a router that walks as Valhalla did
-  (`ParkReplayTest`, 144 plans at +15 to +80 %), a plan asked the router 1.36 times on average
-  instead of 2.31 (at most 3 instead of 5), its first walk fit in 103 plans instead of 22, and
-  the walks used 79 % of their extra distance instead of 81 %, through 5.5 stops instead of 4.8.
+  (`WanderPlanner.WAYPOINT_METERS`), on top of a stop's share of the allowance (docs/SPEC.md,
+  section 5): held against the share, they drew the stops to the straight line, 154 m from it
+  on average instead of 217 m, and gave the walks 5.5 stops instead of 4.8. In the replay with
+  a router that walks as Valhalla did (`ParkReplayTest`, 144 plans at +15 to +80 %), a plan
+  asked the router 1.45 times on average instead of 2.31 (at most 3 instead of 5), its first
+  walk fit in 85 plans instead of 22, and the walks used 85 % of their extra distance instead
+  of 81 %, through 4.8 stops 226 m from the straight line on average.
 - On the way, a re-route (after 10 s more than 30 m off the route) asks again the same way:
   the direct walk from the current position, then the walk through the stops still ahead.
   A walker who stays off the route causes at most one re-route per 10 s; when the router

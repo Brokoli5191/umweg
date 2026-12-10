@@ -143,7 +143,7 @@ internal fun select(
             if (visits.any { it.candidate.isNear(candidate) }) continue
             val insertion = estimator.cheapestInsertion(visits, candidate)
             if (total + insertion.added > budgetMeters) continue
-            val ratio = valueRatio(score(candidate.poi), insertion.added, floor)
+            val ratio = valueRatio(score(candidate.poi), insertion.added, floor, estimator.waypointMeters * candidate.waypoints)
             if (best == null || ratio > bestRatio || (ratio == bestRatio && estimator.reach(candidate.poi.position) > estimator.reach(best.visit.candidate.poi.position))) {
                 best = insertion
                 bestRatio = ratio
@@ -226,7 +226,8 @@ internal fun parkStop(candidates: List<Candidate>, depths: Map<String, Double>, 
             val depth = depths[candidate.poi.id]?.takeIf { it >= WanderPlanner.MIN_PARK_DEPTH_METERS } ?: return@mapNotNull null
             val added = estimator.cheapestInsertion(emptyList(), candidate).added
             // The way from the street to the park and back, which every stop costs, is not held against its share.
-            if (added - estimator.waypointMeters * candidate.waypoints > share) null else candidate to valueRatio(depth, added, floor)
+            val waypoints = estimator.waypointMeters * candidate.waypoints
+            if (added - waypoints > share) null else candidate to valueRatio(depth, added, floor, waypoints)
         }
         .maxWithOrNull(compareBy<Pair<Candidate, Double>> { it.second }.thenByDescending { it.first.poi.id })
         ?.first
@@ -247,8 +248,14 @@ internal const val SAME_STOP_METERS = 30.0
  */
 internal fun costFloor(allowanceMeters: Double, maxStops: Int): Double = max(MIN_COST_METERS, allowanceMeters / maxStops)
 
-/** What a stop is worth per meter: its [score] over its [cost] counted at least as [floor]. */
-internal fun valueRatio(score: Double, cost: Double, floor: Double): Double = score / max(cost, floor)
+/**
+ * What a stop is worth per meter: its [score] over its [cost], of which the part beyond what its
+ * [waypoints] add (the way from the street to each and back, [Estimator.waypointMeters]) is
+ * counted at least as [floor]. The floor is held against what the straight lines add, so that
+ * the waypoints' meters, which every stop costs, do not use up a stop's share of the allowance.
+ */
+internal fun valueRatio(score: Double, cost: Double, floor: Double, waypoints: Double = 0.0): Double =
+    score / (max(cost - waypoints, floor) + waypoints)
 
 internal fun Candidate.isNear(other: Candidate): Boolean = poi.position.distanceTo(other.poi.position) < SAME_STOP_METERS
 

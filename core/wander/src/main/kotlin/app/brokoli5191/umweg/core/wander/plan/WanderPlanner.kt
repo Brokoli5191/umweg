@@ -106,7 +106,7 @@ class WanderPlanner(private val router: Router, private val waypointMeters: Doub
                 .map { estimator.cheapestInsertion(visits, it) }
                 .filter { it.added <= left }
                 .maxWithOrNull(
-                    compareBy<Estimator.Insertion> { valueRatio(score(it.visit.candidate.poi), it.added, floor) }
+                    compareBy<Estimator.Insertion> { valueRatio(score(it.visit.candidate.poi), it.added, floor, waypointMeters * it.visit.candidate.waypoints) }
                         .thenBy { estimator.reach(it.visit.candidate.poi.position) }
                         .thenByDescending { it.visit.candidate.poi.id },
                 )
@@ -219,7 +219,7 @@ class WanderPlanner(private val router: Router, private val waypointMeters: Doub
         do {
             val worst = current.indices.minWith(
                 compareBy<Int> { i -> current[i].candidate == kept }
-                    .thenBy { i -> valueRatio(score(current[i].candidate.poi), estimator.saved(current, i), floor) }
+                    .thenBy { i -> valueRatio(score(current[i].candidate.poi), estimator.saved(current, i), floor, estimator.waypointMeters * current[i].candidate.waypoints) }
                     .thenByDescending { i -> estimator.saved(current, i) }
                     .thenBy { i -> current[i].candidate.poi.id },
             )

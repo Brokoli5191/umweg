@@ -105,6 +105,22 @@ class SelectionTest {
         assertEquals("off", best(onTheWay, off, score = { if (it.id == "off") 1.3 else 1.0 }))
     }
 
+    /**
+     * The floor is held against what the straight lines add, and a waypoint's 75 m come on top:
+     * 200 m extra allowed for two stops make a floor of 100 m. By straight lines "a" adds nothing
+     * and "b" 55 m, both within the floor, so they tie and the one farther out wins; with the 75 m
+     * of its waypoint each, only one fits. Held against the 75 m too, "b" would cost 130 m and
+     * "a" 100 m, and the walk would keep to the way.
+     */
+    @Test
+    fun theFloorIsHeldAgainstTheStraightLinesAndTheWaypointsComeOnTop() {
+        val allowing = Estimator(start, end, baselineMeters = 1_250.0, circuity = 1.25, waypointMeters = 75.0)
+        val onTheWay = point("a", 500.0, 5.0)
+        val off = point("b", 500.0, 150.0)
+        val picked = select(listOf(onTheWay, off), allowing, 1_450.0, { 1.0 }, 2, WanderPlanner.MAX_WAYPOINTS)
+        assertEquals(listOf("b"), picked.map { it.candidate.poi.id })
+    }
+
     @Test
     fun onEqualRatiosTheFurtherReachingPlaceWinsThenTheSmallerId() {
         val closer = point("a", 500.0, 5.0)
