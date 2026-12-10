@@ -220,50 +220,7 @@ fun UmwegMap(
         layers?.setMarkers(overlay)
     }
     val revision = overlay.routeRevision
-    if (revision == null) {
-        // The walk. A new route is drawn in once; after a theme switch it is simply there.
-        // The state remembers it, so a map made again for the same route (the screen came back,
-        // the device turned) does not draw it in again.
-        LaunchedEffect(layers, overlay.route) {
-            val current = layers ?: return@LaunchedEffect
-            current.setRoute(overlay.route)
-            if (overlay.route.isEmpty() || overlay.route.hashCode() == state.revealedRoute) {
-                current.setReveal(1f)
-                return@LaunchedEffect
-            }
-            current.setReveal(0f)
-            Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
-            state.revealedRoute = overlay.route.hashCode()
-        }
-        LaunchedEffect(layers, overlay.baseline) {
-            layers?.setBaseline(overlay.baseline)
-        }
-        // New stops pop in one after another; the ones already shown stay as they are, also in a
-        // map made again (see the route above).
-        LaunchedEffect(layers, overlay.stops) {
-            val current = layers ?: return@LaunchedEffect
-            val stops = overlay.stops
-            val fresh = stops.map { it.id }.filterNot { it in state.shownStops }
-            // Counted as shown at once: interrupted by newer stops, they are simply there.
-            state.shownStops = stops.map { it.id }.toSet()
-            if (fresh.isEmpty()) {
-                current.setStops(stops)
-            } else {
-                val order = fresh.withIndex().associate { (i, id) -> id to i }
-                val total = PopMillis + PopStaggerMillis * (fresh.size - 1).coerceAtMost(PopStaggerLimit)
-                Animatable(0f).animateTo(1f, tween(total, easing = LinearEasing)) {
-                    val elapsed = value * total
-                    current.setStops(stops) { id ->
-                        val i = order[id] ?: return@setStops 1f
-                        (elapsed - PopStaggerMillis * i.coerceAtMost(PopStaggerLimit)) / PopMillis
-                    }
-                }
-                current.setStops(stops)
-            }
-        }
-    } else {
-        PlanRoute(layers, overlay, revision, state)
-    }
+    if (revision == null) WalkRoute(layers, overlay, state) else PlanRoute(layers, overlay, revision, state)
     // The attribution text counts its five seconds while it can be seen: the map drawn and
     // resumed, its window focused (no sheet or dialog over it), the keyboard closed (the text
     // stays at the bottom of the screen, under an open keyboard).
@@ -467,6 +424,52 @@ private fun MapPlaceholder(colors: UmwegColors, overlay: MapOverlay, contentPadd
 
 private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutine { continuation ->
     getMapAsync { continuation.resume(it) }
+}
+
+/**
+ * The walk's route on [layers]. A new route is drawn in once; after a theme switch it is simply
+ * there. The state remembers it, so a map made again for the same route (the screen came back,
+ * the device turned) does not draw it in again.
+ */
+@Composable
+internal fun WalkRoute(layers: RouteLayers?, overlay: MapOverlay, state: UmwegMapState) {
+    LaunchedEffect(layers, overlay.route) {
+        val current = layers ?: return@LaunchedEffect
+        current.setRoute(overlay.route)
+        if (overlay.route.isEmpty() || overlay.route.hashCode() == state.revealedRoute) {
+            current.setReveal(1f)
+            return@LaunchedEffect
+        }
+        current.setReveal(0f)
+        Animatable(0f).animateTo(1f, tween(RevealMillis, easing = EaseOut)) { current.setReveal(value) }
+        state.revealedRoute = overlay.route.hashCode()
+    }
+    LaunchedEffect(layers, overlay.baseline) {
+        layers?.setBaseline(overlay.baseline)
+    }
+    // New stops pop in one after another; the ones already shown stay as they are, also in a
+    // map made again (see the route above).
+    LaunchedEffect(layers, overlay.stops) {
+        val current = layers ?: return@LaunchedEffect
+        val stops = overlay.stops
+        val fresh = stops.map { it.id }.filterNot { it in state.shownStops }
+        // Counted as shown at once: interrupted by newer stops, they are simply there.
+        state.shownStops = stops.map { it.id }.toSet()
+        if (fresh.isEmpty()) {
+            current.setStops(stops)
+        } else {
+            val order = fresh.withIndex().associate { (i, id) -> id to i }
+            val total = PopMillis + PopStaggerMillis * (fresh.size - 1).coerceAtMost(PopStaggerLimit)
+            Animatable(0f).animateTo(1f, tween(total, easing = LinearEasing)) {
+                val elapsed = value * total
+                current.setStops(stops) { id ->
+                    val i = order[id] ?: return@setStops 1f
+                    (elapsed - PopStaggerMillis * i.coerceAtMost(PopStaggerLimit)) / PopMillis
+                }
+            }
+            current.setStops(stops)
+        }
+    }
 }
 
 /**
