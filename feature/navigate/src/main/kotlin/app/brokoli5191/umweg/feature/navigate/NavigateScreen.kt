@@ -83,6 +83,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -917,8 +918,8 @@ private fun OthersToggle(shown: Boolean, onChange: (Boolean) -> Unit) {
  * title's second line ([PassingTexts]), then the height of its picture, down to its smallest: its
  * paper a whole touch target with one line of the title ([ThumbnailPolicy]). Beside the map
  * buttons it is no narrower than leaves its title a readable start ([rememberTitleStart]). Screen
- * readers get the label, the whole title and the category all the same. It takes the keyboard focus
- * only while the walk [placed] it.
+ * readers get the label, the whole title and the category all the same, as a heading. It takes the
+ * keyboard focus only while the walk [placed] it.
  */
 @Composable
 private fun PassingCard(stop: Poi, placed: () -> Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -947,6 +948,8 @@ private fun PassingCard(stop: Poi, placed: () -> Boolean, onClick: () -> Unit, m
             .clearAndSetSemantics {
                 liveRegion = LiveRegionMode.Polite
                 text = AnnotatedString(said)
+                // A heading, as the title is on its own: this clears the title's semantics with the rest.
+                heading()
             }
             .padding(CardPadding),
         verticalAlignment = Alignment.CenterVertically,

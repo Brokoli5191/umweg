@@ -116,7 +116,8 @@ class PassingCardTest {
      * Where the card leaves out its category (and its label), screen readers still say them, and
      * where it shows them they say them once: TalkBack reads no text that is not placed, so the
      * card says its label, its whole title and its category, in that order, and no text of it is
-     * read on its own. The card stays a button that opens the stop, and a polite live region.
+     * read on its own. The card stays a button that opens the stop, a heading, as its title is, and a
+     * polite live region.
      */
     @Test
     @Config(qualifiers = "w411dp-h891dp")
@@ -145,6 +146,7 @@ class PassingCardTest {
                 info.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK && it.label?.toString() == string(R.string.nav_open_stop) },
             )
             assertEquals("the card is a polite live region in $case", View.ACCESSIBILITY_LIVE_REGION_POLITE, info.liveRegion)
+            assertTrue("the card is a heading in $case", info.isHeading)
             // Asked for a node it does not give TalkBack, Compose answers with nothing or with an empty node.
             for (shownText in listOf(label, title.lowercase(), category)) {
                 val own = provider.createAccessibilityNodeInfo(text(shownText).id)
