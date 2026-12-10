@@ -225,10 +225,12 @@ private fun isBreak(point: Int): Boolean = when (point) {
  * another script in brackets after a word of the hand font's, at the paragraph's end, the
  * stretches leave "(" at the hand font's size and take ")" along with the name. A pair is set at
  * the fallback font's size, with all it encloses, where every letter it encloses is (without
- * letters: every digit and sign), and where a mark of it is one the hand font lacks, which the
- * fallback font draws; else both marks keep the hand font's size, and so does what follows the
- * closing one in its stretch (the full stop after a bracket around words in two scripts). A pair
- * within a pair is decided after it.
+ * letters: every digit and sign). A pair with a mark the hand font lacks is the fallback font's,
+ * at its size, whatever it encloses. Else both marks keep the hand font's size, and so does the
+ * punctuation the text stack draws on in the closing one's font right after it (the full stop
+ * after a bracket around words in two scripts); the digits and spaces after that stay with the
+ * letters they lead to (the number between a bracket ending in a Greek name and a Greek word). A
+ * pair within a pair is decided after it.
  *
  * Brackets pair as the Unicode bidi algorithm pairs them (Bidi_Paired_Bracket), quotation marks by
  * the marks that close each opening one in the languages that use it ([QUOTES]). A quotation mark
@@ -250,8 +252,9 @@ private fun pairMarks(text: String, bounds: IntArray, kinds: ByteArray, count: I
                 inRun[open] = false
                 if (inRun[close]) {
                     inRun[close] = false
+                    // The punctuation drawn on in the closing mark's font, past what needs no font, goes with it.
                     var next = close + 1
-                    while (next < count && inRun[next] && kinds[next] != OTHER_LETTER && kinds[next] != OTHER_SIGN) inRun[next++] = false
+                    while (next < count && inRun[next] && (kinds[next] == STICKY || kinds[next] == CARRIED)) inRun[next++] = false
                 }
             }
             null -> Unit
