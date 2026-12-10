@@ -153,7 +153,8 @@ private fun PassingMovedLandscapeLargeFontNightPreview() = NavigatePreview(Palet
 private fun PassingMovedLandscapeLargeFontGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
 // On the smallest phones on their side at large text, under a two-line instruction, the map buttons go beside the bar:
-// the bar whole at 690 x 320, and without its distance and arrival line at 568 x 320.
+// the bar whole at 690 x 320, with only its arrival time at 600 x 320, and without its distance and arrival line at
+// 568 x 320 (528 x 320 in the grey look, whose narrower Arabic numbers keep the arrival time down to 548 x 320).
 
 @Preview(name = "long name, moved by hand, 690x320, font 2.0", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f)
 @Composable
@@ -167,6 +168,18 @@ private fun LongNameMovedBesideBarNightPreview() = NavigatePreview(Palette.Dark,
 @Composable
 private fun LongNameMovedBesideBarGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
 
+@Preview(name = "long name, moved by hand, 600x320, font 2.0", showBackground = true, widthDp = 600, heightDp = 320, fontScale = 2f)
+@Composable
+private fun LongNameMovedBesideBarArrivalOnlyPreview() = NavigatePreview(Palette.Light, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, night, 600x320, font 2.0, de", showBackground = true, widthDp = 600, heightDp = 320, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarArrivalOnlyNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
+
+@Preview(name = "long name, moved by hand, grey, 600x320, font 2.0, rtl", showBackground = true, widthDp = 600, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LongNameMovedBesideBarArrivalOnlyGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
+
 @Preview(name = "long name, moved by hand, 568x320, font 2.0", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f)
 @Composable
 private fun LongNameMovedBesideBarNoLinePreview() = NavigatePreview(Palette.Light, PreviewStates.longNameMoved)
@@ -175,7 +188,7 @@ private fun LongNameMovedBesideBarNoLinePreview() = NavigatePreview(Palette.Ligh
 @Composable
 private fun LongNameMovedBesideBarNoLineNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
 
-@Preview(name = "long name, moved by hand, grey, 568x320, font 2.0, rtl", showBackground = true, widthDp = 568, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "long name, moved by hand, grey, 528x320, font 2.0, rtl", showBackground = true, widthDp = 528, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun LongNameMovedBesideBarNoLineGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
 
@@ -211,6 +224,7 @@ private fun LongNamePassingNoRoomNightPreview() = NavigatePreview(Palette.Dark, 
 private fun LongNamePassingNoRoomGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNamePassingMoved)
 
 // Where the bar's whole distance and arrival line does not fit, it keeps the arrival time: a split screen at large text.
+// The grey look is 320 x 420: its Arabic numbers are narrower, and its whole line still fits at 360 x 420.
 
 @Preview(name = "walking, 360x420, font 2.0", showBackground = true, widthDp = 360, heightDp = 420, fontScale = 2f)
 @Composable
@@ -220,7 +234,7 @@ private fun WalkingArrivalOnlyPreview() = NavigatePreview(Palette.Light, Preview
 @Composable
 private fun WalkingArrivalOnlyNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.walking)
 
-@Preview(name = "walking, grey, 360x420, font 2.0, rtl", showBackground = true, widthDp = 360, heightDp = 420, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "walking, grey, 320x420, font 2.0, rtl", showBackground = true, widthDp = 320, heightDp = 420, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun WalkingArrivalOnlyGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
 
