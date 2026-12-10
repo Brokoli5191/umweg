@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.marks
@@ -71,14 +73,14 @@ class InkTextFieldScriptsTest {
 
     private lateinit var view: View
 
-    /** The field over [state] and, under it, [reference] at Material's body size in the system's font. */
+    /** The field over [state] and, under it, [reference] at Material's body size in the system's font, on one line. */
     private fun show(state: TextFieldState, reference: String = "") {
         compose.setContent {
             view = LocalView.current
             UmwegTheme(Palette.Light) {
                 Column(Modifier.fillMaxSize().background(UmwegTheme.colors.paper).padding(16.dp)) {
                     InkTextField(state, placeholder = "Where to?", modifier = Modifier.fillMaxWidth().testTag("field"))
-                    Text(reference, Modifier.padding(top = 24.dp).testTag("material"), style = Typography().bodyLarge)
+                    Text(reference, Modifier.padding(top = 24.dp).testTag("material"), style = Typography().bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -113,6 +115,18 @@ class InkTextFieldScriptsTest {
         val drawn = inkHeight(fieldArea())
         val material = compose.onNodeWithTag("material").fetchSemanticsNode().boundsInRoot.let { inkHeight(it.copy(top = it.top - 8 * density, bottom = it.bottom + 8 * density)) }
         assertTrue("the typed Greek letters, $drawn px from top to bottom, as tall as at Material's body size, $material px", abs(drawn - material) <= 2)
+    }
+
+    @Test
+    fun anUnfocusedFieldElidesALongGreekTextAtMaterialsBodySize() {
+        // "Kelmarinis Square and Valtou Street, by the old bridge": longer than the field is wide.
+        val text = "Πλατεία Κελμαρίνης και Οδός Βάλτου, δίπλα στην παλιά γέφυρα"
+        show(TextFieldState(text), reference = text)
+        // Unfocused, the field shows its text elided, drawn by a text over it.
+        compose.onNodeWithTag(InkTextFieldDefaults.ElidedTextTag, useUnmergedTree = true).assertIsDisplayed()
+        val drawn = inkHeight(fieldArea())
+        val material = compose.onNodeWithTag("material").fetchSemanticsNode().boundsInRoot.let { inkHeight(it.copy(top = it.top - 8 * density, bottom = it.bottom + 8 * density)) }
+        assertTrue("the elided Greek letters, $drawn px from top to bottom, as tall as at Material's body size, $material px", abs(drawn - material) <= 2)
     }
 
     @Test
