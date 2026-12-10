@@ -45,7 +45,8 @@ import org.robolectric.annotation.GraphicsMode
  * at Material's sizes for their roles, as large as the same words in the system's font at those
  * sizes, read from the pictures drawn. The hand font is set larger than Material's sizes (its letters are small for
  * their size), and the fallback font at the hand font's size came out half as large again as
- * the handwriting around it. The places are made up.
+ * the handwriting around it. So at a larger font scale too, where the system enlarges large
+ * sizes by less than small ones. The places are made up.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -88,14 +89,25 @@ class OtherScriptSizeTest {
     }
 
     @Test
-    fun aGreekNameAndDescriptionAreDrawnAtMaterialsSizes() {
+    fun aGreekNameAndDescriptionAreDrawnAtMaterialsSizes() = greekNameAndDescription()
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun atALargerFontScaleTooTheyAreDrawnAtMaterialsSizes() = greekNameAndDescription()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun atTheLargestFontScaleTooTheyAreDrawnAtMaterialsSizes() = greekNameAndDescription()
+
+    private fun greekNameAndDescription() {
         // "Stone bridge" and "A bridge of stone."
         val stop = Poi("made-up:1", Category.Historic, LatLon(47.0, 9.0), Attribution(SourceKind.OpenStreetMap), name = "Πέτρινη Γέφυρα", text = PoiText("Γέφυρα από πέτρα."))
         val title = "πέτρινη γέφυρα"
         assertTrue(title == stop.name!!.lowercase(Locale.ENGLISH))
         show(stop, title, "Γέφυρα από πέτρα.")
-        assertAsTall("the Greek title's letters", inkHeight(inSheet(title)), inkHeight(hasTestTag("material-0")))
-        assertAsTall("the Greek description's letters", inkHeight(inSheet("Γέφυρα από πέτρα.")), inkHeight(hasTestTag("material-1")))
+        val scale = " at font scale ${RuntimeEnvironment.getApplication().resources.configuration.fontScale}"
+        assertAsTall("the Greek title's letters$scale", inkHeight(inSheet(title)), inkHeight(hasTestTag("material-0")))
+        assertAsTall("the Greek description's letters$scale", inkHeight(inSheet("Γέφυρα από πέτρα.")), inkHeight(hasTestTag("material-1")))
     }
 
     @Test

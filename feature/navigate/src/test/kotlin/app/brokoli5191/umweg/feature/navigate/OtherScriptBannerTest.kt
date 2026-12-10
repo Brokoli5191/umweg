@@ -10,9 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.data.location.Fix
-import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
 import app.brokoli5191.umweg.core.wander.route.Maneuver
@@ -71,7 +70,7 @@ class OtherScriptBannerTest {
         // The street and the full stop after it, which Roboto draws on after a Greek letter.
         val street = instruction.indexOf("Οδός")
         assertEquals(
-            listOf(AnnotatedString.Range(SpanStyle(fontSize = (1f / HandFont.SIZE_SCALE).em), street, instruction.length)),
+            listOf(AnnotatedString.Range(SpanStyle(fontSize = 16.sp), street, instruction.length)),
             layouts.single().layoutInput.text.spanStyles,
         )
     }

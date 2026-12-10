@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.design.R
@@ -141,28 +142,48 @@ class DataTextTest {
     fun theSizeIsASpanAndTheTextAndItsOtherSpansStay() {
         val language = SpanStyle(localeList = LocaleList("he"))
         val text = buildAnnotatedString { withStyle(language) { append("Kelmarin שלום") } }
-        val sized = fallbackSized(text, coverage, 0.5f)
+        val sized = fallbackSized(text, coverage, 16.sp)
         assertEquals(text.text, sized.text)
         assertEquals(
-            listOf(AnnotatedString.Range(language, 0, 13), AnnotatedString.Range(SpanStyle(fontSize = 0.5.em), 9, 13)),
+            listOf(AnnotatedString.Range(language, 0, 13), AnnotatedString.Range(SpanStyle(fontSize = 16.sp), 9, 13)),
             sized.spanStyles,
         )
         // Nothing to do: the very same text.
         val latin = AnnotatedString("Kelmarin")
-        assertSame(latin, fallbackSized(latin, coverage, 0.5f))
+        assertSame(latin, fallbackSized(latin, coverage, 16.sp))
+    }
+
+    @Test
+    fun underASizeOfItsOwnARunTakesItsShare() {
+        val own = SpanStyle(fontSize = 30.sp)
+        val text = buildAnnotatedString {
+            append("שלום Kelmarin ")
+            withStyle(own) { append("עולם") }
+        }
+        assertEquals(
+            listOf(AnnotatedString.Range(own, 14, 18), AnnotatedString.Range(SpanStyle(fontSize = 16.sp), 0, 4), AnnotatedString.Range(SpanStyle(fontSize = (1f / HandFont.SIZE_SCALE).em), 14, 18)),
+            fallbackSized(text, coverage, 16.sp).spanStyles,
+        )
     }
 
     @Test
     fun unknownCoverageAddsNoSpan() {
         val text = AnnotatedString("שלום")
-        assertSame(text, fallbackSized(text, coverage = null, scale = 0.5f))
+        assertSame(text, fallbackSized(text, coverage = null, size = 16.sp))
     }
 
     @Test
-    fun onlyTheHandFontsStylesSetTheFallbackSmaller() {
-        assertEquals(1f / HandFont.SIZE_SCALE, TextStyle(fontFamily = HandFont.family).fallbackScale()!!, 0f)
-        assertNull(TextStyle(fontFamily = FontFamily.SansSerif).fallbackScale())
-        assertNull(TextStyle().fallbackScale())
+    fun theFallbackIsSetAtMaterialsSizeInSp() {
+        // Material's sizes, which the system enlarges at a larger font scale as it enlarges Material's text.
+        assertEquals(16f, TextStyle(fontFamily = HandFont.family, fontSize = (16f * HandFont.SIZE_SCALE).sp).fallbackSize()!!.value, 0.001f)
+        assertTrue(TextStyle(fontFamily = HandFont.family, fontSize = (16f * HandFont.SIZE_SCALE).sp).fallbackSize()!!.isSp)
+        assertEquals(13f, TextStyle(fontFamily = HandFont.family, fontSize = (13f * HandFont.SIZE_SCALE).sp).fallbackSize()!!.value, 0.001f)
+        // A size not given in sp: the same share of whatever size the text is set at.
+        assertEquals((1f / HandFont.SIZE_SCALE).em, TextStyle(fontFamily = HandFont.family).fallbackSize())
+        assertEquals((1f / HandFont.SIZE_SCALE).em, TextStyle(fontFamily = HandFont.family, fontSize = 1.2.em).fallbackSize())
+        // Not the hand font: Material's sizes already.
+        assertNull(TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp).fallbackSize())
+        assertNull(TextStyle().fallbackSize())
     }
 
     /**

@@ -10,9 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.data.geocode.Place
-import app.brokoli5191.umweg.core.design.font.HandFont
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import org.junit.Assert.assertEquals
@@ -35,7 +34,9 @@ class OtherScriptSuggestionsTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val smaller = SpanStyle(fontSize = (1f / HandFont.SIZE_SCALE).em)
+    // Material's sizes for the name (bodyLarge) and the address (bodyMedium).
+    private val body = SpanStyle(fontSize = 16.sp)
+    private val address = SpanStyle(fontSize = 14.sp)
 
     /** The size spans of the suggestion text [text], as it is laid out. */
     private fun spans(text: String): List<AnnotatedString.Range<SpanStyle>> {
@@ -57,9 +58,9 @@ class OtherScriptSuggestionsTest {
             }
         }
         compose.waitForIdle()
-        assertEquals(listOf(AnnotatedString.Range(smaller, 0, place.name.length)), spans(place.name))
-        val address = "Οδός Βάλτου 12, Κελμαρίνη"
-        assertEquals(listOf(AnnotatedString.Range(smaller, 0, address.length)), spans(address))
+        assertEquals(listOf(AnnotatedString.Range(body, 0, place.name.length)), spans(place.name))
+        val line = "Οδός Βάλτου 12, Κελμαρίνη"
+        assertEquals(listOf(AnnotatedString.Range(address, 0, line.length)), spans(line))
         // The hand font's own letters: no span.
         assertEquals(emptyList<AnnotatedString.Range<SpanStyle>>(), spans(latin.name))
     }

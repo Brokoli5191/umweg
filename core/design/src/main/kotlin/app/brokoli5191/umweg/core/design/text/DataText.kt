@@ -17,9 +17,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.font.HandCoverage
 import app.brokoli5191.umweg.core.design.font.HandFont
+import kotlin.math.roundToInt
 
 /*
  * Data text in the hand font: a place's name, a description or inscription, an address, a street
@@ -28,8 +32,9 @@ import app.brokoli5191.umweg.core.design.font.HandFont
  * Material's sizes, its letters being small for their size (HandFont.SIZE_SCALE); a fallback font
  * set that large comes out about half as large again as the handwriting around it. So each run the
  * fallback font draws is set at its own size: the size it has where it is the UI's font
- * (HandFont.forScript), Material's. App strings in the UI's language are in a script the hand
- * font covers and need none of this; they find no run and get no span.
+ * (HandFont.forScript), Material's, in sp, which the system enlarges at a larger font scale as it
+ * enlarges Material's text. App strings in the UI's language are in a script the hand font covers
+ * and need none of this; they find no run and get no span.
  */
 
 /**
@@ -221,29 +226,46 @@ private fun lacksAny(text: String, coverage: HandCoverage): Boolean {
 }
 
 /**
- * [text] with each run the hand font does not draw ([fallbackRuns]) set at [scale] times the
- * text's size, as a span (an em size): the text, its other spans (a language, say) and its
- * semantics stay as they are. [text] itself where there is no such run, or where [coverage] is
- * unknown (null): then nothing changes.
+ * [text] with each run the hand font does not draw ([fallbackRuns]) set at [size], as a span: the
+ * text, its other spans (a language, say) and its semantics stay as they are. A run under a size
+ * of the text's own (a span of [text] with a font size) takes the fallback font's share of that
+ * size instead. [text] itself where there is no such run, or where [coverage] is unknown (null):
+ * then nothing changes.
  */
-internal fun fallbackSized(text: AnnotatedString, coverage: HandCoverage?, scale: Float): AnnotatedString {
+internal fun fallbackSized(text: AnnotatedString, coverage: HandCoverage?, size: TextUnit): AnnotatedString {
     if (coverage == null) return text
     val runs = fallbackRuns(text.text, coverage)
     if (runs.isEmpty()) return text
-    val size = SpanStyle(fontSize = scale.em)
+    val sized = SpanStyle(fontSize = size)
+    val share = SpanStyle(fontSize = FALLBACK_SHARE)
     return buildAnnotatedString {
         append(text)
-        for (run in runs) addStyle(size, run.start, run.end)
+        for (run in runs) {
+            val ownSize = text.spanStyles.any { it.item.fontSize.isSpecified && it.start < run.end && run.start < it.end }
+            addStyle(if (ownSize) share else sized, run.start, run.end)
+        }
     }
 }
 
 /**
- * How large the fallback font is set in [this] style, as a share of the style's size: Material's
- * size for the role ([HandFont.SIZE_SCALE] times smaller than the hand font's). Null for a style
- * that is not the hand font's: an override font or the system sans is set at Material's sizes
- * already, and so is what falls back from it.
+ * The size the fallback font is set at in [this] style: Material's size for the role, the hand
+ * font's size divided by its enlargement ([HandFont.SIZE_SCALE]), in sp. So at a larger font
+ * scale the system enlarges it as it enlarges Material's text, which is by less the larger the
+ * size; a share of the hand font's size would be enlarged as little as the hand font's larger
+ * size is, and come out smaller than Material's. A style whose size is not in sp (unspecified,
+ * or relative) gets the same share of whatever size its text is set at. Null for a style that is
+ * not the hand font's: an override font or the system sans is set at Material's sizes already,
+ * and so is what falls back from it.
  */
-internal fun TextStyle.fallbackScale(): Float? = if (HandFont.sets(this)) 1f / HandFont.SIZE_SCALE else null
+internal fun TextStyle.fallbackSize(): TextUnit? = when {
+    !HandFont.sets(this) -> null
+    // To a hundredth of an sp, so that Material's sizes come out whole (24, not 24.000002).
+    fontSize.isSp -> ((fontSize.value / HandFont.SIZE_SCALE * 100f).roundToInt() / 100f).sp
+    else -> FALLBACK_SHARE
+}
+
+/** The fallback font's size as a share of the hand font's: Material's size at the default font scale. */
+private val FALLBACK_SHARE = (1f / HandFont.SIZE_SCALE).em
 
 /** The hand font's coverage, read once for the app ([HandFont.coverage]); null while it is unknown. */
 @Composable
@@ -256,16 +278,16 @@ internal fun rememberHandCoverage(): HandCoverage? {
 @Composable
 fun rememberDataText(text: String, style: TextStyle): AnnotatedString {
     val coverage = rememberHandCoverage()
-    val scale = style.fallbackScale()
-    return remember(text, coverage, scale) { fallbackSized(AnnotatedString(text), coverage.takeIf { scale != null }, scale ?: 1f) }
+    val size = style.fallbackSize()
+    return remember(text, coverage, size) { if (size == null) AnnotatedString(text) else fallbackSized(AnnotatedString(text), coverage, size) }
 }
 
 /** [text] (with its spans) as [DataText] sets it in [style], made once per text and style. */
 @Composable
 fun rememberDataText(text: AnnotatedString, style: TextStyle): AnnotatedString {
     val coverage = rememberHandCoverage()
-    val scale = style.fallbackScale()
-    return remember(text, coverage, scale) { fallbackSized(text, coverage.takeIf { scale != null }, scale ?: 1f) }
+    val size = style.fallbackSize()
+    return remember(text, coverage, size) { if (size == null) text else fallbackSized(text, coverage, size) }
 }
 
 /**
@@ -277,14 +299,14 @@ fun rememberDataText(text: AnnotatedString, style: TextStyle): AnnotatedString {
 @Composable
 fun rememberDataTextOutput(style: TextStyle): OutputTransformation? {
     val coverage = rememberHandCoverage()
-    val scale = style.fallbackScale()
-    return remember(coverage, scale) {
-        if (coverage == null || scale == null) {
+    val size = style.fallbackSize()
+    return remember(coverage, size) {
+        if (coverage == null || size == null) {
             null
         } else {
-            val size = SpanStyle(fontSize = scale.em)
+            val sized = SpanStyle(fontSize = size)
             OutputTransformation {
-                for (run in fallbackRuns(asCharSequence().toString(), coverage)) addStyle(size, run.start, run.end)
+                for (run in fallbackRuns(asCharSequence().toString(), coverage)) addStyle(sized, run.start, run.end)
             }
         }
     }
@@ -292,7 +314,7 @@ fun rememberDataTextOutput(style: TextStyle): OutputTransformation? {
 
 /**
  * Text from the data in the hand font, as [Text] draws it, with each run of letters the hand font
- * lacks at the fallback font's own size ([fallbackRuns], [fallbackScale]); see the top of this file.
+ * lacks at the fallback font's own size ([fallbackRuns], [fallbackSize]); see the top of this file.
  */
 @Composable
 fun DataText(

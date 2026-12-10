@@ -34,8 +34,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import app.brokoli5191.umweg.core.design.font.HandFont
+import androidx.compose.ui.unit.sp
 import app.brokoli5191.umweg.core.design.marks
 import app.brokoli5191.umweg.core.design.theme.Palette
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
@@ -67,7 +66,8 @@ class InkTextFieldScriptsTest {
 
     private val density get() = RuntimeEnvironment.getApplication().resources.displayMetrics.density
 
-    private val smaller = SpanStyle(fontSize = (1f / HandFont.SIZE_SCALE).em)
+    /** Material's body size, which the field's text (bodyLarge) sets letters the hand font lacks at. */
+    private val smaller = SpanStyle(fontSize = 16.sp)
 
     private lateinit var view: View
 
