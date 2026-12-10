@@ -37,8 +37,11 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class DataTextTest {
-    /** Like the hand font: printable ASCII but the braces, a few more Latin letters and signs, a no-break space, no combining marks. */
-    private val coverage = HandCoverage((0x20..0x7E).filter { it != '{'.code && it != '}'.code } + "äöüßéÄÖÜ°©€\u00A0".codePoints().toArray().toList())
+    /**
+     * Like the hand font: printable ASCII but the braces, a few more Latin letters and signs, a
+     * no-break space, the quotation marks but the single guillemets, no combining marks.
+     */
+    private val coverage = HandCoverage((0x20..0x7E).filter { it != '{'.code && it != '}'.code } + "äöüßéÄÖÜ°©€\u00A0„“”‚‘’«»".codePoints().toArray().toList())
 
     private fun runs(text: String, cover: HandCoverage = coverage): List<String> = fallbackRuns(text, cover).map { text.substring(it.start, it.end) }
 
@@ -136,6 +139,46 @@ class DataTextTest {
     fun aParagraphEndsWhatItsLettersReach() {
         assertEquals(listOf("שלום"), runs("שלום\n12"))
         assertEquals(listOf("שלום", "עולם"), runs("שלום\r\n12 עולם"))
+    }
+
+    @Test
+    fun bothMarksOfAPairTakeTheSizeOfWhatTheyEnclose() {
+        // At the paragraph's end the closing mark went with the Greek, the opening one stayed.
+        assertEquals(listOf("(Κελμαρίνη)"), runs("Kelmarin (Κελμαρίνη)"))
+        assertEquals(listOf("(Κελμαρίνη)"), runs("Kelmarin (Κελμαρίνη) Ufer"))
+        assertEquals(listOf("(Κελμαρίνη)"), runs("(Κελμαρίνη) Ufer"))
+        assertEquals(listOf("(בית כנסת)."), runs("Synagoge (בית כנסת)."))
+        assertEquals(listOf("(สวนสาธารณะ)"), runs("Park (สวนสาธารณะ)"))
+        // What the pair encloses goes with it: the number after the Greek, the inner quotation marks.
+        assertEquals(listOf("(Οδός Κελμαρίνης 12)"), runs("Kelmarin (Οδός Κελμαρίνης 12) Ufer"))
+        assertEquals(listOf("(„Κελμαρίνη“)"), runs("Kelmarin („Κελμαρίνη“)"))
+    }
+
+    @Test
+    fun quotationMarksPairAsLanguagesWriteThem() {
+        assertEquals(listOf("„Κελμαρίνη“"), runs("Kelmarin „Κελμαρίνη“"))
+        assertEquals(listOf("“Κελμαρίνη”"), runs("Kelmarin “Κελμαρίνη”"))
+        assertEquals(listOf("„Κελμαρίνη”"), runs("Kelmarin „Κελμαρίνη”"))
+        assertEquals(listOf("”Κελμαρίνη”"), runs("Kelmarin ”Κελμαρίνη”"))
+        assertEquals(listOf("«Κελμαρίνη»"), runs("«Κελμαρίνη», Ufer"))
+        assertEquals(listOf("»Κελμαρίνη«"), runs("»Κελμαρίνη« am Ufer"))
+        assertEquals(listOf("\"שלום\""), runs("\"שלום\" Kelmarin"))
+        assertEquals(listOf("'שלום'"), runs("Kelmarin 'שלום'"))
+        // An apostrophe pairs with nothing: the quotation marks pair.
+        assertEquals(listOf("‘Κελμαρίνη’"), runs("L’Ufer’s ‘Κελμαρίνη’"))
+    }
+
+    @Test
+    fun aPairAroundTheHandFontsLettersIsTheHandFonts() {
+        // Words in two scripts: both brackets, and the full stop after them, at the hand font's size.
+        assertEquals(listOf("בית כנסת"), runs("Synagoge (Kelmarin בית כנסת)."))
+        assertEquals(listOf("שלום"), runs("„שלום Kelmarin“"))
+        assertEquals(listOf("שלום"), runs("Ufer (12) שלום"))
+        // Marks the hand font lacks are the fallback's, whatever they enclose.
+        assertEquals(listOf("{", "}"), runs("Ufer {Nord}"))
+        assertEquals(listOf("‹", "›"), runs("‹Kelmarin›"))
+        // Unpaired marks stay as they were.
+        assertEquals(listOf("Κελμαρίνη)"), runs("Kelmarin Κελμαρίνη)"))
     }
 
     @Test
@@ -238,6 +281,9 @@ class DataTextTest {
             "\u2067Οδός\u2069, 5 km",
             "a\u2061b\u2062c\u2063d\u2064e! Kelmarin\t5, Hof\t!",
             "Oui\u2009! Οδός\u00AD, 5 km",
+            // Brackets and quotation marks around another script, and around two.
+            "Kelmarin (Κελμαρίνη), Ufer (בית כנסת). Synagoge (Kelmarin בית כנסת).",
+            "Kelmarin „Κελμαρίνη“, «שלום» und \"שלום\": ‹Κελμαρίνη›!",
         )
         val outside = mutableListOf<String>()
         val clusters = BreakIterator.getCharacterInstance()

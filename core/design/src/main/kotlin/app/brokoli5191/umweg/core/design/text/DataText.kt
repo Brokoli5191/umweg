@@ -1,5 +1,7 @@
 package app.brokoli5191.umweg.core.design.text
 
+import android.icu.lang.UCharacter
+import android.icu.lang.UProperty
 import android.icu.text.BreakIterator
 import android.icu.util.ULocale
 import androidx.compose.foundation.text.input.OutputTransformation
@@ -62,7 +64,9 @@ import kotlin.math.roundToInt
  *   one is and the paragraph starts or ends on the other side: the space between two Hebrew
  *   words, the year in a Hebrew sentence, the number after a Greek street. The hand font draws
  *   its digits there at the size of the letters around them, where its own size would stand
- *   them half as tall again as those letters.
+ *   them half as tall again as those letters;
+ * - both marks of a pair of brackets or quotation marks at one size, the size of what they
+ *   enclose ([pairMarks]).
  *
  * Next to the hand font's letters, its digits and punctuation keep its size, also beside a sign
  * it lacks (the minutes and seconds of an angle, a numero sign). Empty where the hand font draws
@@ -110,6 +114,7 @@ internal fun fallbackRuns(text: String, coverage: HandCoverage): List<TextRange>
         }
         for (m in k + 1..last) inRun[m] = true
     }
+    pairMarks(text, bounds, kinds, count, inRun)
     val runs = mutableListOf<TextRange>()
     var start = -1
     for (k in 0..count) {
@@ -213,6 +218,154 @@ private fun isBreak(point: Int): Boolean = when (point) {
     '\n'.code, '\r'.code, 0x0B, 0x0C, 0x85, 0x2028, 0x2029 -> true
     else -> false
 }
+
+/**
+ * Sets both marks of each pair of brackets or quotation marks at one size, the size of what they
+ * enclose, where the runs found so far ([inRun], by cluster) would part them: of a name in
+ * another script in brackets after a word of the hand font's, at the paragraph's end, the
+ * stretches leave "(" at the hand font's size and take ")" along with the name. A pair is set at
+ * the fallback font's size, with all it encloses, where every letter it encloses is (without
+ * letters: every digit and sign), and where a mark of it is one the hand font lacks, which the
+ * fallback font draws; else both marks keep the hand font's size, and so does what follows the
+ * closing one in its stretch (the full stop after a bracket around words in two scripts). A pair
+ * within a pair is decided after it.
+ *
+ * Brackets pair as the Unicode bidi algorithm pairs them (Bidi_Paired_Bracket), quotation marks by
+ * the marks that close each opening one in the languages that use it ([QUOTES]). A quotation mark
+ * opens where no letter or digit stands before it and closes where none follows it, so that an
+ * apostrophe pairs with nothing.
+ */
+private fun pairMarks(text: String, bounds: IntArray, kinds: ByteArray, count: Int, inRun: BooleanArray) {
+    for (pair in markPairs(text, bounds, kinds, count).sortedBy { it.first }) {
+        val open = pair.first
+        val close = pair.last
+        if (kinds[open] == OTHER_SIGN || kinds[close] == OTHER_SIGN) {
+            inRun[open] = true
+            inRun[close] = true
+            continue
+        }
+        when (enclosesFallback(text, bounds, kinds, inRun, open, close)) {
+            true -> for (m in open..close) inRun[m] = true
+            false -> {
+                inRun[open] = false
+                if (inRun[close]) {
+                    inRun[close] = false
+                    var next = close + 1
+                    while (next < count && inRun[next] && kinds[next] != OTHER_LETTER && kinds[next] != OTHER_SIGN) inRun[next++] = false
+                }
+            }
+            null -> Unit
+        }
+    }
+}
+
+/** The pairs of brackets and quotation marks, by cluster (the opening one to the closing one), each within a paragraph. */
+private fun markPairs(text: String, bounds: IntArray, kinds: ByteArray, count: Int): List<IntRange> {
+    val pairs = mutableListOf<IntRange>()
+    // The marks still open, the innermost last, and what closes each.
+    val opened = IntArray(MAX_OPEN)
+    val closers = arrayOfNulls<String>(MAX_OPEN)
+    var depth = 0
+    for (k in 0 until count) {
+        if (kinds[k] == BREAK) {
+            depth = 0
+            continue
+        }
+        val point = text.codePointAt(bounds[k])
+        // Only a mark on its own, not one with a combining mark on it; all of them are in the BMP.
+        if (point > 0xFFFF || bounds[k] + 1 != bounds[k + 1]) continue
+        val closes: Boolean
+        val closedBy: String?
+        when (UCharacter.getIntPropertyValue(point, UProperty.BIDI_PAIRED_BRACKET_TYPE)) {
+            UCharacter.BidiPairedBracketType.OPEN -> {
+                closes = false
+                closedBy = UCharacter.getBidiPairedBracket(point).toChar().toString()
+            }
+            UCharacter.BidiPairedBracketType.CLOSE -> {
+                closes = true
+                closedBy = null
+            }
+            else -> {
+                val quote = QUOTES[point.toChar()] ?: continue
+                closes = !isWordy(text, bounds, kinds, count, k + 1)
+                closedBy = if (isWordy(text, bounds, kinds, count, k - 1)) null else quote
+            }
+        }
+        if (closes) {
+            var i = depth - 1
+            while (i >= 0 && closers[i]!!.indexOf(point.toChar()) < 0) i--
+            if (i >= 0) {
+                pairs += opened[i]..k
+                depth = i
+                continue
+            }
+        }
+        if (closedBy != null && depth < MAX_OPEN) {
+            opened[depth] = k
+            closers[depth] = closedBy
+            depth++
+        }
+    }
+    return pairs
+}
+
+/**
+ * Whether what the clusters [open] and [close] enclose is set at the fallback font's size: all
+ * its letters, or, without letters, all its digits and signs. Null where it holds none of these.
+ */
+private fun enclosesFallback(text: String, bounds: IntArray, kinds: ByteArray, inRun: BooleanArray, open: Int, close: Int): Boolean? {
+    var letters = 0
+    var handLetters = 0
+    var signs = 0
+    var handSigns = 0
+    for (m in open + 1 until close) {
+        when (kinds[m]) {
+            LETTER -> {
+                letters++
+                handLetters++
+            }
+            OTHER_LETTER -> letters++
+            SIGN, STICKY, OTHER_SIGN -> if (!isBlank(text.codePointAt(bounds[m]))) {
+                signs++
+                if (!inRun[m]) handSigns++
+            }
+        }
+    }
+    return when {
+        letters > 0 -> handLetters == 0
+        signs > 0 -> handSigns == 0
+        else -> null
+    }
+}
+
+/** Whether cluster [k] of the paragraph starts with a letter or a digit. */
+private fun isWordy(text: String, bounds: IntArray, kinds: ByteArray, count: Int, k: Int): Boolean =
+    k in 0 until count && kinds[k] != BREAK && Character.isLetterOrDigit(text.codePointAt(bounds[k]))
+
+private fun isBlank(point: Int): Boolean = Character.isWhitespace(point) || Character.isSpaceChar(point) || point == ZERO_WIDTH_SPACE
+
+/** How many brackets can be open at once, as in the Unicode bidi algorithm; those beyond are left unpaired. */
+private const val MAX_OPEN = 63
+
+/**
+ * The quotation marks, each with the marks that close it where it opens a quotation: “…” and
+ * ‘…’ (English), „…“ and ‚…‘ (German), „…” (Polish, Hungarian), ”…” and ’…’ (Swedish, Finnish),
+ * «…» (French, Russian), »…« and ›…‹ (German), »…» (Swedish), and the typewriter's "…" and '…'.
+ */
+private val QUOTES: Map<Char, String> = mapOf(
+    '"' to "\"",
+    '\'' to "'",
+    '\u201C' to "\u201D", // “ ”
+    '\u201E' to "\u201C\u201D", // „ “ ”
+    '\u201D' to "\u201D", // ” ”
+    '\u2018' to "\u2019", // ‘ ’
+    '\u201A' to "\u2018\u2019", // ‚ ‘ ’
+    '\u2019' to "\u2019", // ’ ’
+    '\u00AB' to "\u00BB", // « »
+    '\u00BB' to "\u00AB\u00BB", // » « »
+    '\u2039' to "\u203A", // ‹ ›
+    '\u203A' to "\u2039\u203A", // › ‹ ›
+)
 
 /** Whether the hand font lacks a character of [text] that is drawn from a font: one look per character. */
 private fun lacksAny(text: String, coverage: HandCoverage): Boolean {
