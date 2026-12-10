@@ -95,7 +95,8 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         }
     }
 
-    private fun draw(
+    /** One picture of one [look]; [render] draws the matrix with it. */
+    internal fun draw(
         screen: String,
         state: String,
         look: Look,
@@ -111,25 +112,20 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         RuntimeEnvironment.setQualifiers("${look.language.tag}-w${look.size.widthDp}dp-h${heightDp}dp-$orientation-$night-xhdpi")
         RuntimeEnvironment.setFontScale(look.fontScale)
         prepare()
+        // A phone's status bar and gesture bar, empty: the screens keep clear of them.
+        giveWindowsTheBars()
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         activity.enableEdgeToEdge()
-        // A phone's status bar and gesture bar, empty: the screens keep clear of them. They are
-        // there before the first frame, as on a phone, so that nothing is measured without them.
-        val density = app.resources.displayMetrics.density
-        val bars = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (STATUS_BAR * density).toInt(), 0, 0))
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (GESTURE_BAR * density).toInt()))
-            .build()
-        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
         activity.setContent {
             val standIn: @Composable (PaddingValues) -> Unit = { MapStandIn(look.palette) }
             CompositionLocalProvider(LocalInspectionMode provides inspection, LocalMapStandIn provides standIn) {
                 UmwegTheme(look.palette) { content() }
             }
         }
-        // And again with the content in place: it takes them from the window when it is attached.
-        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
+        // The activity's window has had its first traversal; the content, composed since, takes its
+        // first insets from the window as it attaches. Nothing is measured without the bars.
+        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, WindowInsetsCompat.Builder().build())
         settle(activity)
         val shot = capture(activity)
         controller.pause().stop().destroy()
@@ -138,6 +134,45 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         out.resolve(name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         shot.recycle()
         written += name
+    }
+
+    /**
+     * Every window of the process, the activity's and those opened over it, answers each dispatch of
+     * insets with what a phone gives it. Robolectric dispatches insets of its own on a window's first
+     * traversal, none at all, after any dispatch made before it; a window is therefore not given the
+     * bars once but asked for them whenever it is told its insets, so no frame timing is involved.
+     *
+     * What a phone gives, from the window's own parameters (read when the insets are dispatched):
+     * a window that does not fit the system windows ([WindowManager.LayoutParams.getFitInsetsTypes]
+     * has a bar) is laid out between the bars and sees none: Compose's `Dialog`, which also floats in
+     * the middle of the screen. A window that does not fit and fills the screen, as the activity under
+     * `enableEdgeToEdge` and material3's `ModalBottomSheet` (its own window, `decorFitsSystemWindows`
+     * off) do, lies under both bars and sees both in full: 24 dp on top, 16 dp at the bottom. (Probed
+     * with these libraries: the dialog's window has fit types 519, the sheet's and the activity's 0.)
+     *
+     * The windows are met as they are added: the list the window manager keeps of them is replaced
+     * by one that lets the bars in before the first traversal.
+     */
+    private fun giveWindowsTheBars() {
+        val global = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+        val field = global.javaClass.getDeclaredField("mViews").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val views = field.get(global) as ArrayList<View>
+        if (views is BarsGivingViews) return
+        field.set(global, BarsGivingViews(views))
+    }
+
+    /** The window manager's list of window roots; it sees each one before the window is traversed. */
+    private class BarsGivingViews(from: Collection<View>) : ArrayList<View>(from) {
+        override fun add(element: View): Boolean {
+            ViewCompat.setOnApplyWindowInsetsListener(element, ::barsFor)
+            return super.add(element)
+        }
+
+        override fun add(index: Int, element: View) {
+            ViewCompat.setOnApplyWindowInsetsListener(element, ::barsFor)
+            super.add(index, element)
+        }
     }
 
     /**
@@ -201,7 +236,7 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         return (field.get(global) as List<View>).toList()
     }
 
-    private companion object {
+    internal companion object {
         /** dp. */
         const val STATUS_BAR = 24f
         const val GESTURE_BAR = 16f
@@ -239,4 +274,18 @@ private fun MapStandIn(palette: Palette) {
             y += step
         }
     }
+}
+
+/** What a phone's windows see of its bars; see [GalleryRenderer]. */
+private fun barsFor(window: View, insets: WindowInsetsCompat): WindowInsetsCompat {
+    val params = window.layoutParams as? WindowManager.LayoutParams ?: return insets
+    val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+    val fits = params.fitInsetsTypes and bars != 0
+    val fillsScreen = params.width == WindowManager.LayoutParams.MATCH_PARENT && params.height == WindowManager.LayoutParams.MATCH_PARENT
+    if (fits || !fillsScreen) return ViewCompat.onApplyWindowInsets(window, insets)
+    val density = window.resources.displayMetrics.density
+    return WindowInsetsCompat.Builder()
+        .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (GalleryRenderer.STATUS_BAR * density).toInt(), 0, 0))
+        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (GalleryRenderer.GESTURE_BAR * density).toInt()))
+        .build()
 }
