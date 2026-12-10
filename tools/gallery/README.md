@@ -43,12 +43,17 @@ How it works:
 1. `GalleryStates` builds the states from the screens' public state types, with made-up
    places: long German names, a long place text, a picture (a placeholder: the sheet's picture
    frame, as in the previews), many stops. No city or data of the app's own.
-2. `GalleryRenderer` sets the language, theme, font scale and window size, puts a phone's empty
-   status and gesture bars in place before the first frame, and runs frames until the picture
+2. `GalleryRenderer` sets the language, theme, font scale and window size, gives every window a phone's empty
+   status bar (24 dp) and gesture bar (16 dp) as window insets, and runs frames until the picture
    stops changing (1.2 s of them unseen, then until two pictures in a row are the same, at most 1.8 s more). What a screen measures in one frame and
    reads in the next (the height of a panel, the padding of the map's attribution), and what an
    effect opens (a dialog, a sheet that slides in), is then in the picture. It saves the pixels.
    Dialogs and sheets are windows of their own; they are drawn over the screen.
+   The bars are not dispatched once: Robolectric dispatches zero insets of its own on a window's
+   first traversal, which wiped a single dispatch (every screen was drawn without bars before
+   this was fixed). Each window answers every dispatch with the bars a phone gives it: the activity and
+   material3's modal bottom sheet (windows that fill the screen under the bars) see both, a
+   Compose `Dialog` (fits between the bars) sees none. `GalleryInsetsTest` guards this.
 3. MapLibre Native does not run on the JVM: the map (`LocalMapStandIn`) is a plain grid. The
    walk, its stops and the position are not drawn on it; they are in the hero image's job.
 4. The walk starter's dialogs are the real ones: the test starts a walk through
