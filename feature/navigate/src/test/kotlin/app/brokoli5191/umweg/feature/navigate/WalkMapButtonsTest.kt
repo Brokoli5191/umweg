@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.LayoutDirection
 import androidx.compose.ui.test.SemanticsMatcher
@@ -40,6 +42,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
@@ -175,11 +179,16 @@ class WalkMapButtonsTest {
         extra = ExtraTime.Left(372.0),
     ).copy(passing = stop.takeIf { card }, following = !movedByHand)
 
+    /** The stops opened, by their ids. */
+    private val opened = mutableListOf<String>()
+
     private val actions = object : NavigateActions {
         override fun onEnd() = Unit
         override fun onShowOthersChange(show: Boolean) = Unit
         override fun onFollowChange(follow: Boolean) = Unit
-        override fun onStopClick(id: String) = Unit
+        override fun onStopClick(id: String) {
+            opened += id
+        }
         override fun onStopDismiss() = Unit
     }
 
@@ -978,6 +987,45 @@ class WalkMapButtonsTest {
             assertEquals("the buttons with ${setting.bars.name}, ${setting.scale}", setting.where, actual)
             assertEquals("the keyboard focus with the buttons ${setting.where}", setting.expected, tabOrder())
         }
+    }
+
+    /**
+     * A card that stops being placed gives up the keyboard focus: here a phone on its side at font
+     * 1.8 with a gesture bar, where the card shows under a short instruction and has no room under a
+     * long one. Enter and Space then open no stop; once the card shows again, it takes the focus
+     * again.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun aCardThatIsNoLongerPlacedGivesUpTheKeyboardFocus() {
+        bars = gesture16
+        scale = Scale(1.8f)
+        state = walking(card = true, movedByHand = true, turns.first())
+        show(800, 360)
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val passing = string(R.string.nav_passing)
+        val card = compose.onNode(hasText(passing, substring = true))
+        assertNotNull("the card shows under a short instruction", shownCard())
+        card.requestFocus()
+        card.assertIsFocused()
+        state = walking(card = true, movedByHand = true, turns.last())
+        compose.waitForIdle()
+        assertNull("the card shows under a long instruction", shownCard())
+        assertNotEquals("what has the keyboard focus", passing, focused())
+        val banner = compose.onNode(hasTestTag(BannerTag), useUnmergedTree = true)
+        banner.performKeyInput { pressKey(Key.Enter) }
+        banner.performKeyInput { pressKey(Key.Spacebar) }
+        compose.waitForIdle()
+        assertEquals("the stops opened by Enter and Space", emptyList<String>(), opened)
+        state = walking(card = true, movedByHand = true, turns.first())
+        compose.waitForIdle()
+        assertNotNull("the card shows again", shownCard())
+        card.requestFocus()
+        card.assertIsFocused()
+        banner.performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        assertEquals("the stops opened by Enter on the card", listOf(stop.id), opened)
     }
 
     /**

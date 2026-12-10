@@ -45,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
@@ -192,9 +194,12 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
     }
 
     val walkBar = remember { WalkBar() }
+    // Whether the walk places the card: written while measuring, read by the card's focus, which it gives up when not placed.
+    val cardPlaced = remember { mutableStateOf(false) }
     WalkLayout(
         arrived = state.arrived,
         walkBar = walkBar,
+        cardPlaced = cardPlaced,
         // A traversal group, so that screen readers read it in its own direction (see WalkLayout).
         modifier = modifier.fillMaxSize().background(colors.paper).semantics { isTraversalGroup = true },
         map = { contentPadding, attributionTarget, fit ->
@@ -239,7 +244,7 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
                 contentKey = { it?.id },
                 label = "passing",
             ) { stop ->
-                if (stop != null) PassingCard(stop, onClick = { actions.onStopClick(stop.id) })
+                if (stop != null) PassingCard(stop, placed = { cardPlaced.value }, onClick = { actions.onStopClick(stop.id) })
             }
         },
         bar = {
@@ -293,9 +298,10 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  * whole touch target round one line of its title ([ThumbnailPolicy]). Lower than that the
  * card shows not at all: it would show no whole line of its title, and as a button lower than a
  * touch target, which screen readers read out of turn (squeezed to no height, first of all), it
- * would only be in the way. Not placed, it is neither drawn nor read nor focused, and the buttons
- * sit as without it; a screen reader still opens the stop through the map's actions, and the card
- * shows once there is room for it. Asked for its height at a width, the bar says how tall it is
+ * would only be in the way. Not placed, it is neither drawn nor read, it takes no keyboard focus
+ * and gives up the focus it had ([cardPlaced], [PassingCard]), and the buttons sit as without it;
+ * a screen reader still opens the stop through the map's actions, and the card shows once there is
+ * room for it. Asked for its height at a width, the bar says how tall it is
  * whole (its maximum intrinsic height), with only the arrival part of its distance and arrival line
  * (its maximum while [WalkBar.part] is set) and without the line (its minimum, its least; see
  * [TimeAndExtraPolicy]). The first of these that holds is taken ([WalkFit]):
@@ -361,6 +367,7 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
 private fun WalkLayout(
     arrived: Boolean,
     walkBar: WalkBar,
+    cardPlaced: MutableState<Boolean>,
     modifier: Modifier,
     map: @Composable (contentPadding: PaddingValues, attributionTarget: PaddingValues?, fit: WalkFit?) -> Unit,
     banner: @Composable () -> Unit,
@@ -517,6 +524,9 @@ private fun WalkLayout(
 
         val place = cardPlace(fit, barPlaceable.height)
         val cardShown = place != CardPlace.None
+        // Not placed, the card gives up the keyboard focus (PassingCard): it is written only when it changes, so this asks for
+        // no other pass.
+        cardPlaced.value = cardShown
         // No bare row of buttons fits above the card at its least: they go beside the card.
         val besideCard = place == CardPlace.Beside || place == CardPlace.BesideIAbove
         val inRoom = fit != null && !besideBar && !besideCard
@@ -536,7 +546,8 @@ private fun WalkLayout(
         }.coerceAtLeast(0)
         val cardSettled = if (cardShown) min(cardMeasurable.maxIntrinsicHeight(cardWidth), cardRoom) else 0
         // A card not shown is measured all the same, with no room, so that it never waits to be measured, which would have
-        // the walk measured again frame after frame; only it is not placed, so it is neither drawn nor read nor focused.
+        // the walk measured again frame after frame; only it is not placed, so it is neither drawn nor read, and it has given
+        // up the keyboard focus (cardPlaced).
         val cardPlaceable = cardMeasurable.measure(Constraints(maxWidth = cardWidth, maxHeight = cardRoom))
         val cardHeight = if (cardShown) cardPlaceable.height else 0
         val stackTop = barTop - cardHeight
@@ -901,10 +912,11 @@ private fun OthersToggle(shown: Boolean, onChange: (Boolean) -> Unit) {
  * title's second line ([PassingTexts]), then the height of its picture, down to its smallest: its
  * paper a whole touch target with one line of the title ([ThumbnailPolicy]). Beside the map
  * buttons it is no narrower than leaves its title a readable start ([rememberTitleStart]). Screen
- * readers get the label, the whole title and the category all the same.
+ * readers get the label, the whole title and the category all the same. It takes the keyboard focus
+ * only while the walk [placed] it.
  */
 @Composable
-private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PassingCard(stop: Poi, placed: () -> Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val title = stop.title()
     val titleStyle = MaterialTheme.typography.titleLarge
@@ -922,6 +934,9 @@ private fun PassingCard(stop: Poi, onClick: () -> Unit, modifier: Modifier = Mod
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
+            // Only while the walk places it: a card that stops being placed gives up the keyboard focus, which Enter would
+            // otherwise open a stop no longer shown with.
+            .focusProperties { canFocus = placed() }
             .clickable(onClickLabel = stringResource(R.string.nav_open_stop), role = Role.Button, onClick = onClick)
             // Inside the click: it clears only what lies inside, the texts' own semantics, not the click's action, label and role.
             .clearAndSetSemantics {
