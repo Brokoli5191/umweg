@@ -15,7 +15,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Where the walk's camera goes: the whole walk until the first position, then the walker, and the
- * whole walk again at the destination; also when the screen's first state is from before the walk.
+ * whole walk again at the destination; also when the screen's first state is from before the walk,
+ * or from an earlier walk to the same destination.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -30,7 +31,7 @@ class WalkCameraTest {
     private fun walker(at: LatLon) = "the walker at $at"
 
     /** A walk just started: its route known, no position yet. */
-    private val started = NavigateUiState(route = TestWalk.route.path, destination = TestWalk.end)
+    private val started = NavigateUiState(route = TestWalk.route.path, destination = TestWalk.end, walk = TestWalk.walk())
 
     private fun show() {
         compose.setContent {
@@ -65,6 +66,28 @@ class WalkCameraTest {
         state = started
         show()
         assertEquals(listOf(wholeWalk(TestWalk.route.path)), moves)
+    }
+
+    /**
+     * The screen comes up with the view model's last state from an earlier walk to the same
+     * destination, which ended while no screen was collecting it (from the notification, a while in
+     * the background): that walk's walker for a frame, then the whole new walk, which has no
+     * position yet.
+     */
+    @Test
+    fun aNewWalkToTheSameDestinationShowsWholeAfterTheLastStateOfAnEarlierOne() {
+        val earlierWalker = TestWalk.at(790.0, 0.0)
+        state = NavigateUiState(
+            route = listOf(TestWalk.at(-300.0, 0.0), TestWalk.end),
+            destination = TestWalk.end,
+            position = Fix(earlierWalker, bearing = 90f, accuracyMeters = 5f),
+            walk = TestWalk.walk(),
+        )
+        show()
+        assertEquals("the earlier walk's last state", listOf(walker(earlierWalker)), moves)
+        state = started
+        compose.waitForIdle()
+        assertEquals("the new walk, no position yet", listOf(walker(earlierWalker), wholeWalk(TestWalk.route.path)), moves)
     }
 
     /** A new route (re-routing) or the walker moving does not bring the whole walk back; arriving does. */

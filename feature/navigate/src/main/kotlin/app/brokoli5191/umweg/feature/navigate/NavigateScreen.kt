@@ -264,12 +264,14 @@ fun NavigateScreen(state: NavigateUiState, actions: NavigateActions, modifier: M
  * The walk's camera: the whole walk until the first position, then the walker, until the map is
  * moved by hand; at the destination, the whole walk again. The whole walk is shown once the state
  * has it, not only if the first state does: the first state a screen gets is the view model's
- * last, from before the walk began when no screen was collecting it, without a route.
+ * last, from before the walk began when no screen was collecting it, without a route, or from an
+ * earlier walk, also one to the same destination, with its walker.
  */
 @Composable
 internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit, center: (LatLon, Double) -> Unit) {
-    // Once per walk: its destination is null until the walk is known, and stays through re-routing.
-    LaunchedEffect(state.destination) {
+    // Once per walk: its destination is null until the walk is known, and the walk and its destination stay through
+    // re-routing. A new walk to the same destination is another walk.
+    LaunchedEffect(state.walk, state.destination) {
         if (state.destination != null && state.position == null && state.route.isNotEmpty()) showAll(state.route)
     }
     val position = state.position?.position
