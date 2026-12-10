@@ -751,6 +751,15 @@ class WalkMapButtonsTest {
     @Config(qualifiers = "w360dp-h320dp")
     fun inASplitScreenTheMapButtonsAreWhole() = sweep(360, 320)
 
+    /**
+     * The same at twice the density, where the slack of half a pixel is a quarter of a dp: the row
+     * over the room's edges leaves the "i"'s icon off the bar at any density, as rounding at the
+     * sweeps' density would not show.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h320dp-xhdpi")
+    fun atTwiceTheDensityInASplitScreenTheMapButtonsAreWhole() = sweep(360, 320)
+
     /** Where the buttons are, the banner, the map's room, the bar, and the target of the attribution's "i", which leads the buttons. */
     private data class Arrangement(val eye: Rect, val recenter: Rect?, val banner: Rect, val room: Rect, val bar: Rect, val attribution: Rect)
 

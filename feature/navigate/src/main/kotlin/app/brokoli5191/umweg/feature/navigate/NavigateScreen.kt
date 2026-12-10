@@ -115,6 +115,7 @@ import app.brokoli5191.umweg.core.design.format.UnitSystem
 import app.brokoli5191.umweg.core.design.format.rememberSystemLocale
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
+import app.brokoli5191.umweg.core.design.map.AttributionIconInset
 import app.brokoli5191.umweg.core.design.map.AttributionTargetSize
 import app.brokoli5191.umweg.core.design.map.MapOverlay
 import app.brokoli5191.umweg.core.design.map.MapPosition
@@ -331,6 +332,8 @@ internal fun WalkCamera(state: NavigateUiState, showAll: (List<LatLon>) -> Unit,
  *   height, and are drawn above the rest: what their row lacks of that height it takes from under
  *   the banner's text and from above the bar's first text alike, from the padding and the margin
  *   round the banner's surface and the bar's top padding, so it covers no text and no other target.
+ *   Of that padding it leaves a sliver, at any density, so that the icon of the "i" in the row, a
+ *   little inside its target, stays off the bar.
  *   Where the room is shorter than a row less those, the banner's instruction keeps only the lines
  *   that leave the room that tall, at least one, and ends the last of them with an ellipsis
  *   ([BannerTexts]); screen readers still say it whole. The bar's line and the card have given way
@@ -460,8 +463,10 @@ private fun WalkLayout(
         }
 
         // Too short for a row of buttons, the room takes what the row lacks from the padding and the margin under the banner's
-        // text and the bar's top padding (WalkFit.TooShort): at least this tall, it has room for a row that covers no text.
-        val leastRoom = rowHeight - (BannerPadding + BannerMargin + PanelTopPadding).roundToPx()
+        // text and the bar's top padding (WalkFit.TooShort), of which the row reaches into no more than keeps the icon of the
+        // "i" in it off the bar, in whole px: at least this tall, the room has room for a row that covers no text.
+        val rowReach = min(PanelTopPadding.roundToPx(), AttributionIconInset.toPx().toInt())
+        val leastRoom = rowHeight - (BannerPadding + BannerMargin).roundToPx() - rowReach
         val bannerWhole = bannerMeasurable?.maxIntrinsicHeight(width) ?: 0
         // Shorter, the banner's instruction keeps only the lines that leave the room that tall, at least one (BannerTexts).
         val shortened = bannerMeasurable != null && fitBelow(height - bannerWhole, leastOnly = false) == WalkFit.TooShort &&
@@ -562,9 +567,9 @@ private fun WalkLayout(
             stacked -> column(buttonPlaceables, groupEnd - columnWidth, bottom = stackTop - margin, gap)
             fit == WalkFit.TooShort -> {
                 // In the middle of the room, which no card takes here: what the row lacks of its height it takes from under the
-                // banner's text and from above the bar's first text alike. Never lower than that text, should the room be shorter
-                // than leastRoom after all: then it covers the banner's text, not the bar's values.
-                val lowest = barTop + PanelTopPadding.roundToPx() - rowHeight
+                // banner's text and from above the bar's first text alike. Never lower than the "i"'s icon allows, above that
+                // text, should the room be shorter than leastRoom after all: then it covers the banner's text, not the bar's values.
+                val lowest = barTop + rowReach - rowHeight
                 val rowTop = min(top + (barTop - top - rowHeight) / 2, lowest)
                 row(buttonPlaceables, groupEnd, top = rowTop.coerceIn(safeDrawing.getTop(this), (height - safeDrawing.getBottom(this) - rowHeight).coerceAtLeast(0)), gap)
             }

@@ -20,6 +20,13 @@ internal class UmwegMapView(context: Context, options: MapLibreMapOptions) : Map
 /** The attribution "i" button's touch target, a square this wide, for a screen that places it itself ([UmwegMap]). */
 val AttributionTargetSize: Dp get() = AttributionTarget.Size
 
+/**
+ * How far inside its target ([AttributionTargetSize]) the attribution "i" icon is, on every side:
+ * how far a screen that places the target itself may let it reach over what the icon must not
+ * cover.
+ */
+val AttributionIconInset: Dp get() = AttributionTarget.Padding
+
 /** Sizes and places the attribution button; see [UmwegMapView]. */
 internal object AttributionTarget {
     /** The smallest touch target (Material and the Android accessibility guidance). */
