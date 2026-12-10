@@ -175,6 +175,18 @@ gets no request from the app until that time has passed (at most an hour;
   one to the start of the next (so below five a second and at most 200 a minute), and 5 s
   without a request after one whose answer took more than a second from the request to its
   headers (or that failed after more than a second).
+- The same robot policy's media rules (its example is `upload.wikimedia.org`): "Always keep a
+  total concurrency of at most 2, and limit your total download speed to 25 Mbps (as measured
+  over 10 second intervals)", "Only use originals or one of our standard thumbnail sizes" and
+  "Prefer thumbnails to downloading of originals if possible". The standard widths are 20, 40,
+  60, 120, 250, 330, 500, 960, 1280, 1920 and 3840 px, and a direct request for another width
+  is rejected (<https://www.mediawiki.org/wiki/Common_thumbnail_sizes>, read 2026-12-10).
+  Umweg asks for a stop's picture 960 px wide: the `thumburl` that `imageinfo` gives for
+  `iiurlwidth=960` (on `thumb.wikimedia.org` in the recorded answers), or where there is none,
+  `Special:FilePath` with `width=960`. Coil loads the pictures through its own copy of the
+  app's HTTP client, which runs at most two requests at a time in all, whatever their host. A
+  stop shows one picture, so the download speed stays far below the limit without a cap of its
+  own.
 - Extracts are CC BY-SA: the detail sheet names Wikipedia, links the article and states the
   license. Images keep the license of their Commons file, which the sheet states with the
   author and a link to the file page; a picture whose license is not known yet is not shown.

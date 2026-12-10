@@ -2,6 +2,7 @@ package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.data.net.HttpResult
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -9,6 +10,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WikimediaPacerTest {
@@ -79,5 +81,30 @@ class WikimediaPacerTest {
             HttpResult(200, "")
         }
         assertEquals(listOf(0L, 6_500L, 6_800L), started)
+    }
+
+    @Test
+    fun aRequestOfALoadThatFailedIsNotSentWhenItsTurnComes() = runTest {
+        // The load's first request fails after 0.4 s, when the next one's interval is over: the
+        // next gets the turn the moment the first lets go of it, before the failure can have
+        // cancelled the load. It fails with an exception, or with an answer that is no success,
+        // which the caller turns into one only after the pacer has let go.
+        val failures = listOf<suspend () -> HttpResult>(
+            { throw IOException("connection reset") },
+            { HttpResult(503, "") },
+        )
+        for (failure in failures) {
+            val pacer = pacer()
+            val load = LoadFailure()
+            val sent = mutableListOf<String>()
+            val first = async(load) { runCatching { pacer.run { sent += "first"; delay(400); failure() } } }
+            val second = async(load) { runCatching { pacer.run { sent += "second"; HttpResult(200, "") } } }
+            val otherLoad = async(LoadFailure()) { pacer.run { sent += "another load's"; HttpResult(200, "") } }
+            val detailSheet = async { pacer.run { sent += "the detail sheet's"; HttpResult(200, "") } }
+            awaitAll(first, second, otherLoad, detailSheet)
+            assertEquals(listOf("first", "another load's", "the detail sheet's"), sent)
+            assertTrue(load.failed)
+            assertTrue(second.await().exceptionOrNull() is CancellationException)
+        }
     }
 }

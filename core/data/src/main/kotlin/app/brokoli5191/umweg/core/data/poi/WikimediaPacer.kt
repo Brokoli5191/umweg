@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.data.net.HttpResult
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,19 +29,30 @@ class WikimediaPacer internal constructor(private val clock: () -> Long) {
     /** When the next request may start, by [clock]; null before the first. */
     private var next: Long? = null
 
-    /** Runs [request] when its turn has come, the requests before it done. */
+    /**
+     * Runs [request] when its turn has come, the requests before it done. A request of a load
+     * (a [LoadFailure] in the caller's context) is not sent but cancelled if another request of
+     * the load failed while it waited; one that fails, with an exception or an answer that is no
+     * success, marks its load failed before the next request gets the turn.
+     */
     internal suspend fun run(request: suspend () -> HttpResult): HttpResult = mutex.withLock {
         next?.let { at ->
             val wait = at - clock()
             if (wait > 0) delay(wait.nanoseconds)
         }
+        val load = currentCoroutineContext()[LoadFailure]
+        if (load?.failed == true) throw CancellationException("Another request of the load failed")
         val start = clock()
         next = start + MIN_INTERVAL.inWholeNanoseconds
         try {
-            request().also { result -> if (result.servedMillis > SLOW.inWholeMilliseconds) pause() }
+            request().also { result ->
+                if (!result.isSuccessful) load?.failed = true
+                if (result.servedMillis > SLOW.inWholeMilliseconds) pause()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            load?.failed = true
             // A request that failed only after a while (a timeout) may have been a hard one too.
             if (clock() - start > SLOW.inWholeNanoseconds) pause()
             throw e
