@@ -243,7 +243,7 @@ internal fun fallbackSized(text: AnnotatedString, coverage: HandCoverage?, scale
  * that is not the hand font's: an override font or the system sans is set at Material's sizes
  * already, and so is what falls back from it.
  */
-internal fun TextStyle.fallbackScale(): Float? = if (fontFamily == HandFont.family) 1f / HandFont.SIZE_SCALE else null
+internal fun TextStyle.fallbackScale(): Float? = if (HandFont.sets(this)) 1f / HandFont.SIZE_SCALE else null
 
 /** The hand font's coverage, read once for the app ([HandFont.coverage]); null while it is unknown. */
 @Composable

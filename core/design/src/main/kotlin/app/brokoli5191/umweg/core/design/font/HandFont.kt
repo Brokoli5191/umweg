@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.res.Resources
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +88,9 @@ object HandFont {
             type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() || type == Character.SPACE_SEPARATOR.toInt()
         }
     }
+
+    /** Whether [style] is set in the hand font, not in an override font or the system sans. */
+    internal fun sets(style: TextStyle): Boolean = style.fontFamily == family
 
     fun forScript(script: String): UiFont = when (script) {
         in coveredScripts -> UiFont(family, isHand = true)
