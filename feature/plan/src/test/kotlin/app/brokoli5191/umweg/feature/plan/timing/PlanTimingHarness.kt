@@ -13,6 +13,7 @@ import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.OVERPASS_READ_TIMEOUT_SECONDS
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.OverpassTreeSource
+import app.brokoli5191.umweg.core.data.poi.WikimediaPacer
 import app.brokoli5191.umweg.core.data.poi.WikipediaPoiSource
 import app.brokoli5191.umweg.core.data.route.ValhallaRouter
 import app.brokoli5191.umweg.core.wander.geo.Corridor
@@ -194,7 +195,7 @@ class PlanTimingHarness {
             Places(
                 cities = { assets },
                 repository = repository,
-                global = listOf(OverpassPoiSource(overpass, FakeServices.OVERPASS_URL), WikipediaPoiSource(api, FakeServices.WIKI_URL)),
+                global = listOf(OverpassPoiSource(overpass, FakeServices.OVERPASS_URL), WikipediaPoiSource(api, FakeServices.WIKI_URL, pacer = WikimediaPacer())),
                 fallbackTrees = OverpassTreeSource(overpass, FakeServices.OVERPASS_URL),
                 citySource = { pack, spec -> citySource(pack, spec, api) },
                 complete = { poi, _ -> Details(poi) },

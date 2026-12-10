@@ -91,6 +91,16 @@ the owner decides.
   add 133 and 342 KB with each park once. That needs the source to say which of its three
   outputs was cut off, a query for the parts without the parks, and a store that keeps the
   cut-off answer's parks when the parts replace the places in their boxes.
+- **Know before asking that a square's answer will be cut off.** A partly cached square is asked
+  for whole unless the cache already holds as many of the source's places and trees in it as
+  the largest cut-off answer since the app started. Where the cache holds only part of the
+  square, that count says too little: on the timing harness's dense 6.4 km walk, the +80 %
+  move asked a square of city trees whole, got it cut off at 12,000 and then asked it in parts,
+  3.0 s more than asking for only the missing cells. Scaling the cached count up to the whole
+  square would foresee such answers, at the cost of more requests where places are uneven. For
+  the place search, the largest cut-off answer counts the places of all wikis together, while
+  the limit cuts off each wiki's answer on its own; counting the places of the wiki that was
+  cut off would match better.
 - **Long `historic` ways.** A city wall or an old railway line comes back as one point at the
   centre of its bounding box, which can lie off the object; the walk then aims at that point.
   Taking the point of the way nearest the route, or only named ways, would help.
