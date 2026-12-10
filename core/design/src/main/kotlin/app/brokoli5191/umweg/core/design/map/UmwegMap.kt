@@ -184,7 +184,7 @@ fun UmwegMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     LaunchedEffect(mapView, state) {
         val ready = mapView.awaitMap()
-        state.attach(ready, mapView, marginPx = with(density) { CameraMargin.roundToPx() })
+        state.attach(ready, mapView, marginPx = with(density) { CameraMargin.roundToPx() }, stillPx = with(density) { CameraStill.toPx() })
         map = ready
     }
     DisposableEffect(state) {
@@ -389,6 +389,14 @@ private val StopHitRadius: Dp = 24.dp
 
 /** Room around a route when the camera fits it. */
 private val CameraMargin: Dp = 40.dp
+
+/**
+ * A fit that would move no point of the map by more than this is not flown, and the plan's pen
+ * does not wait for it. A fifth of [CameraMargin]: left where it is, the route keeps at least
+ * 32 dp of room to the edges and the panel. A flight that small is hardly seen, and the pen
+ * would wait 0.7 s for it.
+ */
+private val CameraStill: Dp = 8.dp
 private val AttributionGap: Dp = 8.dp
 
 /**

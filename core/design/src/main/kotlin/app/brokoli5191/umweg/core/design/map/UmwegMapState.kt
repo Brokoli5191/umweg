@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.doOnLayout
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdate
@@ -30,7 +32,8 @@ import org.maplibre.android.maps.MapView
  * screen asks again for what it showed) is dropped; a different one runs, from the restored
  * camera. It also remembers which route and stops it has already drawn in, so they are not
  * drawn in again, and says while a camera flight it was asked for is still under way, so that
- * the plan's pen waits for it ([cameraBusy]).
+ * the plan's pen waits for it ([cameraBusy]). A fit the camera all but shows already is not
+ * flown: the pen does not wait for a flight hardly seen ([movesHardly]).
  */
 @Stable
 class UmwegMapState internal constructor(
@@ -113,6 +116,9 @@ class UmwegMapState internal constructor(
     private var padding = IntArray(4)
     private var marginPx = 0
 
+    /** How far, in px, a fit may leave the route from where it would put it, and not be flown. */
+    private var stillPx = 0f
+
     /** Shows all of [points], inside the content padding. */
     fun showAll(points: List<LatLon>) = request(Move.Fit(points))
 
@@ -141,10 +147,11 @@ class UmwegMapState internal constructor(
         view.doOnLayout { run(map, it.width, it.height, move) }
     }
 
-    internal fun attach(map: MapLibreMap, view: MapView, marginPx: Int) {
+    internal fun attach(map: MapLibreMap, view: MapView, marginPx: Int, stillPx: Float = 0f) {
         this.map = map
         this.view = view
         this.marginPx = marginPx
+        this.stillPx = stillPx
         map.addOnCameraMoveStartedListener { reason ->
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gestureMoves++
         }
@@ -187,7 +194,10 @@ class UmwegMapState internal constructor(
                     centerUpdate(LatLon((box.north + box.south) / 2, (box.east + box.west) / 2), STREET_ZOOM, insets)
                 } else {
                     val bounds = LatLngBounds.from(box.north, box.east, box.south, box.west)
-                    CameraUpdateFactory.newLatLngBounds(bounds, insets[0] + marginPx, insets[1] + marginPx, insets[2] + marginPx, insets[3] + marginPx)
+                    val fit = IntArray(4) { side -> insets[side] + marginPx }
+                    // The camera is all but there: it stays, and the pen sets off at once.
+                    if (showsAlmost(map, bounds, fit, width, height)) return landed(id)
+                    CameraUpdateFactory.newLatLngBounds(bounds, fit[0], fit[1], fit[2], fit[3])
                 }
             }
         }
@@ -220,6 +230,24 @@ class UmwegMapState internal constructor(
     /** The move [id] has ended: unless a later one is on its way, nothing waits for the camera. */
     private fun landed(id: Int) {
         if (id == flight) cameraBusy = false
+    }
+
+    /**
+     * Whether the camera shows [bounds] nearly as their fit inside [padding] would: no point of the
+     * [width] × [height] view would move by more than [stillPx] to get there. The fit keeps the
+     * camera's bearing and tilt (MapLibre's getCameraForLatLngBounds takes the current ones).
+     */
+    private fun showsAlmost(map: MapLibreMap, bounds: LatLngBounds, padding: IntArray, width: Int, height: Int): Boolean {
+        val now = map.cameraPosition
+        val fit = map.getCameraForLatLngBounds(bounds, padding) ?: return false
+        val center = fit.target ?: return false
+        // The fit's center: where it is on the screen now, and where the fit puts it, in the middle
+        // of its padding (the camera's own, if the fit brings none).
+        val from = map.projection.toScreenLocation(center)
+        val inset = fit.padding ?: now.padding ?: DoubleArray(4)
+        val toX = inset[0] + (width - inset[0] - inset[2]) / 2
+        val toY = inset[1] + (height - inset[1] - inset[3]) / 2
+        return movesHardly(width.toFloat(), height.toFloat(), from.x, from.y, toX.toFloat(), toY.toFloat(), fit.zoom - now.zoom, stillPx)
     }
 
     private fun centerUpdate(point: LatLon, zoom: Double, insets: IntArray): CameraUpdate =
@@ -309,6 +337,19 @@ class UmwegMapState internal constructor(
 /** An [UmwegMapState] that keeps the camera across configuration changes. */
 @Composable
 fun rememberUmwegMapState(): UmwegMapState = rememberSaveable(saver = UmwegMapState.Saver) { UmwegMapState() }
+
+/**
+ * Whether a camera move is hardly one: no point of a [width] × [height] view moves by more than
+ * [stillPx]. The move takes what is at ([fromX], [fromY]) to ([toX], [toY]) and zooms by
+ * [zoomChange] around it, turning and tilting nothing, as a fit does.
+ */
+internal fun movesHardly(width: Float, height: Float, fromX: Float, fromY: Float, toX: Float, toY: Float, zoomChange: Double, stillPx: Float): Boolean {
+    val grow = (2.0.pow(zoomChange) - 1).toFloat()
+    // The same shift and scale everywhere: the point that moves farthest is a corner of the view.
+    return listOf(0f to 0f, width to 0f, 0f to height, width to height).all { (x, y) ->
+        hypot(toX - fromX + (x - fromX) * grow, toY - fromY + (y - fromY) * grow) <= stillPx
+    }
+}
 
 /** MapLibre reports longitudes past ±180 after panning across the antimeridian. */
 private fun Double.wrapLongitude(): Double = ((this + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
