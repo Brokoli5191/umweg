@@ -32,6 +32,7 @@ import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +91,7 @@ class PlanViewModel(
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel(), PlanActions {
-    private val local = MutableStateFlow(Picks.from(saved).toState())
+    private val local = MutableStateFlow(Picks.from(saved).toState().copy(routeToken = Random.nextLong()))
     private val searches = Channel<SearchCommand>(Channel.CONFLATED)
     private val planner = WanderPlanner(router)
     private var planJob: Job? = null
@@ -296,7 +297,7 @@ class PlanViewModel(
         forgetPlan()
         searches.trySend(SearchCommand.Stop)
         local.update {
-            PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1, routeRevision = it.routeRevision)
+            PlanUiState(locationAccess = it.locationAccess, detourStop = it.detourStop, queryRevision = it.queryRevision + 1, routeRevision = it.routeRevision, routeToken = it.routeToken)
         }
     }
 

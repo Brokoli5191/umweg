@@ -19,6 +19,7 @@ class PlanOverlayTest {
         route = RouteState.Ready(route(detour), baselineSeconds = 500.0),
         baseline = direct,
         routeRevision = 4,
+        routeToken = 7L,
         stops = listOf(statue),
         stones = listOf(stone),
     )
@@ -30,6 +31,7 @@ class PlanOverlayTest {
         val overlay = overlay(planned)
         assertEquals(detour, overlay.route)
         assertEquals(4, overlay.routeRevision)
+        assertEquals(7L, overlay.routeToken)
         assertEquals(direct, overlay.baseline)
         assertEquals(There, overlay.destination)
         // The stones are drawn like the stops, and tapped like them (by id): they pop in as the pen reaches them.

@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -576,6 +577,20 @@ class PlanViewModelTest {
         assertEquals(2, vm.state.value.routeRevision)
         planned(vm)
         assertEquals(3, vm.state.value.routeRevision)
+    }
+
+    @Test
+    fun theRoutesAreCountedUnderATokenOfTheViewModel() = runTest(dispatcher) {
+        router.answer = ::walked
+        val vm = viewModel()
+        val token = vm.state.value.routeToken
+        planned(vm)
+        vm.onNewPlan()
+        planned(vm)
+        assertEquals(2, vm.state.value.routeRevision)
+        assertEquals(token, vm.state.value.routeToken)
+        // One made again (after the process ended, say) counts from the start under another.
+        assertNotEquals(token, viewModel().state.value.routeToken)
     }
 
     // What the map is given while a walk is planned again, and around it (see PlanOverlayTest).

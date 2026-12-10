@@ -748,6 +748,7 @@ internal fun planOverlay(state: PlanUiState, label: (Poi) -> String): MapOverlay
     return MapOverlay(
         route = shown?.route?.path.orEmpty(),
         routeRevision = state.routeRevision,
+        routeToken = state.routeToken,
         baseline = state.baseline,
         start = state.start?.position,
         destination = state.destination?.position,

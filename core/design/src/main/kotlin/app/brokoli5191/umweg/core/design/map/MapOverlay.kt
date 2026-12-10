@@ -17,6 +17,9 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
  *   made again for a revision it has drawn in (the screen came back, the device turned, the theme
  *   changed) shows it at once. Null (the walk): a new [route] is drawn in at once, and new [stops]
  *   pop in one after another.
+ * @property routeToken tells whose count [routeRevision] is: each view model that counts has its
+ *   own. One made again (the process ended, or the activity was made again without it) counts
+ *   from the start, and its routes are drawn in, whatever this map drew under another token.
  * @property baseline the direct walk, a thin dashed line under [route] while that is a detour.
  * @property start the start marker, for a walk that does not start at [position].
  * @property stops places drawn with their category glyph; new ones pop in one after another.
@@ -25,6 +28,7 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 data class MapOverlay(
     val route: List<LatLon> = emptyList(),
     val routeRevision: Int? = null,
+    val routeToken: Long = 0L,
     val baseline: List<LatLon> = emptyList(),
     val start: LatLon? = null,
     val destination: LatLon? = null,

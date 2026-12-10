@@ -93,6 +93,8 @@ sealed interface RouteState {
  * @property routeRevision counts the routes put into [route], the first walk of a plan and
  *   every one planned again, also when a new route is the same as the one before: a new
  *   value says a route has come. A new plan does not count it back.
+ * @property routeToken whose count [routeRevision] is: random, made with the view model and
+ *   never saved. The map tells this view model's routes from those it drew for one before it.
  * @property stops the stops on the route in walking order, drawn with their glyphs.
  * @property stones the stumbling stones on the shown route (within 15 m of it), drawn with
  *   their glyph and opening their sheet like the stops; never stops themselves. Found just after
@@ -119,6 +121,7 @@ data class PlanUiState(
     val baseline: List<LatLon> = emptyList(),
     val replanning: Boolean = false,
     val routeRevision: Int = 0,
+    val routeToken: Long = 0L,
     val stops: List<Poi> = emptyList(),
     val stones: List<Poi> = emptyList(),
     val selected: Poi? = null,

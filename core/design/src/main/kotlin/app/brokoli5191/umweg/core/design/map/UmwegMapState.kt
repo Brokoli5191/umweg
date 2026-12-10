@@ -13,7 +13,6 @@ import androidx.core.view.doOnLayout
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.math.roundToInt
-import kotlin.random.Random
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -40,6 +39,7 @@ class UmwegMapState internal constructor(
     restoredRevealedRoute: Int? = null,
     restoredShownStops: Set<String> = emptySet(),
     restoredRevealedRevision: Int? = null,
+    restoredRevealedToken: Long? = null,
 ) {
     /** Where the camera came to rest last; null until the map has moved at all. */
     var camera: MapCamera? by mutableStateOf(restoredCamera)
@@ -70,10 +70,14 @@ class UmwegMapState internal constructor(
 
     /**
      * The revision of the plan's route drawn in already (see [MapOverlay.routeRevision]), with
-     * [revealedRoute]. Saved, but not across the end of the process: the view model made again
-     * then counts its revisions from the start, and its first route is drawn in.
+     * [revealedRoute] and the token of the view model that counted it ([revealedToken]). Saved: a
+     * view model made again counts from the start under another token, and its routes are drawn in.
      */
     internal var revealedRevision: Int? = restoredRevealedRevision
+        private set
+
+    /** The [MapOverlay.routeToken] of [revealedRevision]. */
+    internal var revealedToken: Long? = restoredRevealedToken
         private set
 
     /**
@@ -91,13 +95,15 @@ class UmwegMapState internal constructor(
     internal var shownStops: Set<String> = restoredShownStops
 
     /**
-     * Whether the plan's [route] of [revision] is to be drawn in: one with a line that this map
-     * has not drawn in, nor one before it in this process. Counted as drawn in from now on, so a
-     * draw-in cut short (the theme changed, the map was made again) is not started again.
+     * Whether the plan's [route] of [revision], counted under [token], is to be drawn in: one with
+     * a line that this map, or the one it was made again from, has not drawn in. Counted as drawn
+     * in from now on, so a draw-in cut short (the theme changed, the map was made again) is not
+     * started again.
      */
-    internal fun drawIn(revision: Int, route: List<LatLon>): Boolean {
+    internal fun drawIn(token: Long, revision: Int, route: List<LatLon>): Boolean {
         val key = route.hashCode()
-        if (route.size < 2 || (revision == revealedRevision && key == revealedRoute)) return false
+        if (route.size < 2 || (token == revealedToken && revision == revealedRevision && key == revealedRoute)) return false
+        revealedToken = token
         revealedRevision = revision
         revealedRoute = key
         return true
@@ -264,12 +270,9 @@ class UmwegMapState internal constructor(
         private const val MIN_SPAN_DEGREES = 1e-5
         private const val MIN_VISIBLE_FRACTION = 0.25f
 
-        /** Tells this process from the ones before it: see [revealedRevision]. */
-        private val ProcessToken = Random.nextLong()
-
         /**
          * Saved as a list of plain values: the camera (lat, lon, zoom or nulls), the rest (the
-         * last two added in 1.2.0: the revision drawn in, and the process that drew it).
+         * last two added in 1.2.0: the revision drawn in, and its view model's token).
          */
         internal val Saver: Saver<UmwegMapState, ArrayList<Any?>> = Saver(
             save = { state ->
@@ -282,7 +285,7 @@ class UmwegMapState internal constructor(
                     state.revealedRoute,
                     ArrayList(state.shownStops),
                     state.revealedRevision,
-                    ProcessToken,
+                    state.revealedToken,
                 )
             },
             restore = { saved ->
@@ -295,7 +298,8 @@ class UmwegMapState internal constructor(
                     restoredLastMove = saved[3] as Int?,
                     restoredRevealedRoute = saved[4] as Int?,
                     restoredShownStops = (saved[5] as List<String>).toSet(),
-                    restoredRevealedRevision = (saved.getOrNull(6) as Int?).takeIf { saved.getOrNull(7) == ProcessToken },
+                    restoredRevealedRevision = saved.getOrNull(6) as Int?,
+                    restoredRevealedToken = saved.getOrNull(7) as Long?,
                 )
             },
         )

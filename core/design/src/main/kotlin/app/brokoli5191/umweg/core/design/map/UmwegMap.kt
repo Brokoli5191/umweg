@@ -471,9 +471,9 @@ private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutin
 internal fun PlanRoute(layers: RouteLayers?, overlay: MapOverlay, revision: Int, state: UmwegMapState) {
     val dashed = remember { DashedLine() }
     val stops by rememberUpdatedState(overlay.stops)
-    LaunchedEffect(layers, revision, overlay.route, overlay.baseline) {
+    LaunchedEffect(layers, revision, overlay.routeToken, overlay.route, overlay.baseline) {
         val current = layers ?: return@LaunchedEffect
-        drawPlanRoute(current, overlay.route, overlay.baseline, { stops }, revision, state, dashed)
+        drawPlanRoute(current, overlay.route, overlay.baseline, { stops }, overlay.routeToken, revision, state, dashed)
     }
 }
 
@@ -487,11 +487,12 @@ private suspend fun drawPlanRoute(
     route: List<LatLon>,
     baseline: List<LatLon>,
     stops: () -> List<MapStop>,
+    token: Long,
     revision: Int,
     state: UmwegMapState,
     dashed: DashedLine,
 ) {
-    if (state.drawIn(revision, route)) {
+    if (state.drawIn(token, revision, route)) {
         drawWithPen(layers, route, baseline, stops, state, dashed)
     } else {
         layers.setRoute(route)
