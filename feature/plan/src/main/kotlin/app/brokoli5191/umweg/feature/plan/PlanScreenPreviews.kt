@@ -27,6 +27,7 @@ import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.STONE_GROUP
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.Route
 import kotlin.math.PI
@@ -555,7 +556,7 @@ private object PreviewStates {
                 category = Category.Historic,
                 position = detourPath[34],
                 attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
-                group = "stolperstein",
+                group = STONE_GROUP,
                 members = listOf("Ada Venmore", "Bram Hollin", "Cora Lindqvar").mapIndexed { i, name -> Member("preview:stone:$i", name) },
             ),
             Poi(
@@ -563,7 +564,7 @@ private object PreviewStates {
                 category = Category.Historic,
                 position = detourPath[61],
                 attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
-                group = "stolperstein",
+                group = STONE_GROUP,
             ),
         ),
     )

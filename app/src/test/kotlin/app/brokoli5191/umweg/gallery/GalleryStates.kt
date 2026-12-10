@@ -21,6 +21,7 @@ import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.STONE_GROUP
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.route.Maneuver
@@ -137,7 +138,7 @@ internal object GalleryWorld {
         category = Category.Historic,
         position = detourPath[44],
         attribution = osm,
-        group = "stolperstein",
+        group = STONE_GROUP,
         members = List(count) { i -> Member("gallery:stone:$count:$i", stoneNames[i % stoneNames.size]) },
     )
 
