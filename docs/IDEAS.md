@@ -37,9 +37,10 @@ the owner decides.
   owner's to draw.
 - **A tight line for every title that fits.** A title with letters the hand font lacks gets
   Material's line height, not the hand font's tight 1.12, because a fallback font's marks can
-  reach the line above. Set at the fallback's own size, Thai, Devanagari, Vietnamese and Hebrew
-  would fit the tight lines (measured at font scales 1.0 and 2.0); Tibetan would not. Measuring
-  each title's ink once it is laid out would give the tight line back to the titles that fit.
+  reach the line above. Set at the fallback's own size, Devanagari, Vietnamese and Hebrew would
+  fit the tight lines (measured at font scales 1.0 and 2.0), Thai only at 1.0, as Material's size
+  is a larger share of the title's at 2.0; Tibetan would not. Measuring each title's ink once it
+  is laid out would give the tight line back to the titles that fit.
 - **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
   docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
   with the sound or vibration of its channel, and in front TalkBack reads the banner's
