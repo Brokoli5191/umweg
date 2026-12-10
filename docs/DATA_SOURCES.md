@@ -151,8 +151,8 @@ gets no request from the app until that time has passed (at most an hour;
   weekdays, times, `off`/`closed`, as <https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification>
   writes them); anything else (public holidays, sunrise and sunset, fallbacks, comments) means
   possibly closed. In that box 23 of the 302 named parks had the tag on 2026-12-08, and 4 of
-  those use `PH` or `sunset`, so they are never stops. The phone's own clock and time zone stand for the
-  park's.
+  those use `PH` or `sunset`, so they are never stops. The hours are read on the clocks of the
+  city pack the walk starts in (`timezone`), on the phone's outside a pack.
 - Stumbling stones (`memorial=stolperstein`) at one address become one place, never a stop, shown only within 15 m of the route. The address comes
   from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
   `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
