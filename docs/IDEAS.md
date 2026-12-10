@@ -165,3 +165,18 @@ the owner decides.
   a 411 dp high phone that is room for one suggestion at 100 % text and for part of one at 200 %.
   Leaving the link out while the keyboard is open there would give its 57 dp to the suggestions,
   most of a second one.
+- **Fly while the walk is planned.** After a slider move the plan map waits for the new walk,
+  flies to fit it in 0.7 s, and only then the pen draws it: the slider rests for 0.4 s, the walk
+  is planned (1.1 to 1.3 s on the timing harness's 1.2 km walk with its places in the cache), the
+  camera flies, the pen draws for 1 to 2 s by the walk's length. So the map stands still for the
+  flight once the walk is known. Since 1.2.0 a fit that would move no point of the map by more
+  than 8 dp is not flown, which helps only when the new walk covers nearly the same ground. The
+  camera could instead fit the area the new walk can reach as soon as a re-plan starts:
+  `wanderWalk` already works it out for the place search (`Corridor.forBudget` with the direct
+  walk's length × (1 + detour) and the city's circuity). When the walk comes, the pen would set
+  off at once if the walk lies in the view, and the camera would fly first, as now, if not. For:
+  planning takes longer than a flight, so the usual wait goes; the pen still draws on a map at
+  rest; and the zoom shows at once that the slider took effect. Against: the view is often wider
+  than the walk that comes (the corridor is what the detour allows, not what the walk uses), the
+  camera moves before there is a route to show, and a slider moved back and forth moves the map
+  with it. It changes what a person sees while a walk is planned.
