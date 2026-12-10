@@ -50,7 +50,8 @@ class WanderPlanner(private val router: Router, private val waypointMeters: Doub
      * @param circuity how much longer streets are than straight lines here.
      * @param closed the grounds of the parks that may be closed while the walk takes at its
      *   longest: the walk through the stops keeps out of them where the router can
-     *   ([keepingOutOf]). The caller keeps [baseline] out of them.
+     *   ([keepingOutOf]) and the walk around them fits the budget, if need be with fewer stops
+     *   ([outOfClosedParks]). The caller keeps [baseline] out of them.
      * @throws RoutingException if the router cannot be reached ([RoutingException.Reason.Unavailable]);
      *   a walk the router cannot find through the stops loses stops instead.
      */
@@ -123,9 +124,9 @@ class WanderPlanner(private val router: Router, private val waypointMeters: Doub
                 }
             }
         }
-        // Out of the parks that may be closed, if the walk leads through one and the router finds a way around.
-        val kept = router.keepingOutOf(closed, waypoints(start, visits, end), route)
-        return WanderPlan(kept, located(kept, visits.map { it.candidate }), baseline)
+        // Out of the parks that may be closed, if the walk leads through one and the router finds a way around that fits.
+        val (kept, stops) = outOfClosedParks(start, end, route, visits, closed, budgetSeconds, budgetMeters, estimator, score, park)
+        return WanderPlan(kept, located(kept, stops.map { it.candidate }), baseline)
     }
 
     /**
@@ -150,10 +151,12 @@ class WanderPlanner(private val router: Router, private val waypointMeters: Doub
         if (detour <= 0.0 || stops.isEmpty()) return onTheWay(baseline, stops, score, start = null, end = null)
         val estimator = Estimator(from, end, baseline.lengthMeters, circuity, waypointMeters)
         val ahead = order(stops.map { Visit(it) }, from, end, estimator)
-        val (route, visits) = fit(from, end, ahead, baseline.durationSeconds * (1 + detour), baseline.lengthMeters * (1 + detour), estimator, score, mutableSetOf())
+        val budgetSeconds = baseline.durationSeconds * (1 + detour)
+        val budgetMeters = baseline.lengthMeters * (1 + detour)
+        val (route, visits) = fit(from, end, ahead, budgetSeconds, budgetMeters, estimator, score, mutableSetOf())
             ?: return onTheWay(baseline, stops, score, start = null, end = null)
-        val kept = router.keepingOutOf(closed, waypoints(from, visits, end), route)
-        return WanderPlan(kept, located(kept, visits.map { it.candidate }), baseline)
+        val (kept, left) = outOfClosedParks(from, end, route, visits, closed, budgetSeconds, budgetMeters, estimator, score)
+        return WanderPlan(kept, located(kept, left.map { it.candidate }), baseline)
     }
 
     /**
@@ -178,31 +181,88 @@ class WanderPlanner(private val router: Router, private val waypointMeters: Doub
         dropped: MutableSet<Candidate>,
         kept: Candidate? = null,
     ): Pair<Route, List<Visit>>? {
-        val floor = costFloor(budgetMeters - estimator.baselineMeters, MAX_STOPS)
-        val noStops = estimator.total(emptyList())
         var current = visits
         var drops = 0
         while (current.isNotEmpty()) {
             val walked = walk(start, current, end)
             if (walked != null && walked.durationSeconds <= budgetSeconds) return walked to current
             if (drops == MAX_DROPS) return null
-            // How much longer the router's detour is than the estimated one; one without a detour to scale stays as is.
-            val estimatedDetour = estimator.total(current) - noStops
-            val scale = if (walked == null || estimatedDetour < EPSILON_DETOUR_METERS) 1.0
-            else max(1.0, (walked.lengthMeters - estimator.baselineMeters) / estimatedDetour)
-            do {
-                val worst = current.indices.minWith(
-                    compareBy<Int> { i -> current[i].candidate == kept }
-                        .thenBy { i -> valueRatio(score(current[i].candidate.poi), estimator.saved(current, i), floor) }
-                        .thenByDescending { i -> estimator.saved(current, i) }
-                        .thenBy { i -> current[i].candidate.poi.id },
-                )
-                dropped += current[worst].candidate
-                current = current.filterIndexed { i, _ -> i != worst }
-            } while (walked != null && current.size > 1 && estimator.baselineMeters + scale * (estimator.total(current) - noStops) > budgetMeters)
+            current = drop(current, walked, budgetMeters, estimator, score, dropped, kept)
             drops++
         }
         return null
+    }
+
+    /**
+     * One round of drops of [fit]: the worst of [visits] go, the [kept] park last, until the
+     * estimate fits [budgetMeters] with its detour scaled up to the detour of [walked], the
+     * router's walk through [visits] (never down; null for one the router could not find). At
+     * least one goes, and the last only where it is alone. The dropped candidates are added to
+     * [dropped].
+     */
+    private fun drop(
+        visits: List<Visit>,
+        walked: Route?,
+        budgetMeters: Double,
+        estimator: Estimator,
+        score: (Poi) -> Double,
+        dropped: MutableSet<Candidate>,
+        kept: Candidate?,
+    ): List<Visit> {
+        val floor = costFloor(budgetMeters - estimator.baselineMeters, MAX_STOPS)
+        val noStops = estimator.total(emptyList())
+        // How much longer the router's detour is than the estimated one; one without a detour to scale stays as is.
+        val estimatedDetour = estimator.total(visits) - noStops
+        val scale = if (walked == null || estimatedDetour < EPSILON_DETOUR_METERS) 1.0
+        else max(1.0, (walked.lengthMeters - estimator.baselineMeters) / estimatedDetour)
+        var current = visits
+        do {
+            val worst = current.indices.minWith(
+                compareBy<Int> { i -> current[i].candidate == kept }
+                    .thenBy { i -> valueRatio(score(current[i].candidate.poi), estimator.saved(current, i), floor) }
+                    .thenByDescending { i -> estimator.saved(current, i) }
+                    .thenBy { i -> current[i].candidate.poi.id },
+            )
+            dropped += current[worst].candidate
+            current = current.filterIndexed { i, _ -> i != worst }
+        } while (walked != null && current.size > 1 && estimator.baselineMeters + scale * (estimator.total(current) - noStops) > budgetMeters)
+        return current
+    }
+
+    /**
+     * [fitted], the walk through [visits] that fits [budgetSeconds], or where it runs through one
+     * of the [closed] parks, the router's walk around them ([keepingOutOf]) where that fits too
+     * (docs/SPEC.md, section 5). A walk around that is longer loses stops as a round of [fit]
+     * drops them, its detour scaled to the walk around, and the walk through the stops left is
+     * asked for once more, around the parks again where it still runs through one: at most two
+     * requests more. Where that does not fit either, or the router fails, [fitted] stays: it
+     * fits, though through the park.
+     */
+    private suspend fun outOfClosedParks(
+        start: LatLon,
+        end: LatLon,
+        fitted: Route,
+        visits: List<Visit>,
+        closed: List<ParkArea>,
+        budgetSeconds: Double,
+        budgetMeters: Double,
+        estimator: Estimator,
+        score: (Poi) -> Double,
+        kept: Candidate? = null,
+    ): Pair<Route, List<Visit>> {
+        val around = router.keepingOutOf(closed, waypoints(start, visits, end), fitted)
+        if (around.durationSeconds <= budgetSeconds) return around to visits
+        val fewer = drop(visits, around, budgetMeters, estimator, score, mutableSetOf(), kept)
+        if (fewer.isEmpty()) return fitted to visits
+        // The plan in hand fits: a router that fails now only means that the walk through the park stays.
+        val walked = try {
+            walk(start, fewer, end)
+        } catch (_: RoutingException) {
+            null
+        }
+        if (walked == null || walked.durationSeconds > budgetSeconds) return fitted to visits
+        val aroundAgain = router.keepingOutOf(closed, waypoints(start, fewer, end), walked)
+        return if (aroundAgain.durationSeconds <= budgetSeconds) aroundAgain to fewer else fitted to visits
     }
 
     /**

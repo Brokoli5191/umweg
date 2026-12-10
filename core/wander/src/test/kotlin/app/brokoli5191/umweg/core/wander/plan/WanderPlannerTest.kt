@@ -519,9 +519,63 @@ class WanderPlannerTest {
         assertEquals(listOf("ahead"), plan.stops.map { it.poi.id })
     }
 
+    /**
+     * Around the closed park the walk through both stops would take longer than the budget
+     * (1,305 s of 1,300): the worse stop goes, and the walk through the other is asked for
+     * again, around the park.
+     */
+    @Test
+    fun aWalkAroundAClosedParkThatIsTooLongLosesAStop() = runTest {
+        val a = place("a", 500.0, 200.0)
+        val b = place("b", 700.0, 300.0, score = 0.5)
+        val ground = closedGround(200.0 to 40.0, 300.0 to 40.0, 300.0 to 140.0, 200.0 to 140.0)
+        val plan = planner.plan(start, end, baseline, 0.3, listOf(a, b), score, closed = listOf(ground))
+
+        assertEquals(listOf("a"), plan.stops.map { it.poi.id })
+        assertTrue(plan.route.durationSeconds <= 1_300.0)
+        val both = listOf(start, a.poi.position, b.poi.position, end)
+        val one = listOf(start, a.poi.position, end)
+        assertEquals(listOf(both, both, one, one), router.requests.map { r -> r.map { it.position } })
+        assertEquals(listOf(emptyList(), ground.rings, emptyList(), ground.rings), router.avoided)
+        // The walk around the park.
+        assertEquals(FakeRouter.AROUND * 1.25 * one.lengthMeters(), plan.route.lengthMeters, 1e-6)
+    }
+
+    /** Where the walk around does not fit with a stop fewer either, the walk through the park stays: it fits. */
+    @Test
+    fun aWalkAroundAClosedParkThatNeverFitsLeavesTheWalkThroughIt() = runTest {
+        router.aroundExtraMeters = 500.0
+        val a = place("a", 500.0, 200.0)
+        val b = place("b", 700.0, 300.0, score = 0.5)
+        val ground = closedGround(200.0 to 40.0, 300.0 to 40.0, 300.0 to 140.0, 200.0 to 140.0)
+        val plan = planner.plan(start, end, baseline, 0.3, listOf(a, b), score, closed = listOf(ground))
+
+        assertEquals(listOf("a", "b"), plan.stops.map { it.poi.id })
+        assertEquals(1.25 * plan.route.path.lengthMeters(), plan.route.lengthMeters, 1e-6)
+        // The walk through both, around the park, and the walk through one, around the park: two requests more.
+        assertEquals(listOf(emptyList(), ground.rings, emptyList(), ground.rings), router.avoided)
+    }
+
+    /** On the way, too, a walk around a closed park that would take longer than the budget loses its worst stop. */
+    @Test
+    fun aRerouteAroundAClosedParkThatIsTooLongLosesAStop() = runTest {
+        val x = place("x", 600.0, 0.0)
+        val y = place("y", 800.0, 150.0, score = 0.5)
+        // On the way from the walker to x, but not on the direct walk from the walker.
+        val ground = closedGround(460.0 to -100.0, 540.0 to -100.0, 540.0 to -30.0, 460.0 to -30.0)
+        val plan = planner.reroute(strayed, end, listOf(x, y), detour = 0.3, score = score, closed = listOf(ground))
+
+        assertEquals(listOf("x"), plan.stops.map { it.poi.id })
+        assertTrue(plan.route.durationSeconds <= plan.baseline.durationSeconds * 1.3)
+        assertEquals(listOf(emptyList(), emptyList(), ground.rings, emptyList(), ground.rings), router.avoided)
+    }
+
     private class FakeRouter : Router {
         var factor = 1.25
         var extraMeters: (List<Waypoint>) -> Double = { 0.0 }
+
+        /** What a walk around rings adds beyond [AROUND]. */
+        var aroundExtraMeters = 0.0
         var failure: (List<Waypoint>) -> RoutingException? = { null }
         val requests = mutableListOf<List<Waypoint>>()
 
@@ -539,7 +593,8 @@ class WanderPlannerTest {
             failure(waypoints)?.let { throw it }
             if (avoid.isNotEmpty()) aroundFailure?.let { throw it }
             val path = waypoints.map { it.position }
-            val length = (factor * path.lengthMeters() + extraMeters(waypoints)) * (if (avoid.isEmpty()) 1.0 else AROUND)
+            val length = (factor * path.lengthMeters() + extraMeters(waypoints)) * (if (avoid.isEmpty()) 1.0 else AROUND) +
+                (if (avoid.isEmpty()) 0.0 else aroundExtraMeters)
             return Route(path, length, length / SPEED, emptyList())
         }
 

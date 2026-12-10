@@ -138,9 +138,10 @@ gets no request from the app until that time has passed (at most an hour;
 - A wander plan asks the router again after the direct walk: once for the walk through the
   stops, up to three more times when a stop has to go (and all that once more without the park
   kept for a stop, where no walk with it fits), once more when the walk is much shorter than
-  the detour allows, and once more around a park that may be closed (above). At one request a
-  second, a plan that drops stops takes a few seconds; the map shows the direct walk, dashed,
-  meanwhile.
+  the detour allows, and once more around a park that may be closed (above); where the walk
+  around takes longer than the budget, twice more at most, for the walk with fewer stops and
+  for that walk around the park. At one request a second, a plan that drops stops takes a few
+  seconds; the map shows the direct walk, dashed, meanwhile.
 - The planner's estimate of the walk through the stops (docs/SPEC.md, section 5) was shorter
   than Valhalla's first walk in each of 34 plans of the replay of the recorded walks (walks of
   1.2 to 2.4 km at +15, +30 and +80 %, asked on 2026-12-08 and 2026-12-10), and that walk was
