@@ -95,7 +95,8 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         }
     }
 
-    private fun draw(
+    /** One picture of one [look]; [render] draws the matrix with it. */
+    internal fun draw(
         screen: String,
         state: String,
         look: Look,
@@ -114,21 +115,24 @@ internal class GalleryRenderer(private val app: Application, private val out: Fi
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         activity.enableEdgeToEdge()
-        // A phone's status bar and gesture bar, empty: the screens keep clear of them. They are
-        // there before the first frame, as on a phone, so that nothing is measured without them.
+        // A phone's status bar and gesture bar, empty: the screens keep clear of them. Robolectric
+        // dispatches insets of its own to the window on its first traversal (none, here), after
+        // any dispatch made before it, so the bars are not dispatched once but given as the answer
+        // to every dispatch the window gets, whenever it comes.
         val density = app.resources.displayMetrics.density
         val bars = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (STATUS_BAR * density).toInt(), 0, 0))
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (GESTURE_BAR * density).toInt()))
             .build()
-        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
+        ViewCompat.setOnApplyWindowInsetsListener(activity.window.decorView) { _, _ -> bars }
         activity.setContent {
             val standIn: @Composable (PaddingValues) -> Unit = { MapStandIn(look.palette) }
             CompositionLocalProvider(LocalInspectionMode provides inspection, LocalMapStandIn provides standIn) {
                 UmwegTheme(look.palette) { content() }
             }
         }
-        // And again with the content in place: it takes them from the window when it is attached.
+        // And once with the content in place, which takes its first insets from the window as it
+        // attaches: nothing is measured without the bars.
         ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, bars)
         settle(activity)
         val shot = capture(activity)
