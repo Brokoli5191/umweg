@@ -52,7 +52,7 @@ fun PartsText(
     val shown = parts.filter { it.isNotBlank() }
     Layout(
         content = {
-            for (part in shown) Text(part.breakableAtHyphens(), style = style, color = color, maxLines = maxLines, overflow = overflow)
+            for (part in shown) DataText(part.breakableAtHyphens(), style = style, color = color, maxLines = maxLines, overflow = overflow)
             repeat(shown.size - 1) { Text(separator, style = style, color = color, maxLines = 1) }
         },
         modifier = modifier.clearAndSetSemantics { if (shown.isNotEmpty()) text = AnnotatedString(shown.joinToString(separator)) },

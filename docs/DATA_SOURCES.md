@@ -225,6 +225,22 @@ gets no request from the app until that time has passed (at most an hour;
 - A memorial without a `description` shows its `inscription`, with `|` as a line break and `||`
   as an empty line (<https://wiki.openstreetmap.org/wiki/Key:inscription>). When the same
   memorial comes from another source too, a description there beats the inscription.
+  The sheet lets an inscription flow: a mapper writes a plaque's rows as lines, which on a phone
+  would wrap and break mid-sentence, so a line break (a newline or `|`) is shown as a space,
+  except after a line that ends a sentence (`.` `!` `?` `…`, a closing quote or bracket after it;
+  not after a capital of one or two letters with a stop, "Dr."), between lines of different
+  writing direction (the last strong letter of the line before against the first of the next),
+  after a line with no letter in it (a date) when the next begins with a capital, and at a
+  paragraph break (`||` or an empty line). A row that ends in a letter and a hyphen is a split
+  word: joined without a space, the hyphen dropped before a lowercase letter ("Sammel-"
+  "wohnungen") and kept before a capital ("Hans-" "Peter"). This is done when the sheet shows the
+  text (`flowInscription`), not when the tag is read, so places already in the cache, which keep
+  the tag's breaks, show it too. The rules were chosen against 673 inscriptions of one city with
+  389 breaks labelled by hand: 75 of 290 scored breaks are wrong (every break kept, as in 1.1.0: 174).
+  Name lists, verse and signatures, which a plaque sets one per row, still flow into one line:
+  nothing in the text tells them from a sentence. Nor does it tell a suspended hyphen from a split
+  word: "Haupt-" "und Nebengebäude" becomes "Hauptund Nebengebäude" (it fires 0 times in the 673;
+  a fix would need a word list of the language).
 - The cache (`PoiRepository`) works on a grid of 0.01° cells, asked for in squares of at most
   6 × 6 cells. A corridor asks only for the squares in which it lacks cells, each whole, the
   cells it has included, unless the cells it lacks make one rectangle, or the cache already

@@ -7,7 +7,13 @@ import org.w3c.dom.Element
 /** One shipped `values[-qualifier]/strings.xml`; [qualifier] is the folder suffix, e.g. "" or "-de-rAT". */
 internal class StringResourceFile(val file: File, val relativePath: String, val qualifier: String) {
     /** Resource name to the text as shown on screen (escapes resolved, format arguments removed). */
-    val strings: Map<String, String> by lazy { parse(file) }
+    val strings: Map<String, String> by lazy { raw.mapValues { displayText(it.value) } }
+
+    /** Resource name to the text as written, to be formatted (escapes resolved, format arguments kept). */
+    val texts: Map<String, String> by lazy { raw.mapValues { unescape(it.value) } }
+
+    /** Resource name to the text as it stands in the file. */
+    private val raw: Map<String, String> by lazy { parse(file) }
 
     /** The language part of the qualifier ("-de-rAT" → "-de", "-b+sr+Latn" → "-sr"), or "". */
     val languageQualifier: String
@@ -23,13 +29,13 @@ internal class StringResourceFile(val file: File, val relativePath: String, val 
             val element = children.item(i) as? Element ?: continue
             val name = element.getAttribute("name")
             when (element.tagName) {
-                "string" -> result[name] = displayText(element.textContent)
+                "string" -> result[name] = element.textContent
                 "plurals", "string-array" -> {
                     val items = element.getElementsByTagName("item")
                     for (j in 0 until items.length) {
                         val item = items.item(j) as Element
                         val key = item.getAttribute("quantity").ifEmpty { j.toString() }
-                        result["$name[$key]"] = displayText(item.textContent)
+                        result["$name[$key]"] = item.textContent
                     }
                 }
             }
@@ -57,7 +63,17 @@ internal class StringResourceFile(val file: File, val relativePath: String, val 
                 .toList()
 
         /** Resolves Android string escapes, drops quoting and format arguments. */
-        fun displayText(raw: String): String {
+        fun displayText(raw: String): String = withoutFormatArguments(unescape(raw))
+
+        /** The format argument [text] starts with ("%1$s", "%d", ...), or null. */
+        fun leadingFormatArgument(text: String): String? = FORMAT_ARGUMENT.find(text)?.takeIf { it.range.first == 0 }?.value
+
+        /** [text] without its format arguments, "%%" as "%". */
+        fun withoutFormatArguments(text: String): String =
+            FORMAT_ARGUMENT.replace(text.replace("%%", "\u0000"), "").replace('\u0000', '%')
+
+        /** Resolves Android string escapes and drops quoting; format arguments stay. */
+        fun unescape(raw: String): String {
             val out = StringBuilder()
             var i = 0
             while (i < raw.length) {
@@ -83,7 +99,7 @@ internal class StringResourceFile(val file: File, val relativePath: String, val 
                     }
                 }
             }
-            return FORMAT_ARGUMENT.replace(out.toString().replace("%%", "\u0000"), "").replace('\u0000', '%')
+            return out.toString()
         }
     }
 }

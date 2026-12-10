@@ -40,9 +40,20 @@ the owner decides.
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
 - **More signs in the hand font.** Umweg Hand 1.100 lacks `{ }`, which could be drawn from its
   parentheses; `÷` and `±`, from its drawn bar and dots and its plus; the other Latin-1 signs,
-  such as `®`, `£`, `¢`, `¥` and `²`; and ĸ ŉ Ŋ ŋ ſ of Latin Extended-A. No shipped string uses
-  them (`FontCoverageTest` would name one), but data such as a place's name or text can, and
-  Android then draws the sign from a system font. They are the owner's to draw.
+  such as `®`, `£`, `¢`, `¥` and `²`; ĸ ŉ Ŋ ŋ ſ of Latin Extended-A; and the narrow no-break
+  and thin spaces (U+202F, U+2009), which French punctuation and grouped digits use. No shipped
+  string uses them (`FontCoverageTest` would name one), but data such as a place's name or text
+  can, and Android then draws the sign from a system font, at that font's own size. They are the
+  owner's to draw.
+- **A tight line for every title that fits.** A title with letters the hand font lacks gets
+  Material's line height, not the hand font's tight 1.12, because a fallback font's marks can
+  reach the line above. Set at the fallback's own size, Devanagari, Vietnamese and Hebrew would
+  fit the tight lines (measured at font scales 1.0 and 2.0), Thai only at 1.0, as Material's size
+  is a larger share of the title's at 2.0; Tibetan would not. Measuring each title's ink once it
+  is laid out would give the tight line back to the titles that fit. Tibetan over Tibetan does
+  not clear even Material's line height from font scale 1.3 on: in a two-line titleLarge title
+  the two lines' marks reach 9 px into each other at 1.3 and 25 px at 2.0 (xhdpi), where some
+  touch. Material's own Tibetan text, at its sizes and lines, overlaps more.
 - **Spoken announcements.** The maneuvers are announced at 100 m and 30 m as text only, as
   docs/SPEC.md (section 6) asks for v1: in the background the walk notification updates
   with the sound or vibration of its channel, and in front TalkBack reads the banner's
