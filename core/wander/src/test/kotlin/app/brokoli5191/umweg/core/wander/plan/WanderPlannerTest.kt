@@ -36,7 +36,13 @@ class WanderPlannerTest {
     private val baseline = Route(listOf(start, end), lengthMeters = 1_250.0, durationSeconds = 1_000.0, maneuvers = emptyList())
 
     private val router = FakeRouter()
-    private val planner = WanderPlanner(router)
+
+    /**
+     * The fake router walks straight lines and adds nothing for a waypoint, and neither does the
+     * estimate here, so the tests count the planner's arithmetic to the meter.
+     * [aStopsWayFromTheStreetAndBackIsCountedBeforeTheRouterIsAsked] counts what a waypoint adds.
+     */
+    private val planner = WanderPlanner(router, waypointMeters = 0.0)
     private val scores = mutableMapOf<String, Double>()
     private val score: (Poi) -> Double = { scores[it.id] ?: 1.0 }
 
@@ -70,6 +76,22 @@ class WanderPlannerTest {
 
     /** Eight places worth more than a park, on the way: without a park kept, they are the stops. */
     private fun onTheWay() = (1..8).map { place("p$it", it * 100.0, 5.0, score = 2.0) }
+
+    /**
+     * A router that reaches each stop off the street and turns there adds about
+     * [WanderPlanner.WAYPOINT_METERS] a waypoint. Counted in the estimate, the walk gets the stops
+     * whose way there and back still fits, and the router's first walk fits.
+     */
+    @Test
+    fun aStopsWayFromTheStreetAndBackIsCountedBeforeTheRouterIsAsked() = runTest {
+        router.extraMeters = { waypoints -> WanderPlanner.WAYPOINT_METERS * (waypoints.size - 2) }
+        val places = (1..6).map { place("p$it", it * 140.0, 60.0) }
+        val plan = WanderPlanner(router).plan(start, end, baseline, 0.3, places, score)
+
+        assertEquals(1, router.requests.size)
+        assertEquals(4, plan.stops.size)
+        assertTrue(plan.route.durationSeconds <= 1_300.0)
+    }
 
     @Test
     fun aWalkKeepsAStopForAParkAndGoesToItsDeepestPoint() = runTest {

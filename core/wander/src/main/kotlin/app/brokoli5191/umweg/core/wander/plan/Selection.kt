@@ -30,14 +30,16 @@ internal data class Visit(val candidate: Candidate, val reversed: Boolean = fals
 
 /**
  * Estimates walk lengths (docs/SPEC.md, section 5): the real baseline length plus the detour
- * the visits add, the detour taken as the straight-line distances times [circuity]. A stretch
- * is a straight street, walked at its own length.
+ * the visits add, the detour taken as the straight-line distances times [circuity], and
+ * [waypointMeters] for each waypoint a visit adds. A stretch is a straight street, walked at its
+ * own length.
  */
 internal class Estimator(
     private val start: LatLon,
     private val end: LatLon,
     val baselineMeters: Double,
     private val circuity: Double,
+    val waypointMeters: Double = 0.0,
 ) {
     private val direct = start.distanceTo(end)
     private val frame = LocalFrame(start)
@@ -66,12 +68,13 @@ internal class Estimator(
             at = visit.exit
         }
         connectors += at.distanceTo(end)
-        return baselineMeters + circuity * (connectors - direct) + walked
+        return baselineMeters + circuity * (connectors - direct) + walked + waypointMeters * visits.sumOf { it.candidate.waypoints }
     }
 
     /** What putting [visit] between [before] and [after] adds to the walk. */
     fun added(before: LatLon, visit: Visit, after: LatLon): Double =
-        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + visit.candidate.lengthMeters
+        circuity * (before.distanceTo(visit.entry) + visit.exit.distanceTo(after) - before.distanceTo(after)) + visit.candidate.lengthMeters +
+            waypointMeters * visit.candidate.waypoints
 
     /** The cheapest place and direction to put [candidate] into [visits]. */
     fun cheapestInsertion(visits: List<Visit>, candidate: Candidate): Insertion {
@@ -222,7 +225,8 @@ internal fun parkStop(candidates: List<Candidate>, depths: Map<String, Double>, 
         .mapNotNull { candidate ->
             val depth = depths[candidate.poi.id]?.takeIf { it >= WanderPlanner.MIN_PARK_DEPTH_METERS } ?: return@mapNotNull null
             val added = estimator.cheapestInsertion(emptyList(), candidate).added
-            if (added > share) null else candidate to valueRatio(depth, added, floor)
+            // The way from the street to the park and back, which every stop costs, is not held against its share.
+            if (added - estimator.waypointMeters * candidate.waypoints > share) null else candidate to valueRatio(depth, added, floor)
         }
         .maxWithOrNull(compareBy<Pair<Candidate, Double>> { it.second }.thenByDescending { it.first.poi.id })
         ?.first

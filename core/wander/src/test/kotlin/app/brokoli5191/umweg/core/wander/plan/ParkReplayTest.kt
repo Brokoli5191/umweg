@@ -38,7 +38,8 @@ import kotlin.math.sqrt
  * ways of treating parks it was chosen from. The comparison is written to build/park-replay.txt.
  *
  * The router is a fake that walks straight lines, so "through a park" means a straight line
- * through the park's outline: what the planner aims at, not the walk Valhalla finds.
+ * through the park's outline: what the planner aims at, not the walk Valhalla finds. Its
+ * lengths are Valhalla's, as measured on the first walks of 34 of these plans (see [FakeRouter]).
  */
 class ParkReplayTest {
     private class Park(val id: String, val name: String?, val center: LatLon, val outlines: List<String>, val area: Double, val tags: Map<String, String>) {
@@ -117,8 +118,11 @@ class ParkReplayTest {
     }
 
     /**
-     * As in LiveWalksTest: straight lines times circuity, a stretch ([stretches]) at its own
-     * length, the detour 7 % longer than estimated.
+     * Straight lines times circuity, a stretch ([stretches]) at its own length, as the planner
+     * estimates them; then as Valhalla walked the first walks of 34 of these plans (2026-12-08
+     * and 2026-12-10, docs/DATA_SOURCES.md): the detour 7 % longer, and each waypoint between the
+     * ends adding the way from the street to it and back. A waypoint adds one of the 34 walks'
+     * means for that, [WAYPOINT_OVERHEADS], picked by its position.
      */
     private class FakeRouter(start: LatLon, end: LatLon, private val baseline: Route, private val circuity: Double, private val stretches: Set<Pair<LatLon, LatLon>>) : Router {
         var calls = 0
@@ -134,7 +138,10 @@ class ParkReplayTest {
                 val stretch = (a to b) in stretches || (b to a) in stretches
                 detour += if (stretch) a.distanceTo(b) else circuity * a.distanceTo(b)
             }
-            val length = baseline.lengthMeters + 1.07 * detour
+            val overhead = positions.drop(1).dropLast(1).sumOf { p ->
+                WAYPOINT_OVERHEADS[Math.floorMod((p.lat * 1e6).toLong() * 31 + (p.lon * 1e6).toLong(), WAYPOINT_OVERHEADS.size.toLong()).toInt()]
+            }
+            val length = baseline.lengthMeters + 1.07 * detour + overhead
             return Route(positions, length, length / speed, emptyList()).also { if (first == null) first = it }
         }
     }
@@ -285,11 +292,16 @@ class ParkReplayTest {
         val firstOver: Boolean,
         val budgetSeconds: Double,
         val parkNames: List<String>,
-    )
+        val allowance: Boolean,
+    ) {
+        /** The share of the extra distance the walk uses. */
+        val reached: Double get() = (plan.route.lengthMeters - meters) / (meters * percent / 100.0)
+    }
 
     @Test
     fun parks() = runTest {
         val outcomes = mutableListOf<Outcome>()
+        val bare = mutableListOf<Outcome>()
         for (name in listOf("walk1", "walk2", "walk4")) {
             val walk = load(name)
             val speed = walk.baseline.lengthMeters / walk.baseline.durationSeconds
@@ -308,11 +320,13 @@ class ParkReplayTest {
                 val direct = parkMeters(path)
                 for (percent in LEVELS) {
                     for (variant in Variant.entries) outcomes += plan(walk, label, baseline, direct, percent, variant)
+                    // And as the planner was before it counted the waypoints' way from the street.
+                    if (percent > 0) for (variant in listOf(Variant.Now, Variant.Planner)) bare += plan(walk, label, baseline, direct, percent, variant, waypointMeters = 0.0)
                 }
             }
         }
         File("build").mkdirs()
-        File("build/park-replay.txt").writeText(report(outcomes))
+        File("build/park-replay.txt").writeText(report(outcomes) + calls(outcomes + bare))
         File("build/park-replay-plans.jsonl").writeText(dump(outcomes))
 
         // The detour budget holds, whatever is done with parks.
@@ -330,8 +344,18 @@ class ParkReplayTest {
         assertTrue("through a park: ${through(short(planner))} against ${through(short(now))}", through(short(planner)) >= through(short(now)) + 0.2)
         assertTrue("a park stop in ${short(planner).count { it.parkStops.isNotEmpty() }} of ${short(planner).size}", short(planner).count { it.parkStops.isNotEmpty() } >= 0.8 * short(planner).size)
         for (o in planner) for (stop in o.parkStops) assertTrue("${o.walk}: ${stop.poi.id} is not in its park", Parks.contains(checkNotNull(stop.poi.park).rings, stop.poi.position))
-        // The router is asked no more often than before, plan by plan.
-        for ((p, n) in planner.zip(now)) assertTrue("${p.walk} +${p.percent} %: ${p.calls} router calls against ${n.calls}", p.calls <= n.calls)
+        // The router is asked about as often as with parks as places, on average: as Valhalla
+        // walks, a few plans ask once more and others once less.
+        val detours = planner.filter { it.percent > 0 }
+        val calls = { set: List<Outcome> -> set.map { it.calls.toDouble() }.average() }
+        val reached = { set: List<Outcome> -> set.map { it.reached }.average() }
+        assertTrue("router calls ${calls(detours)} against ${calls(now.filter { it.percent > 0 })}", calls(detours) <= calls(now.filter { it.percent > 0 }) + 0.1)
+        // Counting the waypoints' way from the street, the router's first walk fits far more often,
+        // and the walks are hardly shorter for it.
+        for (o in bare) assertTrue("${o.walk} +${o.percent} % ${o.variant}: over its budget", o.plan.route.durationSeconds <= o.budgetSeconds + 1e-6)
+        val before = bare.filter { it.variant == Variant.Planner }
+        assertTrue("router calls ${calls(detours)} against ${calls(before)}", calls(detours) <= calls(before) - 0.5)
+        assertTrue("detour reached ${reached(detours)} against ${reached(before)}", reached(detours) >= reached(before) - 0.05)
     }
 
     /** The same plan twice is the same plan. */
@@ -346,7 +370,7 @@ class ParkReplayTest {
         }
     }
 
-    private suspend fun plan(walk: Walk, label: String, baseline: Route, directParkMeters: Double, percent: Int, variant: Variant): Outcome {
+    private suspend fun plan(walk: Walk, label: String, baseline: Route, directParkMeters: Double, percent: Int, variant: Variant, waypointMeters: Double = WanderPlanner.WAYPOINT_METERS): Outcome {
         val start = baseline.path.first()
         val end = baseline.path.last()
         val detour = percent / 100.0
@@ -380,7 +404,7 @@ class ParkReplayTest {
             }
         }
         val router = FakeRouter(start, end, baseline, walk.circuity, walk.stretches + candidates.mapNotNull { it.ends })
-        val plan = WanderPlanner(router).plan(start, end, baseline, detour, candidates, score, walk.circuity)
+        val plan = WanderPlanner(router, waypointMeters).plan(start, end, baseline, detour, candidates, score, walk.circuity)
         val budgetSeconds = baseline.durationSeconds * (1 + detour)
         return Outcome(
             walk = label,
@@ -395,11 +419,31 @@ class ParkReplayTest {
             firstOver = router.first?.let { it.durationSeconds > budgetSeconds + 1e-6 } ?: false,
             budgetSeconds = budgetSeconds,
             parkNames = plan.stops.filter { it.poi.id in parkIds }.map { walk.parks[it.poi.id]?.name ?: it.poi.id },
+            allowance = waypointMeters > 0.0,
         )
     }
 
+    /** Router calls per plan with a detour, with and without the waypoints' way from the street in the estimate. */
+    private fun calls(outcomes: List<Outcome>): String = buildString {
+        append("\nRouter calls, plans with a detour (+15 to +80 %), router as Valhalla measured (see FakeRouter):\n")
+        append("| | plans | router calls (mean, max) | asked once | first walk over budget | detour used (mean) | stops (mean) |\n")
+        append("|---|---|---|---|---|---|---|\n")
+        for (allowance in listOf(false, true)) for (v in listOf(Variant.Now, Variant.Planner)) {
+            val o = outcomes.filter { it.percent > 0 && it.variant == v && it.allowance == allowance }
+            if (o.isEmpty()) continue
+            append(
+                String.format(
+                    Locale.ROOT, "| %s, %s | %d | %.2f, %d | %d | %d | %.2f | %.2f |\n",
+                    v.label, if (allowance) "+ ${WanderPlanner.WAYPOINT_METERS.toInt()} m a waypoint in the estimate" else "nothing for a waypoint in the estimate", o.size,
+                    o.map { it.calls.toDouble() }.average(), o.maxOf { it.calls }, o.count { it.calls == 1 }, o.count { it.firstOver },
+                    o.map { it.reached }.average(), o.map { it.plan.stops.size.toDouble() }.average(),
+                ),
+            )
+        }
+    }
+
     private fun report(outcomes: List<Outcome>): String = buildString {
-        append("PARK REPLAY (fake router: straight lines; a park stop is a stop at a place that is a park)\n")
+        append("PARK REPLAY (fake router: straight lines, as long as Valhalla walked them; a park stop is a stop at a place that is a park)\n")
         fun table(title: String, set: List<Outcome>) {
             val now = set.filter { it.variant == Variant.Now }
             append("\n$title: ${now.size} plans; the direct walk goes ${THROUGH_METERS.toInt()} m or more through a park in ${now.count { it.directParkMeters >= THROUGH_METERS }}\n")
@@ -445,6 +489,15 @@ class ParkReplayTest {
         val LEVELS = listOf(0, 15, 30, 50, 80)
         const val MATCH_METERS = 10.0
         const val THROUGH_METERS = 50.0
+
+        /**
+         * What a waypoint added to Valhalla's first walks of 34 of these plans beyond 1.07 times
+         * the estimated detour, each walk's mean (docs/DATA_SOURCES.md): 78 m on average.
+         */
+        val WAYPOINT_OVERHEADS = listOf(
+            121.0, 71.0, 79.0, 72.0, 63.0, 96.0, 115.0, 51.0, 23.0, 49.0, 121.0, 22.0, 126.0, 90.0, 72.0, 87.0, 79.0,
+            20.0, 87.0, 96.0, 86.0, 76.0, 26.0, 66.0, 118.0, 56.0, 104.0, 92.0, 77.0, 109.0, 44.0, 75.0, 123.0, 56.0,
+        )
         val ATTRIBUTION = Attribution(SourceKind.OpenStreetMap, "ODbL")
     }
 }

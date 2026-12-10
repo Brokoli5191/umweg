@@ -40,6 +40,21 @@ class SelectionTest {
     }
 
     @Test
+    fun eachWaypointAddsWhatTheRoutersWalkAddsThere() {
+        val allowing = Estimator(start, end, baselineMeters = 1_250.0, circuity = 1.25, waypointMeters = 75.0)
+        val place = point("p", 300.0, 200.0)
+        assertEquals(estimator.cheapestInsertion(emptyList(), place).added + 75.0, allowing.cheapestInsertion(emptyList(), place).added, 1e-9)
+        // A stretch has two waypoints, its ends.
+        val stretch = Candidate(
+            Poi("s", Category.Tree, at(500.0, 20.0), Attribution(SourceKind.CityData, "CC BY 4.0")),
+            ends = at(600.0, 20.0) to at(400.0, 20.0),
+        )
+        val visits = estimator.cheapestInsertion(emptyList(), place).into(emptyList()).let { estimator.cheapestInsertion(it, stretch).into(it) }
+        assertEquals(estimator.total(visits) + 3 * 75.0, allowing.total(visits), 1e-9)
+        assertEquals(1_250.0, allowing.total(emptyList()), 1e-9)
+    }
+
+    @Test
     fun theGreedyStopsAtTheBudgetAndAtEightStops() {
         val onTheWay = (1..12).map { point("p$it", it * 75.0, 5.0) }
         assertEquals(WanderPlanner.MAX_STOPS, select(onTheWay, estimator, 2_000.0, { 1.0 }, WanderPlanner.MAX_STOPS, WanderPlanner.MAX_WAYPOINTS).size)

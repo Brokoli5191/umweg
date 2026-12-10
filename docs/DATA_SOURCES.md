@@ -136,9 +136,24 @@ gets no request from the app until that time has passed (at most an hour;
   `ValhallaRouter` counts error 499 as no route, so that the planner drops a stop instead of
   giving up on the walk.
 - A wander plan asks the router again after the direct walk: once for the walk through the
-  stops, up to three more times when a stop has to go, and once more when the walk is much
-  shorter than the detour allows. At one request a second, a plan that drops stops takes a
-  few seconds; the map shows the direct walk, dashed, meanwhile.
+  stops, up to three more times when a stop has to go (and all that once more without the park
+  kept for a stop, where no walk with it fits), once more when the walk is much shorter than
+  the detour allows, and once more around a park that may be closed (above). At one request a
+  second, a plan that drops stops takes a few seconds; the map shows the direct walk, dashed,
+  meanwhile.
+- The planner's estimate of the walk through the stops (docs/SPEC.md, section 5) was shorter
+  than Valhalla's first walk in each of 34 plans of the replay of the recorded walks (walks of
+  1.2 to 2.4 km at +15, +30 and +80 %, asked on 2026-12-08 and 2026-12-10), and that walk was
+  over the budget in 33 of them, by 21.7 % on average and by 74.7 % at most. Each came to 1.07
+  times the estimated detour plus, for each waypoint between the ends, 78 m on average (20 to
+  126 m by walk, half of them 56 to 96 m): the way from the street to a place off it and back,
+  and the turn there. A ratio alone fits worse (2.30 times the estimated detour, 408 m root mean
+  square against 236 m), and the ratio of the walks at +30 % (3.04) took those at +80 % for 600
+  to 1,700 m longer than they were. So the estimate counts 75 m for each waypoint
+  (`WanderPlanner.WAYPOINT_METERS`). In the replay with a router that walks as Valhalla did
+  (`ParkReplayTest`, 144 plans at +15 to +80 %), a plan asked the router 1.36 times on average
+  instead of 2.31 (at most 3 instead of 5), its first walk fit in 103 plans instead of 22, and
+  the walks used 79 % of their extra distance instead of 81 %, through 5.5 stops instead of 4.8.
 - On the way, a re-route (after 10 s more than 30 m off the route) asks again the same way:
   the direct walk from the current position, then the walk through the stops still ahead.
   A walker who stays off the route causes at most one re-route per 10 s; when the router

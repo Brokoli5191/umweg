@@ -37,8 +37,11 @@ data class PlannedStop(val candidate: Candidate, val alongMeters: Double) {
  * The wander routing of docs/SPEC.md, section 5: picks stops inside the detour corridor, orders
  * them along the way and asks [router] for the real walk, dropping stops until it fits the
  * time budget.
+ *
+ * @param waypointMeters what the estimate adds for each waypoint between start and destination
+ *   ([WAYPOINT_METERS]); a router that walks straight lines adds nothing.
  */
-class WanderPlanner(private val router: Router) {
+class WanderPlanner(private val router: Router, private val waypointMeters: Double = WAYPOINT_METERS) {
     /**
      * The walk from [start] to [end] for a [detour] (0.3 for 30 % more time than [baseline],
      * the direct walk) through the best of [candidates].
@@ -66,7 +69,7 @@ class WanderPlanner(private val router: Router) {
         val budgetSeconds = baseline.durationSeconds * (1 + detour)
         val budgetMeters = baseline.lengthMeters * (1 + detour)
         val corridor = Corridor.forBudget(start, end, budgetMeters, circuity)
-        val estimator = Estimator(start, end, baseline.lengthMeters, circuity)
+        val estimator = Estimator(start, end, baseline.lengthMeters, circuity, waypointMeters)
         // A park is walked into, to its deepest point; how deep that is, by the park's id.
         val depths = mutableMapOf<String, Double>()
         // A place worth nothing (a category weight of 0) is never a stop, nor is a stumbling stone.
@@ -145,7 +148,7 @@ class WanderPlanner(private val router: Router) {
         val direct = listOf(Waypoint(from), Waypoint(end))
         val baseline = router.keepingOutOf(closed, direct, router.route(direct))
         if (detour <= 0.0 || stops.isEmpty()) return onTheWay(baseline, stops, score, start = null, end = null)
-        val estimator = Estimator(from, end, baseline.lengthMeters, circuity)
+        val estimator = Estimator(from, end, baseline.lengthMeters, circuity, waypointMeters)
         val ahead = order(stops.map { Visit(it) }, from, end, estimator)
         val (route, visits) = fit(from, end, ahead, baseline.durationSeconds * (1 + detour), baseline.lengthMeters * (1 + detour), estimator, score, mutableSetOf())
             ?: return onTheWay(baseline, stops, score, start = null, end = null)
@@ -258,6 +261,16 @@ class WanderPlanner(private val router: Router) {
 
         /** Times the router is asked again after dropping stops, before the plan falls back to the direct walk. */
         const val MAX_DROPS = 3
+
+        /**
+         * What the router's walk adds for each waypoint between start and destination, beyond
+         * the straight lines times circuity: the way from the street to a place off it and
+         * back, and the turn there. Valhalla's first walks of 34 replayed plans were 1.07 times
+         * the estimated detour plus 78 m a waypoint (half of them 56 to 96 m; docs/DATA_SOURCES.md).
+         * Without it, that first walk was over the budget in 33 of the 34 plans, and asking
+         * again costs at least a second each time.
+         */
+        const val WAYPOINT_METERS = 75.0
 
         /** An estimated detour shorter than this is too small to scale the router's detour from. */
         private const val EPSILON_DETOUR_METERS = 1.0
