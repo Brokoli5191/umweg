@@ -76,6 +76,7 @@ import app.brokoli5191.umweg.core.design.text.uiLanguageCode
 import app.brokoli5191.umweg.core.design.theme.SystemSans
 import app.brokoli5191.umweg.core.design.theme.UmwegColors
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.design.theme.startAlign
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import kotlin.coroutines.resume
@@ -421,7 +422,8 @@ internal fun MapAttribution(text: String, modifier: Modifier = Modifier) {
             // A "©" at the end of a line is no use: it goes with the word after it.
             text = text.replace("© ", "©\u00A0"),
             modifier = modifier.background(MapAttributionColors.backdrop(colors), MaterialTheme.shapes.extraSmall).padding(horizontal = 4.dp, vertical = 2.dp),
-            style = SystemSans.mapCredits,
+            // A second line stands at the same edge as the first, the layout's start, as the box does.
+            style = SystemSans.mapCredits.copy(textAlign = LocalLayoutDirection.current.startAlign()),
             color = MapAttributionColors.text(colors),
         )
     }

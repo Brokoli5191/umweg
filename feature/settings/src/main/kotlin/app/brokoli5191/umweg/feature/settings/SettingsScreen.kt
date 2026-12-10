@@ -77,6 +77,7 @@ import app.brokoli5191.umweg.core.design.shape.HandDrawnOutline
 import app.brokoli5191.umweg.core.design.shape.handDrawnBorder
 import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
+import app.brokoli5191.umweg.core.design.text.DataText
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.unbreakable
@@ -474,7 +475,8 @@ private fun RadioRow(text: AnnotatedString, selected: Boolean, seed: Int, onClic
     ) {
         InkRadio(selected, seed = seed)
         Spacer(Modifier.width(16.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = UmwegTheme.colors.ink)
+        // A language's name is written in that language, which can be in a script the hand font lacks.
+        DataText(text, style = MaterialTheme.typography.bodyLarge, color = UmwegTheme.colors.ink)
     }
 }
 
@@ -515,7 +517,8 @@ internal fun PageLink(title: String, detail: String, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.pen)
-        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+        // The detail can be data, such as the cities' names.
+        if (detail.isNotEmpty()) DataText(detail, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
     }
 }
 
@@ -544,7 +547,7 @@ internal fun CreditLine(credit: Credit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(credit.name, style = MaterialTheme.typography.bodyLarge, color = if (link == null) colors.ink else colors.pen)
+            DataText(credit.name, style = MaterialTheme.typography.bodyLarge, color = if (link == null) colors.ink else colors.pen)
             if (credit.detail.isNotEmpty()) {
                 // No automatic hyphens: they would cut a name in the detail ("OpenStreet-Map").
                 PartsText(credit.detail, MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None), colors.inkMuted)

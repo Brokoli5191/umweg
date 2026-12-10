@@ -44,12 +44,12 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.shape.toSmoothPath
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.design.theme.endAlign
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -195,13 +195,14 @@ fun InkSlider(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(startLabel.lowercase(locale), style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
-            // Takes what the start label leaves, less the gap: a long label wraps on its own side.
+            // Takes what the start label leaves, less the gap: a long label wraps on its own side,
+            // the layout's end (TextAlign.End would be the end of the label's own direction).
             Text(
                 text = endLabel.lowercase(locale),
                 modifier = Modifier.weight(1f, fill = false).padding(start = InkSliderDefaults.LabelGap),
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.inkMuted,
-                textAlign = TextAlign.End,
+                textAlign = LocalLayoutDirection.current.endAlign(),
             )
         }
     }

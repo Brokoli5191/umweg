@@ -33,6 +33,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.brokoli5191.umweg.core.design.text.DataText
+import app.brokoli5191.umweg.core.design.text.rememberDataTextOutput
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 
@@ -65,15 +67,18 @@ fun InkTextField(
     val focused by interactions.collectIsFocusedAsState()
     val locale = rememberUiLocale()
     var elided by remember { mutableStateOf(false) }
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink)
     BasicTextField(
         state = state,
         modifier = modifier.semantics { hintText = placeholder },
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
+        textStyle = textStyle,
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
         lineLimits = TextFieldLineLimits.SingleLine,
         interactionSource = interactions,
         cursorBrush = SolidColor(colors.pen),
+        // Letters the hand font lacks at the fallback font's own size, as in the field's suggestions.
+        outputTransformation = rememberDataTextOutput(textStyle),
         decorator = TextFieldDecorator { field ->
             Row(
                 Modifier
@@ -106,7 +111,7 @@ fun InkTextField(
                     Box(Modifier.alpha(if (overlay && elided) 0f else 1f)) { field() }
                     if (overlay) {
                         // Laid out always, to find out whether the text fits; drawn only when it does not.
-                        Text(
+                        DataText(
                             text = state.text.toString(),
                             modifier = Modifier
                                 .alpha(if (elided) 1f else 0f)

@@ -35,6 +35,20 @@ private fun SuggestionsPaperPreview() = PlanPreview(Palette.Light, PreviewStates
 @Composable
 private fun SuggestionsNightPreview() = PlanPreview(Palette.Dark, PreviewStates.suggestions)
 
+// Names in scripts the hand font lacks, at the fallback font's own size: made up, like all names here.
+
+@Preview(name = "suggestions, other scripts, paper", showBackground = true)
+@Composable
+private fun SuggestionsScriptsPaperPreview() = PlanPreview(Palette.Light, PreviewStates.suggestionsScripts)
+
+@Preview(name = "suggestions, other scripts, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SuggestionsScriptsNightPreview() = PlanPreview(Palette.Dark, PreviewStates.suggestionsScripts)
+
+@Preview(name = "suggestions, other scripts, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SuggestionsScriptsGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.suggestionsScripts)
+
 @Preview(name = "route, paper, de", showBackground = true, locale = "de")
 @Composable
 private fun RoutePaperPreview() = PlanPreview(Palette.Light, PreviewStates.route)
@@ -274,6 +288,18 @@ private object PreviewStates {
             there,
             Place("preview:2", "Elmwyn Steps", listOf("Hollow Lane", "Larkmoor"), LatLon(47.01, 9.02)),
             Place("preview:3", "Elm Gallery", listOf("Tarn Row 12", "Brightwater"), LatLon(47.02, 9.04)),
+        ),
+    )
+
+    /** A search typed in Greek, and one made-up name (Elmwyn) in Greek, Hebrew, Thai and with signs the hand font lacks. */
+    val suggestionsScripts = PlanUiState(
+        destinationQuery = "Ελμ",
+        editing = PlanField.Destination,
+        suggestions = listOf(
+            Place("preview:s1", "Πλατεία Έλμγουιν", listOf("Οδός Λάρκμουρ 3", "Έλμγουιν"), LatLon(47.011, 9.021)),
+            Place("preview:s2", "גן אלמווין", listOf("רחוב לרקמור 3", "אלמווין"), LatLon(47.012, 9.022)),
+            Place("preview:s3", "สวนเอลมวิน", listOf("ซอย 3", "เอลมวิน"), LatLon(47.013, 9.023)),
+            Place("preview:s4", "Elmwyn Steps ★", listOf("Quillgate № 3", "Larkmoor"), LatLon(47.014, 9.024)),
         ),
     )
 

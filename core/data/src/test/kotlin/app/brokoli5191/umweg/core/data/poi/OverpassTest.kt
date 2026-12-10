@@ -10,6 +10,7 @@ import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import app.brokoli5191.umweg.core.wander.poi.flowed
 import app.brokoli5191.umweg.core.wander.poi.bundle
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -366,6 +367,21 @@ class OverpassTest {
         assertNull(node(1, 48.2, 16.37, "memorial" to "plaque", "inscription" to " ").toPoi("de")?.text)
         // Only memorials: the inscription of a church bell is not an extract.
         assertNull(node(1, 48.2, 16.37, "historic" to "yes", *inscription).toPoi("de")?.text)
+    }
+
+    @Test
+    fun aPlaquesRowsAreKeptAsTheTagHasThemAndFlowWhenTheSheetShowsThem() {
+        // Node 9233234967 as Overpass returned it: the plaque's rows as newlines, most with a space before.
+        val tag = "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des \n" +
+            "Architekten Jakob Gartner \nerbaute Synagoge, \nzerstört in der \"Reichskristallnacht\" \nam 10.November 1938."
+        val text = node(1, 48.2, 16.37, "historic" to "memorial", "memorial" to "plaque", "inscription" to tag).toPoi("de")?.text
+        // Stored as it is, so that places in the cache (written the same way) and new ones are one: the sheet flows it.
+        assertEquals(Text(tag, inscription = true), text)
+        assertEquals(
+            "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des " +
+                "Architekten Jakob Gartner erbaute Synagoge, zerstört in der \"Reichskristallnacht\" am 10.November 1938.",
+            text?.flowed()?.value,
+        )
     }
 
     @Test

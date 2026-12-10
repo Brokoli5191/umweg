@@ -128,6 +128,7 @@ import app.brokoli5191.umweg.core.design.stop.displayLabel
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.hasOwnTitle
 import app.brokoli5191.umweg.core.design.stop.title
+import app.brokoli5191.umweg.core.design.text.DataText
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
@@ -755,17 +756,18 @@ private fun Banner(state: NavigateUiState, modifier: Modifier = Modifier) {
             }
         } else {
             BannerTexts(Modifier.weight(1f)) {
-                Text(
+                // Written for the phone's locale, which can be in a script the hand font lacks.
+                DataText(
                     text = Formats.distance(next.distanceMeters, locale, units),
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR),
                     color = content,
                     maxLines = 1,
                 )
-                Text(
+                DataText(
                     text = next.maneuver.instruction,
-                    // As wide as the column, not just as wide as it measures: right to left, a final "." is shaped apart from the
-                    // words before it, without the hand font's kerning ("t."), and the line would no longer fit ("Turn" ".left").
-                    // A line that fills the column to within that kerning still wraps its last word right to left.
+                    // As wide as the column, not just as wide as it measures: explored by touch, it answers across the column, and
+                    // a screen reader gets each character's place from the text laid out again as wide as the column (right to
+                    // left, the line stands at the column's right, outside a box only as wide as the text).
                     modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyLarge,
                     color = content,
@@ -1136,7 +1138,7 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkBar: WalkBa
         Row(verticalAlignment = Alignment.CenterVertically) {
             TimeAndExtra(walkBar, Modifier.weight(1f)) {
                 TimeBlock(walkBar, Modifier.clearAndSetSemantics { text = AnnotatedString(said) }) {
-                    Text(
+                    DataText(
                         text = timeLeft,
                         style = numbers(type.titleLarge).copy(fontWeight = FontWeight.Medium),
                         color = colors.ink,
@@ -1167,7 +1169,7 @@ private fun BottomBar(state: NavigateUiState, onEnd: () -> Unit, walkBar: WalkBa
                             ExtraTime.Done -> stringResource(R.string.nav_extra_done)
                             is ExtraTime.Left -> stringResource(R.string.nav_extra, Formats.duration(extra.seconds, locale))
                         }
-                        Text(extra, style = numbers(type.bodyLarge), color = colors.ink, maxLines = 2)
+                        DataText(extra, style = numbers(type.bodyLarge), color = colors.ink, maxLines = 2)
                         // "no detour" reads on its own; under "detour" it would say "direct detour".
                         if (state.extra != ExtraTime.Direct) {
                             Text(stringResource(R.string.nav_detour), style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.None), color = colors.inkMuted, maxLines = 1)
