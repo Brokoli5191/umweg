@@ -16,6 +16,7 @@ import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
+import app.brokoli5191.umweg.core.data.poi.WikimediaPacer
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Article
@@ -928,7 +929,7 @@ class PoiRepositoryTest {
         server.start()
         try {
             val base = server.url("/%s/w/api.php").toString().replace("%25s", "%s")
-            val details = WikipediaDetails(OkHttpClient(), base, wikidataUrl = server.url("/wikidata/w/api.php").toString())
+            val details = WikipediaDetails(OkHttpClient(), base, wikidataUrl = server.url("/wikidata/w/api.php").toString(), pacer = WikimediaPacer())
             val poi = Poi(
                 id = "wikipedia:de:44568",
                 category = Category.Notable,
@@ -963,7 +964,7 @@ class PoiRepositoryTest {
         val server = MockWebServer()
         server.start()
         try {
-            val details = WikipediaDetails(OkHttpClient(), server.url("/%s/w/api.php").toString().replace("%25s", "%s"))
+            val details = WikipediaDetails(OkHttpClient(), server.url("/%s/w/api.php").toString().replace("%25s", "%s"), pacer = WikimediaPacer())
             val poi = Poi(
                 id = "wikipedia:de:44568",
                 category = Category.Notable,

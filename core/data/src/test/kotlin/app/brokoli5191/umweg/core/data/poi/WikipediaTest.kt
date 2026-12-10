@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.core.data.poi
 
 import app.brokoli5191.umweg.core.data.fixture
+import app.brokoli5191.umweg.core.data.net.HttpResult
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
@@ -12,6 +13,8 @@ import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -49,7 +52,7 @@ class WikipediaTest {
     @Test
     fun searchesTheBoxAndReadsArticlesWithTheirItemsAndPictures() = runTest {
         server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_de.json")))
-        val batch = WikipediaPoiSource(client, api()).fetch(box, listOf("de"))
+        val batch = WikipediaPoiSource(client, api(), pacer = WikimediaPacer()).fetch(box, listOf("de"))
         val places = batch.places
 
         val url = server.takeRequest().url
@@ -88,14 +91,14 @@ class WikipediaTest {
     @Test
     fun aFullAnswerIsMarkedCutOff() = runTest {
         server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_de.json")))
-        assertTrue(WikipediaPoiSource(client, api(), limit = 49).fetch(box, listOf("de")).truncated)
+        assertTrue(WikipediaPoiSource(client, api(), limit = 49, pacer = WikimediaPacer()).fetch(box, listOf("de")).truncated)
     }
 
     @Test
     fun theFirstWikiNamesAPlaceAndALaterOneMayTellWhatItIs() = runTest {
         server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_en.json")))
         server.enqueue(ok(fixture("wikipedia/geosearch_stephansplatz_de.json")))
-        val places = WikipediaPoiSource(client, api()).fetch(box, listOf("en", "de")).places
+        val places = WikipediaPoiSource(client, api(), pacer = WikimediaPacer()).fetch(box, listOf("en", "de")).places
         assertEquals("/en/w/api.php", server.takeRequest().url.encodedPath)
         assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
 
@@ -113,21 +116,23 @@ class WikipediaTest {
         assertTrue(places.none { it.wikidata in setOf("Q1741", "Q7805982", "Q7510505") })
     }
 
+    /** A place of the German wiki whose Wikidata item links an English article too. */
+    private val haasHaus = Poi(
+        id = "wikipedia:de:1146225",
+        category = Category.Notable,
+        position = LatLon(48.208, 16.371),
+        attribution = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0", link = "https://de.wikipedia.org/wiki/Haas-Haus"),
+        name = "Haas-Haus",
+        wikidata = "Q697572",
+        article = Article("de", "Haas-Haus"),
+    )
+
     @Test
     fun detailsInTheAppLanguageComeFromTheArticleWikidataLinksTheItemTo() = runTest {
         server.enqueue(ok(fixture("wikipedia/sitelinks_haas.json")))
         server.enqueue(ok(fixture("wikipedia/details_haas_en.json")))
-        val poi = Poi(
-            id = "wikipedia:de:1146225",
-            category = Category.Notable,
-            position = LatLon(48.208, 16.371),
-            attribution = Attribution(SourceKind.Wikipedia, "CC BY-SA 4.0", link = "https://de.wikipedia.org/wiki/Haas-Haus"),
-            name = "Haas-Haus",
-            wikidata = "Q697572",
-            article = Article("de", "Haas-Haus"),
-        )
         val wikidata = server.url("/wikidata/w/api.php").toString()
-        val complete = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de")).poi
+        val complete = WikipediaDetails(client, api(), wikidataUrl = wikidata, pacer = WikimediaPacer()).complete(haasHaus, listOf("en", "de")).poi
 
         val links = server.takeRequest().url
         assertEquals("/wikidata/w/api.php", links.encodedPath)
@@ -164,7 +169,7 @@ class WikipediaTest {
         assertTrue(clamped.east - clamped.west < 0.14)
 
         server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
-        val error = runCatching { WikipediaPoiSource(client, api()).fetch(big, listOf("de")) }.exceptionOrNull()
+        val error = runCatching { WikipediaPoiSource(client, api(), pacer = WikimediaPacer()).fetch(big, listOf("de")) }.exceptionOrNull()
         assertTrue(error.toString(), error is SourceUnavailableException && "toobig" in error.message.orEmpty())
     }
 
@@ -180,7 +185,7 @@ class WikipediaTest {
             article = Article("de", "Virgilkapelle"),
             image = Image(url = "https://thumb.example/virgil.jpg", file = "Virgilkapelle_bwmarchitekten_05.jpg"),
         )
-        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en")).poi
+        val complete = WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(poi, listOf("de", "en")).poi
 
         val url = server.takeRequest().url
         assertEquals("/de/w/api.php", url.encodedPath)
@@ -218,7 +223,7 @@ class WikipediaTest {
                     """"Artist":{"value":"Wren"}}}]}]}}""",
             ),
         )
-        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons).complete(bundle, listOf("de", "en"))
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons, pacer = WikimediaPacer()).complete(bundle, listOf("de", "en"))
 
         // One request, to Commons, for the picture: no article, no Wikidata item per member.
         assertEquals(1, server.requestCount)
@@ -231,7 +236,7 @@ class WikipediaTest {
 
         // Without a picture there is nothing to ask.
         val bare = bundle.copy(image = null)
-        assertEquals(Details(bare), WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons).complete(bare, listOf("de")))
+        assertEquals(Details(bare), WikipediaDetails(client, api(), wikidataUrl = wikidata, commonsUrl = commons, pacer = WikimediaPacer()).complete(bare, listOf("de")))
         assertEquals(1, server.requestCount)
     }
 
@@ -244,7 +249,7 @@ class WikipediaTest {
             attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
             text = Text("A statue."),
         )
-        assertEquals(Details(poi), WikipediaDetails(client, api()).complete(poi, listOf("de", "en")))
+        assertEquals(Details(poi), WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(poi, listOf("de", "en")))
         assertEquals(0, server.requestCount)
     }
 
@@ -266,7 +271,7 @@ class WikipediaTest {
     fun anApiErrorOnTheDetailsPathIsAnError() = runTest {
         // A real MediaWiki error answer (HTTP 200, `error` object); any query can get one.
         server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
-        val error = runCatching { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }.exceptionOrNull()
+        val error = runCatching { WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(virgilkapelle, listOf("de", "en")) }.exceptionOrNull()
         assertTrue(error.toString(), error is SourceUnavailableException && "toobig" in error.message.orEmpty())
     }
 
@@ -275,7 +280,7 @@ class WikipediaTest {
         server.enqueue(ok(fixture("wikipedia/geosearch_toobig_de.json")))
         val photo = virgilkapelle.copy(article = null, image = Image(url = "https://thumb.example/v.jpg", file = "Virgilkapelle_bwmarchitekten_05.jpg"))
         val commons = server.url("/commons/w/api.php").toString()
-        val error = runCatching { WikipediaDetails(client, api(), commonsUrl = commons).complete(photo, listOf("de")) }.exceptionOrNull()
+        val error = runCatching { WikipediaDetails(client, api(), commonsUrl = commons, pacer = WikimediaPacer()).complete(photo, listOf("de")) }.exceptionOrNull()
         assertTrue(error.toString(), error is SourceUnavailableException)
         assertEquals("/commons/w/api.php", server.takeRequest().url.encodedPath)
     }
@@ -285,11 +290,11 @@ class WikipediaTest {
         val html = "<html><body>Service Unavailable</body></html>"
         server.enqueue(ok(html))
         assertThrows(SourceUnavailableException::class.java) {
-            kotlinx.coroutines.runBlocking { WikipediaPoiSource(client, api()).fetch(box, listOf("de")) }
+            kotlinx.coroutines.runBlocking { WikipediaPoiSource(client, api(), pacer = WikimediaPacer()).fetch(box, listOf("de")) }
         }
         server.enqueue(ok(html))
         assertThrows(SourceUnavailableException::class.java) {
-            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }
+            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(virgilkapelle, listOf("de", "en")) }
         }
     }
 
@@ -300,7 +305,7 @@ class WikipediaTest {
         server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
         val poi = virgilkapelle.copy(wikidata = "Q1516408")
         val wikidata = server.url("/wikidata/w/api.php").toString()
-        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(poi, listOf("en", "de"))
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, pacer = WikimediaPacer()).complete(poi, listOf("en", "de"))
         assertEquals("/wikidata/w/api.php", server.takeRequest().url.encodedPath)
         assertEquals("/de/w/api.php", server.takeRequest().url.encodedPath)
         // Shown, but not an answer worth keeping.
@@ -313,7 +318,7 @@ class WikipediaTest {
         server.enqueue(ok("""{"entities":{"Q1516408":{"type":"item","id":"Q1516408"}}}"""))
         server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
         val wikidata = server.url("/wikidata/w/api.php").toString()
-        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+        val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, pacer = WikimediaPacer()).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
         assertTrue(details.final)
         assertEquals("de", details.poi.text?.language)
     }
@@ -323,11 +328,11 @@ class WikipediaTest {
         // A captive portal or proxy may answer 200 with `{}`; a titles query always has `query.pages`.
         server.enqueue(ok("{}"))
         assertThrows(SourceUnavailableException::class.java) {
-            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api()).complete(virgilkapelle, listOf("de", "en")) }
+            kotlinx.coroutines.runBlocking { WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(virgilkapelle, listOf("de", "en")) }
         }
         // GeoSearch leaves `query` out when nothing is there.
         server.enqueue(ok("{}"))
-        assertTrue(WikipediaPoiSource(client, api()).fetch(box, listOf("de")).places.isEmpty())
+        assertTrue(WikipediaPoiSource(client, api(), pacer = WikimediaPacer()).fetch(box, listOf("de")).places.isEmpty())
     }
 
     @Test
@@ -336,7 +341,7 @@ class WikipediaTest {
         for (empty in listOf("{}", "[]")) {
             server.enqueue(ok("""{"entities":{"Q1516408":{"type":"item","id":"Q1516408","sitelinks":$empty}}}"""))
             server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
-            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, pacer = WikimediaPacer()).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
             assertTrue(empty, details.final)
             assertEquals(empty, "de", details.poi.text?.language)
         }
@@ -355,7 +360,7 @@ class WikipediaTest {
             name = "Stephansdom",
             article = Article("de", "Wiener Stephansdom"),
         )
-        val complete = WikipediaDetails(client, api()).complete(poi, listOf("de", "en")).poi
+        val complete = WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(poi, listOf("de", "en")).poi
 
         val url = server.takeRequest().url
         assertEquals("1", url.queryParameter("redirects"))
@@ -385,7 +390,7 @@ class WikipediaTest {
             {"fromencoded":true,"from":"Mo%CC%88lker_Bastei","to":"M\u00f6lker_Bastei"},
             {"from":"M\u00f6lker_Bastei","to":"$nfc"}],
             "pages":[{"pageid":1,"ns":0,"title":"$nfc","extract":"Die Bastei.","fullurl":"https://de.wikipedia.org/wiki/M%C3%B6lker_Bastei"}]}}"""))
-        val complete = WikipediaDetails(client, api()).complete(article(nfd), listOf("de")).poi
+        val complete = WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(article(nfd), listOf("de")).poi
         assertEquals(nfc, server.takeRequest().url.queryParameter("titles"))
         assertEquals("Die Bastei.", complete.text?.value)
     }
@@ -393,7 +398,7 @@ class WikipediaTest {
     @Test
     fun theOnlyArticlePageIsTheOneAskedForWhateverTheTitleChanges() = runTest {
         server.enqueue(ok("""{"query":{"normalized":[{"from":"x","to":"y"}],"pages":[{"pageid":1,"ns":0,"title":"Elsewhere","extract":"Text."}]}}"""))
-        assertEquals("Text.", WikipediaDetails(client, api()).complete(article("Bastei"), listOf("de")).poi.text?.value)
+        assertEquals("Text.", WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(article("Bastei"), listOf("de")).poi.text?.value)
     }
 
     @Test
@@ -403,7 +408,7 @@ class WikipediaTest {
             "redirects":[{"from":"Wiener Stephansdom","to":"Stephansdom"}],
             "pages":[{"pageid":2,"ns":0,"title":"Stephansdom","extract":"Der Dom."},
                      {"pageid":3,"ns":0,"title":"Other","extract":"Not this."}]}}"""))
-        assertEquals("Der Dom.", WikipediaDetails(client, api()).complete(article("Wiener_Stephansdom"), listOf("de")).poi.text?.value)
+        assertEquals("Der Dom.", WikipediaDetails(client, api(), pacer = WikimediaPacer()).complete(article("Wiener_Stephansdom"), listOf("de")).poi.text?.value)
     }
 
     @Test
@@ -413,14 +418,14 @@ class WikipediaTest {
         for (body in listOf("{}", """{"entities":{}}""")) {
             server.enqueue(ok(body))
             server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
-            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
+            val details = WikipediaDetails(client, api(), wikidataUrl = wikidata, pacer = WikimediaPacer()).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de"))
             assertFalse(body, details.final)
             assertEquals(body, "de", details.poi.text?.language)
         }
         // A missing item is an answer.
         server.enqueue(ok("""{"entities":{"Q1516408":{"id":"Q1516408","missing":""}}}"""))
         server.enqueue(ok(fixture("wikipedia/details_virgilkapelle_de.json")))
-        assertTrue(WikipediaDetails(client, api(), wikidataUrl = wikidata).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de")).final)
+        assertTrue(WikipediaDetails(client, api(), wikidataUrl = wikidata, pacer = WikimediaPacer()).complete(virgilkapelle.copy(wikidata = "Q1516408"), listOf("en", "de")).final)
     }
 
     @Test
@@ -475,7 +480,7 @@ class WikipediaTest {
     fun theWikisAreAskedOneAtATimeInTheirOrder() = runTest {
         val dispatcher = byWiki("de" to fixture("wikipedia/geosearch_stephansplatz_de.json"), "en" to empty, "fr" to empty, millis = 100)
         server.dispatcher = dispatcher
-        val places = WikipediaPoiSource(client, api()).fetch(box, listOf("de", "fr", "en")).places
+        val places = WikipediaPoiSource(client, api(), pacer = WikimediaPacer()).fetch(box, listOf("de", "fr", "en")).places
         // Wikimedia's robot policy: one action API request at a time for a client that does not log in.
         assertEquals(listOf("de", "fr", "en"), dispatcher.asked)
         assertEquals(1, dispatcher.most.get())
@@ -499,9 +504,31 @@ class WikipediaTest {
     }
 
     @Test
+    fun theWikidataLookupWaitsForItsTurn() = runBlocking {
+        server.enqueue(ok(fixture("wikipedia/sitelinks_haas.json")))
+        server.enqueue(ok(fixture("wikipedia/details_haas_en.json")))
+        val pacer = WikimediaPacer()
+        val details = WikipediaDetails(client, api(), wikidataUrl = server.url("/wikidata/w/api.php").toString(), pacer = pacer)
+        // Another request of the app holds the turn for half a second and notes what reaches the server meanwhile.
+        val holding = CompletableDeferred<Unit>()
+        val held = async(Dispatchers.Default) {
+            pacer.run {
+                holding.complete(Unit)
+                HttpResult(200, server.takeRequest(500, TimeUnit.MILLISECONDS)?.url?.encodedPath.orEmpty())
+            }
+        }
+        holding.await()
+        val complete = async(Dispatchers.Default) { details.complete(haasHaus, listOf("en", "de")) }
+        assertEquals("asked while another request had the turn", "", held.await().body)
+        assertEquals(Article("en", "Haas House"), complete.await().poi.article)
+        assertEquals("/wikidata/w/api.php", server.takeRequest().url.encodedPath)
+        assertEquals("/en/w/api.php", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
     fun aBusyWikiMakesTheSearchFailAsBusy() = runTest {
         server.dispatcher = byWiki("de" to empty, "en" to empty, codes = mapOf("en" to 429))
-        val failure = runCatching { WikipediaPoiSource(client, api()).fetch(box, listOf("de", "en")) }.exceptionOrNull()
+        val failure = runCatching { WikipediaPoiSource(client, api(), pacer = WikimediaPacer()).fetch(box, listOf("de", "en")) }.exceptionOrNull()
         // A later wiki that is busy says so: the cache's back-off starts.
         assertTrue("$failure", failure is SourceUnavailableException && failure.serverBusy)
     }
