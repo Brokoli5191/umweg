@@ -46,6 +46,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
@@ -418,12 +419,13 @@ class WalkMapButtonsTest {
 
     /**
      * The card's title's readable start, in px: its first three letters and the ellipsis after
-     * them, in the style and at the size the card gives it.
+     * them, in the style and at the size the card gives it: the letters as the title sets them, the
+     * ellipsis in the title's style, as the text stack makes room for it.
      */
     private fun titleStart(): Float {
         val input = layoutOf(titleNode()).layoutInput
         return TextMeasurer(input.fontFamilyResolver, input.defaultLocaleList, input.density, input.layoutDirection)
-            .measure(input.text.text.take(3) + ELLIPSIS, input.style, maxLines = 1, softWrap = false).size.width.toFloat()
+            .measure(input.text.subSequence(0, 3) + AnnotatedString(ELLIPSIS), input.style, maxLines = 1, softWrap = false).size.width.toFloat()
     }
 
     /**

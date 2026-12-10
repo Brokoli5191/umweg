@@ -131,6 +131,7 @@ import app.brokoli5191.umweg.core.design.stop.title
 import app.brokoli5191.umweg.core.design.text.DataText
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
+import app.brokoli5191.umweg.core.design.text.rememberDataText
 import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.design.R as DesignR
@@ -980,21 +981,25 @@ private fun PassingCard(stop: Poi, placed: () -> Boolean, onClick: () -> Unit, m
 
 /**
  * How wide the passing card's title has to be to show a readable start: its first
- * [TitleStartLetters] letters and the ellipsis after them, lowercase as [HandTitle] writes it, in
- * [style]; a title no longer than that, whole. Narrower, it shows a letter or two, or the ellipsis
- * alone. In px.
+ * [TitleStartLetters] letters and the ellipsis after them, lowercase and set as [HandTitle] draws
+ * them in [style]; a title no longer than that, whole. Narrower, it shows a letter or two, or the
+ * ellipsis alone. In px. Internal for tests.
  */
 @Composable
-private fun rememberTitleStart(title: String, style: TextStyle): Int {
+internal fun rememberTitleStart(title: String, style: TextStyle): Int {
     val measurer = rememberTextMeasurer()
     val locale = rememberUiLocale()
-    return remember(title, style, locale, measurer) {
-        val lowercase = title.lowercase(locale)
+    val lowercase = remember(title, locale) { title.lowercase(locale) }
+    // As HandTitle sets the title (DataText): letters the hand font lacks, a Greek name's, at the fallback font's own size.
+    val text = rememberDataText(lowercase, style)
+    return remember(text, style, locale, measurer) {
         // Letters as a reader counts them, a base letter with its marks as one.
-        val letters = BreakIterator.getCharacterInstance(locale).apply { setText(lowercase) }
+        val letters = BreakIterator.getCharacterInstance(locale).apply { setText(text.text) }
         var end = 0
         repeat(TitleStartLetters) { letters.next().let { if (it != BreakIterator.DONE) end = it } }
-        val start = if (end < lowercase.length) lowercase.substring(0, end) + ELLIPSIS else lowercase
+        // The letters as the whole title sets them, and the ellipsis in the title's own style: the text stack makes room for
+        // an ellipsis in the style of the text it ends, whatever size the letters before it are set at.
+        val start = if (end < text.length) text.subSequence(0, end) + AnnotatedString(ELLIPSIS) else text
         measurer.measure(start, style, maxLines = 1, softWrap = false).size.width
     }
 }
