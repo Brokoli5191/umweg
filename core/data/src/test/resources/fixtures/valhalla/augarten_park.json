@@ -1,0 +1,12 @@
+{
+ "about": "The ground of the park the night walk in valhalla_route_augarten*.json runs through, as the app reads it from Overpass: its outline (polyline, precision 6) and its opening hours.",
+ "source": "maps.mail.ru",
+ "osmBase": "2026-12-08T04:21:51Z",
+ "license": "ODbL, (c) OpenStreetMap contributors",
+ "id": "osm:way/8044066",
+ "name": "Augarten",
+ "opening_hours": "Nov-Feb 07:00-17:30; Mar 07:00-19:00; Apr,Aug-Sep 06:30-20:00; May-Jul 06:30-21:00; Oct 06:30-19:00",
+ "outlines": [
+  "yqn~zAskff^{L|\\QS}@dCSSaDtI_LsLi@m@kgA}jAwY{tAyv@whDyF}Vg@yBbImF|Oug@vd@uyAxh@qcBnpAs~@b^iWjl@qb@x@nDr@?h@AjDiCzSd]~NxVxFnJhZrIrOlEpYjITHb@LfThGrWpHzVxHfu@pSjT`Gn@AfCF`KPnLLt@oHNyA~[tJ{BjDDz@iLhL}@~@{ExEqZdYc^nj@qL~P{ApBg@n@k@z@mMfReLzPaVd^uB~DKMcCtDDb@kAfBeA|AYCkFfKWa@cEnFyJhNnA`C`@t@Xj@vAlCaS`Z_^vh@cOrTs\\dg@qBtCy@nAiNtSkb@ln@{FpIsQla@fEhIySjd@HHgA`CcHiHuF_G"
+ ]
+}

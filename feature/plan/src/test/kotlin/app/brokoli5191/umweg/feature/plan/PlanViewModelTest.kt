@@ -853,6 +853,65 @@ class PlanViewModelTest {
         assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
     }
 
+    /** A park across the direct walk from [Here] to [There], 107 m of it, closed from nine at night. */
+    private fun crossedPark() = poi("osm:crossed", Category.Park, LatLon(48.2051, 16.3749), name = "Crossed").copy(
+        park = ParkArea(
+            listOf(Polyline.encode(listOf(LatLon(48.2046, 16.3744), LatLon(48.2046, 16.3754), LatLon(48.2056, 16.3754), LatLon(48.2056, 16.3744), LatLon(48.2046, 16.3744)))),
+            "Mo-Su 06:00-21:00",
+        ),
+    )
+
+    /**
+     * At night the direct walk keeps out of a closed park across it: the router is asked once
+     * more, and once only, whatever the slider does, and the walk handed on keeps the park's
+     * ground for a walk planned again on the way.
+     */
+    @Test
+    fun atNightTheDirectWalkGoesAroundAClosedPark() = runTest(dispatcher) {
+        router.answer = ::walked
+        val around = route(listOf(Here, LatLon(48.205, 16.372), There), seconds = 1_400.0, meters = 1_750.0)
+        router.around = { _, _ -> around }
+        val park = crossedPark()
+        places.places = listOf(park)
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+
+        assertEquals(listOf(listOf(Here, There), listOf(Here, There)), router.requests.map { r -> r.map { it.position } })
+        assertEquals(listOf(emptyList(), park.park!!.rings), router.avoided)
+        val ready = vm.state.value.route as RouteState.Ready
+        assertEquals(around.path, ready.route.path)
+        assertEquals(1_400.0, ready.baselineSeconds, 0.0)
+        assertEquals(listOf(park.park), vm.walk?.closed)
+
+        vm.onDetourChange(4)
+        advanceUntilIdle()
+        vm.onDetourChange(0)
+        advanceUntilIdle()
+        assertEquals(1, router.avoided.count { it.isNotEmpty() })
+        assertEquals(around.path, (vm.state.value.route as RouteState.Ready).route.path)
+    }
+
+    /** By day the park is open: nothing more is asked. Where the router finds no way around, the direct walk stays, asked for once. */
+    @Test
+    fun byDayOrWithoutAWayAroundTheDirectWalkStays() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(crossedPark())
+        planned(viewModel())
+        assertTrue(router.avoided.all { it.isEmpty() })
+
+        router.requests.clear()
+        router.avoided.clear()
+        router.around = { _, _ -> throw RoutingException(RoutingException.Reason.NoRoute, "no way around") }
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf(Here, There), (vm.state.value.route as RouteState.Ready).route.path)
+        vm.onDetourChange(4)
+        advanceUntilIdle()
+        assertEquals(1, router.avoided.count { it.isNotEmpty() })
+    }
+
     /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
     @Test
     fun withParksSwitchedOffAHistoricParkIsVisitedWhereItsPlaceIs() = runTest(dispatcher) {

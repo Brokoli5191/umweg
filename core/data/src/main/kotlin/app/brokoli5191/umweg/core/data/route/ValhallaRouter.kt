@@ -19,6 +19,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -46,9 +50,15 @@ class ValhallaRouter(
     private val endpoint: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegment("route").build()
     private val throttle = Throttle(minInterval)
 
-    override suspend fun route(waypoints: List<Waypoint>): Route {
+    override suspend fun route(waypoints: List<Waypoint>): Route = route(waypoints, emptyList())
+
+    /**
+     * The walk through [waypoints] on no way that crosses or lies inside one of the rings of
+     * [avoid], sent as `exclude_polygons`, each point as `[lon, lat]` (docs/DATA_SOURCES.md).
+     */
+    override suspend fun route(waypoints: List<Waypoint>, avoid: List<List<LatLon>>): Route {
         require(waypoints.size >= 2) { "a route needs a start and a destination" }
-        val body = ValhallaRequest(
+        val request = ValhallaRequest(
             locations = waypoints.mapIndexed { i, w ->
                 val inner = i != 0 && i != waypoints.lastIndex
                 // "via": no leg, no arrival, but a U-turn is allowed, so a stop at the end of a
@@ -58,12 +68,14 @@ class ValhallaRouter(
             language = language(),
             costingOptions = ValhallaCostingOptions(pedestrian = costing),
         )
-        val request = Request.Builder()
+        val fields = json.encodeToJsonElement(ValhallaRequest.serializer(), request).jsonObject
+        val body = if (avoid.isEmpty()) fields else JsonObject(fields + (EXCLUDE_POLYGONS to avoid.toJson()))
+        val call = Request.Builder()
             .url(endpoint)
-            .post(json.encodeToString(ValhallaRequest.serializer(), body).toRequestBody(JSON_TYPE))
+            .post(body.toString().toRequestBody(JSON_TYPE))
             .build()
         val result = try {
-            throttle.run { client.fetch(request) }
+            throttle.run { client.fetch(call) }
         } catch (e: IOException) {
             throw RoutingException(Reason.Unavailable, "Valhalla could not be reached", e)
         }
@@ -79,8 +91,13 @@ class ValhallaRouter(
 
     private companion object {
         val JSON_TYPE = "application/json".toMediaType()
+        const val EXCLUDE_POLYGONS = "exclude_polygons"
     }
 }
+
+/** Rings as Valhalla reads them: an array of rings, each an array of `[lon, lat]` points. */
+private fun List<List<LatLon>>.toJson(): JsonArray =
+    JsonArray(map { ring -> JsonArray(ring.map { JsonArray(listOf(JsonPrimitive(it.lon), JsonPrimitive(it.lat))) }) })
 
 private val json = Json {
     ignoreUnknownKeys = true

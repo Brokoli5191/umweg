@@ -4,6 +4,10 @@ import app.brokoli5191.umweg.core.data.fixture
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
+import app.brokoli5191.umweg.core.wander.plan.keepingOutOf
+import app.brokoli5191.umweg.core.wander.plan.mayBeClosed
+import app.brokoli5191.umweg.core.wander.plan.ringsToAvoid
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.route.ManeuverKind
 import app.brokoli5191.umweg.core.wander.route.RoutingException
 import app.brokoli5191.umweg.core.wander.route.Waypoint
@@ -18,8 +22,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
+import java.time.LocalDateTime
+import java.time.ZoneId
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -144,6 +151,70 @@ class ValhallaRouterTest {
         val body = """{"error_code":499,"error":"Unknown: leg_shape_index not set for intermediate location","status_code":500,"status":"Internal Server Error"}"""
         server.enqueue(MockResponse.Builder().code(500).body(body).build())
         assertEquals(RoutingException.Reason.NoRoute, routingFailure().reason)
+    }
+
+    /** Rings to keep out of go as `exclude_polygons`, each point as `[lon, lat]`; a plain walk sends none. */
+    @Test
+    fun ringsToKeepOutOfAreSentAsExcludePolygons() = runTest {
+        repeat(2) { server.enqueue(MockResponse.Builder().code(200).body(fixture("valhalla/valhalla_route_de.json")).build()) }
+        val ring = listOf(LatLon(48.2, 16.35), LatLon(48.2, 16.36), LatLon(48.21, 16.36), LatLon(48.2, 16.35))
+        router.route(listOf(Waypoint(start), Waypoint(destination)), avoid = listOf(ring))
+        router.route(listOf(Waypoint(start), Waypoint(destination)))
+
+        val around = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals(
+            listOf(listOf(listOf(16.35, 48.2), listOf(16.36, 48.2), listOf(16.36, 48.21), listOf(16.35, 48.2))),
+            around.getValue("exclude_polygons").jsonArray.map { r -> r.jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } } },
+        )
+        assertEquals("pedestrian", around.string("costing"))
+        assertEquals(2, around.getValue("locations").jsonArray.size)
+        val plain = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertFalse("exclude_polygons" in plain)
+    }
+
+    /**
+     * The Augarten at night, recorded on the FOSSGIS server on 2026-12-08: the direct walk from
+     * Karmeliterplatz to Wallensteinplatz runs 891 m through the park, which its opening hours
+     * close at 17:30 from November to February. Asked once more with the park's ring, as the app
+     * sends it, Valhalla keeps the walk out of it, and it is 39 m shorter.
+     */
+    @Test
+    fun atNightTheWalkKeepsOutOfTheAugarten() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body(fixture("valhalla/valhalla_route_augarten.json")).build())
+        server.enqueue(MockResponse.Builder().code(200).body(fixture("valhalla/valhalla_route_augarten_around.json")).build())
+        val recorded = Json.parseToJsonElement(fixture("valhalla/augarten_park.json")).jsonObject
+        val park = ParkArea(recorded.getValue("outlines").jsonArray.map { it.jsonPrimitive.content }, recorded.string("opening_hours"))
+        val night = LocalDateTime.of(2026, 12, 8, 23, 30).atZone(ZoneId.of("Europe/Vienna"))
+        assertTrue(park.mayBeClosed(night, night.plusMinutes(60)))
+        assertFalse(park.mayBeClosed(night.withHour(12), night.withHour(13)))
+        val direct = listOf(Waypoint(LatLon(48.21582, 16.37979)), Waypoint(LatLon(48.22963, 16.37129)))
+
+        val walked = router.route(direct)
+        val kept = router.keepingOutOf(listOf(park), direct, walked)
+
+        assertEquals(2, server.requestCount)
+        assertFalse("exclude_polygons" in Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject)
+        val ring = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject.getValue("exclude_polygons").jsonArray.single().jsonArray
+        // The park's 89 points less those that only cut off corners of it, the first one again at the end.
+        assertEquals(28, ring.size)
+        assertEquals(listOf(16.371402, 48.226093), ring.first().jsonArray.map { it.jsonPrimitive.double })
+        assertEquals(ring.first(), ring.last())
+        assertTrue(ringsToAvoid(walked, listOf(park), direct).isNotEmpty())
+        assertEquals(emptyList<List<LatLon>>(), ringsToAvoid(kept, listOf(park), direct))
+        assertEquals(2_029.0, walked.lengthMeters, 0.5)
+        assertEquals(1_990.0, kept.lengthMeters, 0.5)
+    }
+
+    /** The answers of the FOSSGIS server to rings over its limits (docs/DATA_SOURCES.md): the walk without them stays. */
+    @Test
+    fun ringsOverTheServersLimitsAreUnavailable() {
+        for (answer in listOf(
+            """{"error_code":167,"error":"Exceeded maximum circumference for exclude_polygons: 10000 meters","status_code":400,"status":"Bad Request"}""",
+            """{"error_code":176,"error":"Exceeded maximum number of vertices for exclude_polygons: 100","status_code":400,"status":"Bad Request"}""",
+        )) {
+            server.enqueue(MockResponse.Builder().code(400).body(answer).build())
+            assertEquals(RoutingException.Reason.Unavailable, routingFailure().reason)
+        }
     }
 
     @Test

@@ -5,6 +5,7 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.geo.locate
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.isStone
 import app.brokoli5191.umweg.core.wander.route.Route
@@ -44,6 +45,9 @@ class WanderPlanner(private val router: Router) {
      *
      * @param score how much a place is worth a detour (see `Scoring`).
      * @param circuity how much longer streets are than straight lines here.
+     * @param closed the grounds of the parks that may be closed while the walk takes at its
+     *   longest: the walk through the stops keeps out of them where the router can
+     *   ([keepingOutOf]). The caller keeps [baseline] out of them.
      * @throws RoutingException if the router cannot be reached ([RoutingException.Reason.Unavailable]);
      *   a walk the router cannot find through the stops loses stops instead.
      */
@@ -55,6 +59,7 @@ class WanderPlanner(private val router: Router) {
         candidates: List<Candidate>,
         score: (Poi) -> Double,
         circuity: Double = Corridor.CIRCUITY,
+        closed: List<ParkArea> = emptyList(),
     ): WanderPlan {
         if (detour <= 0.0) return onTheWay(baseline, candidates, score, start, end)
         // Time and distance budgets at the baseline's own speed.
@@ -115,13 +120,16 @@ class WanderPlanner(private val router: Router) {
                 }
             }
         }
-        return WanderPlan(route, located(route, visits.map { it.candidate }), baseline)
+        // Out of the parks that may be closed, if the walk leads through one and the router finds a way around.
+        val kept = router.keepingOutOf(closed, waypoints(start, visits, end), route)
+        return WanderPlan(kept, located(kept, visits.map { it.candidate }), baseline)
     }
 
     /**
      * The walk on from [from], off the planned route, to [end] through the [stops] still ahead
      * (docs/SPEC.md, flow C): they stay as long as the walk fits the [detour] measured from
-     * here, otherwise the worst goes, as in [plan].
+     * here, otherwise the worst goes, as in [plan]. The direct walk and the walk through the
+     * stops keep out of the [closed] parks, as in [plan].
      *
      * @throws RoutingException if the router finds no direct walk from here or cannot be reached.
      */
@@ -132,14 +140,17 @@ class WanderPlanner(private val router: Router) {
         detour: Double,
         score: (Poi) -> Double,
         circuity: Double = Corridor.CIRCUITY,
+        closed: List<ParkArea> = emptyList(),
     ): WanderPlan {
-        val baseline = router.route(listOf(Waypoint(from), Waypoint(end)))
+        val direct = listOf(Waypoint(from), Waypoint(end))
+        val baseline = router.keepingOutOf(closed, direct, router.route(direct))
         if (detour <= 0.0 || stops.isEmpty()) return onTheWay(baseline, stops, score, start = null, end = null)
         val estimator = Estimator(from, end, baseline.lengthMeters, circuity)
         val ahead = order(stops.map { Visit(it) }, from, end, estimator)
         val (route, visits) = fit(from, end, ahead, baseline.durationSeconds * (1 + detour), baseline.lengthMeters * (1 + detour), estimator, score, mutableSetOf())
             ?: return onTheWay(baseline, stops, score, start = null, end = null)
-        return WanderPlan(route, located(route, visits.map { it.candidate }), baseline)
+        val kept = router.keepingOutOf(closed, waypoints(from, visits, end), route)
+        return WanderPlan(kept, located(kept, visits.map { it.candidate }), baseline)
     }
 
     /**
@@ -205,12 +216,20 @@ class WanderPlanner(private val router: Router) {
         return Candidate(candidate.poi.copy(position = deepest.position))
     }
 
+    /** The walk through [visits], or null if the router finds none. */
+    private suspend fun walk(start: LatLon, visits: List<Visit>, end: LatLon): Route? = try {
+        router.route(waypoints(start, visits, end))
+    } catch (e: RoutingException) {
+        if (e.reason == RoutingException.Reason.Unavailable) throw e
+        null
+    }
+
     /**
-     * The walk through [visits], or null if the router finds none. A point within
+     * The points the router is asked to walk through for [visits]. A point within
      * [SAME_SPOT_METERS] of the waypoint before it is passed there anyway, so it is not sent:
      * Valhalla failed on two stops less than a metre apart (docs/DATA_SOURCES.md).
      */
-    private suspend fun walk(start: LatLon, visits: List<Visit>, end: LatLon): Route? {
+    private fun waypoints(start: LatLon, visits: List<Visit>, end: LatLon): List<Waypoint> {
         val waypoints = mutableListOf(Waypoint(start))
         fun pass(point: LatLon) {
             if (waypoints.last().position.distanceTo(point) > SAME_SPOT_METERS) waypoints += Waypoint(point, passThrough = true)
@@ -221,12 +240,7 @@ class WanderPlanner(private val router: Router) {
         }
         if (waypoints.size > 1 && waypoints.last().position.distanceTo(end) <= SAME_SPOT_METERS) waypoints.removeAt(waypoints.lastIndex)
         waypoints += Waypoint(end)
-        return try {
-            router.route(waypoints)
-        } catch (e: RoutingException) {
-            if (e.reason == RoutingException.Reason.Unavailable) throw e
-            null
-        }
+        return waypoints
     }
 
     companion object {

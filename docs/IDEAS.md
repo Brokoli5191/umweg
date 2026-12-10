@@ -159,14 +159,6 @@ the owner decides.
   the position while the destination is typed would bring walks that start where one stands
   close to that, at the cost of a download each time the app opens somewhere it has not been in
   the last seven days. The harness flatters this as the entry above says.
-- **Parks at night.** Since 1.2.0 walks lean towards footways, and so into parks, also when a
-  park is closed. Valhalla does not read `opening_hours`, and it obeys `access:conditional` only
-  for a request with a `date_time`: asked for 23:30, it still sent a walk 46 % through the
-  Augarten (2026-12-07), which its `opening_hours` in OSM close at 17:30 from November to
-  February. The planner keeps its stops out of a park that may be closed (docs/SPEC.md,
-  section 5), and the places query brings the park's outline: a park closed at the time of the
-  walk could also go to Valhalla as an `exclude_polygons` ring, so that the way between two
-  stops keeps out of it too.
 - **Opening hours with holidays and the sun.** 4 of the 23 named parks with `opening_hours` around
   the recorded walks (2026-12-08) use `PH` or `sunset`, which the app does not read, so they are
   never stops. A list of public holidays in the city pack, and sunrise and sunset worked out

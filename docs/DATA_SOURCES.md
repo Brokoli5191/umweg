@@ -94,10 +94,36 @@ gets no request from the app until that time has passed (at most an hour;
   as fast as before and long or multi-stop ones 0.05 s slower on average (at most 0.12 s).
   As each request waits a second from the answer to the one before, every slower answer adds
   its extra time to the plan.
-  Valhalla does not read `opening_hours`, so a walk can lead through a park that is closed at
-  the time. The planner keeps its stops out of a park that may be closed (docs/SPEC.md,
-  section 5), but the walk between two stops can still cross one (docs/IDEAS.md, "Parks at
-  night").
+  Valhalla does not read `opening_hours`, and it obeys `access:conditional` only for a request
+  with a `date_time`: asked for 23:30, it still sent a walk 46 % through the Augarten
+  (2026-12-07), which its `opening_hours` close at 17:30 from November to February. The planner
+  keeps its stops out of a park that may be closed (docs/SPEC.md, section 5), and a walk that
+  still runs through one is asked for again around it (next point).
+- A walk, the direct one or the one through the stops, that runs more than 10 m through a park
+  that may be closed while it is walked is asked for once more with the park's outer ring in
+  `exclude_polygons` (`keepingOutOf`). Of the 15 walks above, one grazed a park for 3.5 m, and
+  the shortest way through one ran 21 m in it. Valhalla 3.9.3-abbd278 (`src/worker.cc`,
+  `src/loki/polygon_search.cc` and the API reference) takes rings of `[lon, lat]` points,
+  closes an open ring, and leaves out every way that crosses a ring or lies inside one. The
+  FOSSGIS instance allows 100 points over all rings of a request, each ring's closing point
+  counted, and 10,000 m of perimeter. More is HTTP 400 with error 176 ("Exceeded maximum number
+  of vertices for exclude_polygons: 100") or 167 ("Exceeded maximum circumference for
+  exclude_polygons: 10000 meters"), both seen on 2026-12-08. So a ring goes with fewer points:
+  a point is left out only where that cuts a corner off the park by at most 10 m, so the ring
+  never takes in the pavement beside it (the Augarten's 89 points become 28). The parks the
+  walk runs through longest go first, as many as fit 100 points and 9,900 m (Valhalla measures
+  on a slightly larger earth). A ring that holds a waypoint is left out. Where the request
+  fails or finds no walk, the first walk stays. The direct walk is asked for around a park once
+  per plan, not again when the slider moves, and a walk planned again on the way keeps out of
+  the parks found closed for the plan.
+  Recorded on 2026-12-08 (`fixtures/valhalla/valhalla_route_augarten*.json`): the direct walk
+  from Karmeliterplatz to Wallensteinplatz runs 891 m (44 %) through the Augarten; with its
+  ring it runs none there, is 39 m shorter, and Valhalla answered in 0.24 s instead of 0.17 s.
+  How often it happens: of the 15 walks above, at 0, 30 and 80 % each, none was asked for again
+  at noon; at 18:00 and 23:30 on a Tuesday in December and at 20:45 in June, only the walk
+  through the Augarten was. In the replay of the recorded walks (180 plans, straight lines
+  between the stops), no plan asked again at noon, and 2 at 18:00 and 23:30 and 1 at 20:45 in
+  June asked again for the walk through the stops.
 - The FOSSGIS instance takes at most 10 locations a request and answers more with HTTP 400,
   error 150 ("Exceeded max locations: 10", seen on 2026-12-04). So a walk has at most 8
   waypoints between start and destination (`WanderPlanner.MAX_WAYPOINTS`). A tree-lined

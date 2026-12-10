@@ -2,9 +2,14 @@ package app.brokoli5191.umweg.core.wander.plan
 
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.lengthMeters
 import app.brokoli5191.umweg.core.wander.poi.OpeningHours
 import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.route.Route
+import app.brokoli5191.umweg.core.wander.route.Router
+import app.brokoli5191.umweg.core.wander.route.RoutingException
+import app.brokoli5191.umweg.core.wander.route.Waypoint
 import java.time.ZonedDateTime
 
 /**
@@ -49,3 +54,78 @@ fun withoutClosedParks(candidates: List<Candidate>, closed: List<Poi>): List<Can
             candidate.ends?.let { (a, b) -> inClosedPark(a) || inClosedPark(b) } == true
     }
 }
+
+/**
+ * A walk that runs less than this far in a park only grazes it: an outline drawn across the
+ * pavement, or a corner cut. Of 15 live walks (docs/DATA_SOURCES.md), one grazed a park for
+ * 3.5 m, and the shortest way through one ran 21 m in it.
+ */
+const val CROSSING_METERS = 10.0
+
+/** How far the ring of a park sent to the router may lie inside its outline ([Parks.shrunk]). */
+const val AVOID_TOLERANCE_METERS = 10.0
+
+/**
+ * The points one request may give its rings to avoid, all rings together, each counted with
+ * its first point again: the limit of Valhalla on the FOSSGIS servers (docs/DATA_SOURCES.md).
+ */
+const val MAX_AVOID_POINTS = 100
+
+/**
+ * The perimeter of all rings of one request, in meters: the FOSSGIS servers take 10,000, and
+ * measure on a slightly larger earth.
+ */
+const val MAX_AVOID_PERIMETER_METERS = 9_900.0
+
+/**
+ * The rings a walk through [waypoints] keeps out of, where [walked] runs through one of the
+ * [closed] parks: the outer rings ([Parks.outer]) it runs in for more than [CROSSING_METERS],
+ * the longest way through first, each with fewer points ([Parks.shrunk]), as many as fit
+ * [MAX_AVOID_POINTS] and [MAX_AVOID_PERIMETER_METERS] together. A ring that holds one of the
+ * [waypoints] is left out: no walk to that point keeps out of it. Empty for a walk that runs
+ * through no such park.
+ */
+fun ringsToAvoid(walked: Route, closed: List<ParkArea>, waypoints: List<Waypoint>): List<List<LatLon>> {
+    if (closed.isEmpty()) return emptyList()
+    val box = BoundingBox.around(walked.path) ?: return emptyList()
+    val through = closed.distinct().flatMap { Parks.outer(it.rings) }
+        .filter { ring -> BoundingBox.around(ring)?.let { it meets box } == true }
+        .filter { ring -> waypoints.none { Parks.contains(listOf(ring), it.position) } }
+        .map { ring -> ring to Parks.metersInside(listOf(ring), walked.path) }
+        .filter { (_, meters) -> meters > CROSSING_METERS }
+        .sortedByDescending { (_, meters) -> meters }
+    val rings = mutableListOf<List<LatLon>>()
+    var points = 0
+    var perimeter = 0.0
+    for ((ring, _) in through) {
+        val shrunk = Parks.shrunk(ring, AVOID_TOLERANCE_METERS)
+        val length = shrunk.lengthMeters()
+        if (points + shrunk.size > MAX_AVOID_POINTS || perimeter + length > MAX_AVOID_PERIMETER_METERS) continue
+        rings += shrunk
+        points += shrunk.size
+        perimeter += length
+    }
+    return rings
+}
+
+/**
+ * [walked], the walk through [waypoints], or where it runs through one of the [closed] parks
+ * ([ringsToAvoid]), the router's walk through the same waypoints around them: one more request,
+ * only for a walk through such a park. Where that request fails or finds no walk, [walked]
+ * stays.
+ */
+suspend fun Router.keepingOutOf(closed: List<ParkArea>, waypoints: List<Waypoint>, walked: Route): Route {
+    val rings = ringsToAvoid(walked, closed, waypoints)
+    return if (rings.isEmpty()) walked else around(waypoints, rings) ?: walked
+}
+
+/** The walk through [waypoints] that keeps out of [rings], or null if the router finds none or fails. */
+suspend fun Router.around(waypoints: List<Waypoint>, rings: List<List<LatLon>>): Route? = try {
+    route(waypoints, rings)
+} catch (_: RoutingException) {
+    null
+}
+
+/** Whether the two boxes share a point. */
+private infix fun BoundingBox.meets(other: BoundingBox): Boolean =
+    south <= other.north && other.south <= north && west <= other.east && other.west <= east
