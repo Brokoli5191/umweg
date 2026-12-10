@@ -72,6 +72,59 @@ gets no request from the app until that time has passed (at most an hour;
   Both add no leg and no arrival maneuver, but `through` also forbids a U-turn at the stop,
   so a place at the end of a dead end could only be reached by a loop or not at all. Checked
   against <https://valhalla.github.io/valhalla/api/route/api-reference/> on 2026-12-04.
+- Every walk asks for two options of the `pedestrian` costing (`PedestrianCosting`):
+  `walkway_factor` 0.7 instead of 1, which makes footways cheaper (`highway=footway` that is
+  neither a sidewalk nor a crossing; `highway=pedestrian` and `highway=path` have uses of their
+  own that the factor does not reach, in `lua/graph.lua` and `src/sif/pedestriancost.cc` of
+  3.9.3-abbd278, the version FOSSGIS runs), and `use_living_streets` 1
+  instead of 0.6, which multiplies the cost of a living street by 0.8 instead of 0.96. The
+  direct walk takes them too, so that the extra minutes of a wander are its stops' alone.
+  Valhalla 3.9.3 has nothing for walkers against a road's class: it weighs a way by its use
+  (footway, sidewalk, living street, alley, track and so on), its sidewalk tags, lighting and
+  slope (`src/sif/pedestriancost.cc`; the options checked against the API reference above on
+  2026-12-07). A sidewalk mapped as its own way (`footway=sidewalk`) counts as a sidewalk, not a
+  footway, and a higher `sidewalk_factor` (1.2) only moved walks onto the main roads' own edges,
+  which are open to walkers too. `use_lit` above 0 makes every way without a `lit` tag cost
+  more, most park paths among them. On 15 walks of 1 to 3 km in Vienna (2026-12-07) the two
+  options took the share inside parks from 2.9 to 7.9 % and the share on the edges of trunk,
+  primary and secondary roads from 17.4 to 7.0 %; the share running alongside such a road,
+  within 30 m, went only from 42.8 to 40.1 %. The walks were 0.8 % shorter on average (at most
+  5.4 % longer) and took 1.4 % more time (at most 10.7 %). A walk through six stops to
+  Schönbrunn went 16 % longer, through the palace gardens. Valhalla answered the short walks
+  as fast as before and long or multi-stop ones 0.05 s slower on average (at most 0.12 s).
+  As each request waits a second from the answer to the one before, every slower answer adds
+  its extra time to the plan.
+  Valhalla does not read `opening_hours`, and it obeys `access:conditional` only for a request
+  with a `date_time`: asked for 23:30, it still sent a walk 46 % through the Augarten
+  (2026-12-07), which its `opening_hours` close at 17:30 from November to February. The planner
+  keeps its stops out of a park that may be closed (docs/SPEC.md, section 5), and a walk that
+  still runs through one is asked for again around it (next point).
+- A walk, the direct one or the one through the stops, that runs more than 10 m through a park
+  that may be closed while it is walked is asked for once more with the park's outer ring in
+  `exclude_polygons` (`keepingOutOf`). Of the 15 walks above, one grazed a park for 3.5 m, and
+  the shortest way through one ran 21 m in it. Valhalla 3.9.3-abbd278 (`src/worker.cc`,
+  `src/loki/polygon_search.cc` and the API reference) takes rings of `[lon, lat]` points,
+  closes an open ring, and leaves out every way that crosses a ring or lies inside one. The
+  FOSSGIS instance allows 100 points over all rings of a request, each ring's closing point
+  counted, and 10,000 m of perimeter. More is HTTP 400 with error 176 ("Exceeded maximum number
+  of vertices for exclude_polygons: 100") or 167 ("Exceeded maximum circumference for
+  exclude_polygons: 10000 meters"), both seen on 2026-12-08. So a ring goes with fewer points:
+  a point is left out only where that cuts a corner off the park by at most 10 m, so the ring
+  never takes in the pavement beside it (the Augarten's 89 points become 28). The parks the
+  walk runs through longest go first, as many as fit 100 points and 9,900 m (Valhalla measures
+  on a slightly larger earth). A ring that holds a waypoint is left out. Where the request
+  fails or finds no walk, the first walk stays. The direct walk is asked for around the parks
+  once for each set of them it runs through: moving the slider asks again only where the
+  detour changes which parks may close while the walk takes, and a walk planned again on the
+  way keeps out of the parks found closed for the plan.
+  Recorded on 2026-12-08 (`fixtures/valhalla/valhalla_route_augarten*.json`): the direct walk
+  from Karmeliterplatz to Wallensteinplatz runs 891 m (44 %) through the Augarten; with its
+  ring it runs none there, is 39 m shorter, and Valhalla answered in 0.24 s instead of 0.17 s.
+  How often it happens: of the 15 walks above, at 0, 30 and 80 % each, none was asked for again
+  at noon; at 18:00 and 23:30 on a Tuesday in December and at 20:45 in June, only the walk
+  through the Augarten was. In the replay of the recorded walks (180 plans, straight lines
+  between the stops), no plan asked again at noon, and 2 at 18:00 and 23:30 and 1 at 20:45 in
+  June asked again for the walk through the stops.
 - The FOSSGIS instance takes at most 10 locations a request and answers more with HTTP 400,
   error 150 ("Exceeded max locations: 10", seen on 2026-12-04). So a walk has at most 8
   waypoints between start and destination (`WanderPlanner.MAX_WAYPOINTS`). A tree-lined
@@ -84,9 +137,36 @@ gets no request from the app until that time has passed (at most an hour;
   `ValhallaRouter` counts error 499 as no route, so that the planner drops a stop instead of
   giving up on the walk.
 - A wander plan asks the router again after the direct walk: once for the walk through the
-  stops, up to three more times when a stop has to go, and once more when the walk is much
-  shorter than the detour allows. At one request a second, a plan that drops stops takes a
-  few seconds; the map shows the direct walk, dashed, meanwhile.
+  stops, up to three more times when a stop has to go (and all that once more without the park
+  kept for a stop, where no walk with it fits), once more when the walk is much shorter than
+  the detour allows, and once more around a park that may be closed (above); where the walk
+  around takes longer than the budget, twice more at most, for the walk with fewer stops and
+  for that walk around the park. At one request a second, a plan that drops stops takes a few
+  seconds; the map shows the direct walk, dashed, meanwhile.
+- The planner's estimate of the walk through the stops (docs/SPEC.md, section 5) was shorter
+  than Valhalla's first walk in each of 34 plans of the replay of the recorded walks (walks of
+  1.2 to 2.4 km at +15, +30 and +80 %, asked on 2026-12-08 and 2026-12-10), and that walk was
+  over the budget in 33 of them, by 21.7 % on average and by 74.7 % at most. Fitted to them,
+  each came to 1.07 times the estimated detour plus, for each waypoint between the ends, 78 m
+  on average (20 to 126 m by walk, half of them 56 to 96 m): the way from the street to a
+  place off it and back, and the turn there. A ratio alone fits worse (2.30 times the
+  estimated detour, 408 m root mean square against 236 m), and the ratio of the walks at
+  +30 % (3.04) took those at +80 % for 600 to 1,700 m longer than they were. So the estimate
+  counts 75 m for each waypoint (`WanderPlanner.WAYPOINT_METERS`), on top of a stop's share of
+  the allowance (docs/SPEC.md, section 5).
+- `ParkReplayTest` replays 144 plans at +15 to +80 % with a model of Valhalla built on that
+  fit (1.07 times the estimated detour, and for each waypoint one of the 34 walks' 20 to
+  126 m): its figures tell how the planner fares under the model, not how often Valhalla
+  agrees. Under the model, a plan asked the router 1.45 times on average instead of 2.31 (at
+  most 3 instead of 5), its first walk fit in 85 plans instead of 22, and the walks used 85 %
+  of their extra distance instead of 81 %, through 4.8 stops 226 m from the straight line on
+  average (held against the share, the 75 m drew them to 154 m from it).
+- Live, in 20 plans of this planner on the replay's walks (2026-12-10; walks of 1.0 to 6.6 km
+  at +15 to +80 %, each direct walk asked as the app asks it), Valhalla's first walk fit the
+  budget in 9, where the model has 12 of the same plans fit; the other 11 were over by 4.6 %
+  on average and by 11.3 % at most. A plan asked the router 2.0 times on average after the
+  direct walk and 4 times at most (the model: 1.45 and 2), and each final walk kept to the
+  budget.
 - On the way, a re-route (after 10 s more than 30 m off the route) asks again the same way:
   the direct walk from the current position, then the walk through the stops still ahead.
   A walker who stays off the route causes at most one re-route per 10 s; when the router
@@ -109,6 +189,26 @@ gets no request from the app until that time has passed (at most an hour;
   the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
   areas of the active city packs that have a tree inventory: cells wholly inside such an area
   are not asked for, and the OSM trees that fall inside one are dropped.
+- Parks come with their ground. The places query has two more outputs: named parks mapped as
+  ways (`out tags geom`) and as relations (`out geom`: a multipolygon with its member ways and
+  their points), each with the output limit of its own; a park mapped as a point stays one.
+  Overpass does not cut that geometry to the box (checked on `maps.mail.ru`, 2026-12-08), so a
+  park that reaches into a block comes whole. The app joins member ways into rings (a point is
+  in the park if it lies inside an odd number of them), leaves out the points that lie within
+  1 m of the outline without them, and keeps `opening_hours`. A park that is also a monument
+  (`heritage`, `historic`) comes in the places output too, with its middle; the one with the
+  ground stays. In the box of the recorded walks (66 km² of Vienna, 2026-12-08), the 302 named
+  parks' ground takes their part of the answer from about 68 KB to 448 KB (as compact JSON;
+  10,012 points); simplified and stored as polylines it is 22 KB. The cache keeps the bounds of a park's
+  ground and reads the park for every box that ground meets, also where its middle lies
+  outside. The cache of 1.1, whose parks have no ground, is dropped once (`PoiDatabase`
+  version 3).
+- Opening hours (`OpeningHours`): only what can be read for sure is read (`24/7`, months,
+  weekdays, times, `off`/`closed`, as <https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification>
+  writes them); anything else (public holidays, sunrise and sunset, fallbacks, comments) means
+  possibly closed. In that box 23 of the 302 named parks had the tag on 2026-12-08, and 4 of
+  those use `PH` or `sunset`, so they are never stops. The hours are read on the clocks of the
+  city pack the walk starts in (`timezone`), on the phone's outside a pack.
 - Stumbling stones (`memorial=stolperstein`) at one address become one place, never a stop, drawn on the map only within 15 m of the route (a bundle is drawn at its stone nearest to the route). The address comes
   from `object:street` and `object:housenumber`, else `addr:*`, else `memorial:addr:street` and
   `memorial:addr:housenumber`, else `memorial:addr`, the whole address in one value and the most
@@ -146,8 +246,9 @@ gets no request from the app until that time has passed (at most an hour;
   so the next load asks again. "Try again" on the plan screen ends a back-off at once.
 - `overpass-api.de` is not reachable from the build sandbox. The fixtures in
   `core/data/src/test/resources/fixtures/overpass/` are the app's own queries, recorded on
-  2026-12-04 from another public instance running the same software (`maps.mail.ru`,
-  Overpass 0.7.62.4). The app never calls that instance. **Domain to allow for live checks:
+  2026-12-04 (the parks of `overpass_places_parks_volksgarten.json` on 2026-12-08, and those
+  around the recorded walks in `core/wander/src/test/resources/live/parks.json`) from another
+  public instance running the same software (`maps.mail.ru`, Overpass 0.7.62.4). The app never calls that instance. **Domain to allow for live checks:
   `overpass-api.de`.**
 
 ## Wikipedia / Wikimedia

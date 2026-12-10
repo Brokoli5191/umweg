@@ -20,15 +20,21 @@ the owner decides.
   One stop across a river or behind a railway, where the router's way is far longer than the
   straight line, can so cost the walk most of its stops. Valhalla's legs give the length between
   each pair of stops: comparing them with the estimate would name the stop to drop.
-- **Fewer router calls per plan.** A plan asks Valhalla up to five times after the direct
-  walk (once in each plan of the timing harness), each request starting a second after the
-  answer to the one before. FOSSGIS's Valhalla (3.9.3) also answers `sources_to_targets`: a
-  one-off matrix request for the candidates, with the routes' costing, could replace the
-  planner's estimates, but that changes which stops a walk gets. A self-hosted Valhalla without
-  the rate limit would make a first plan whose places are in the cache quicker by about 0.9 s:
-  on the 1.2 km walk of the timing harness, 0.9 of its 2.0 s are the wait between the direct
-  walk and the walk through the stops. The harness keeps that wait as the app paces it; what
-  it flatters (see "Load a bigger detour's places ahead") does not touch the wait.
+- **Fewer router calls per plan.** After the direct walk, a plan asked Valhalla 2.0 times on
+  average and 4 times at most in a live sample of 20 plans (2026-12-10), with the 75 m the
+  estimate counts for each waypoint's way from the street (docs/DATA_SOURCES.md); the replay's
+  model of Valhalla has 1.45 and 3. Each request starts a second after the answer to the one
+  before. The 75 m are measured in Vienna: a city pack could set its own, as it can the
+  circuity. Under that model, with a router that adds only 40 m a waypoint, the walks of the
+  same plans would use 69 % of their extra distance, and 83 % if the estimate counted nothing
+  for a waypoint (a study of 2026-12-10). FOSSGIS's Valhalla (3.9.3) also answers
+  `sources_to_targets`: a one-off matrix request for the candidates, with the routes' costing,
+  could replace the planner's estimates, but that changes which stops a walk gets. A
+  self-hosted Valhalla without the rate limit would make a first plan whose places are in the
+  cache quicker by about 0.9 s: on the 1.2 km walk of the timing harness, 0.9 of its 2.0 s are
+  the wait between the direct walk and the walk through the stops. The harness keeps that wait
+  as the app paces it; what it flatters (see "Load a bigger detour's places ahead") does not
+  touch the wait.
 - **A night version of the hand-drawn launcher icon.** `design/preview/app_icon.png` shows the
   spiral in light pen blue on the night paper. The delivered `design/app-icon/` has only the
   light version; a `-night` adaptive icon would need the owner's night colors as artwork.
@@ -80,6 +86,13 @@ the owner decides.
   plan: the next plan builds its blocks again from the cells that aren't fresh, asks that
   quarter again and never reaches the blocks after it. Remembering such a quarter for a
   while, or asking its cells one at a time, would let the rest of the corridor load.
+- **Each park once when an answer is cut off.** When the places answer for a block is cut off
+  at its limit, the cache asks the block again in parts, and each part brings the whole ground
+  of every park it touches. The first plan of recorded walk 2 got 188 copies of 92 parks, walk
+  4's 435 of 212 (2026-12-08): the parks' ground added 271 and 714 KB to the answers, and would
+  add 133 and 342 KB with each park once. That needs the source to say which of its three
+  outputs was cut off, a query for the parts without the parks, and a store that keeps the
+  cut-off answer's parks when the parts replace the places in their boxes.
 - **Know before asking that a square's answer will be cut off.** A partly cached square is asked
   for whole unless the cache already holds as many of the source's places and trees in it as
   the largest cut-off answer since the app started. Where the cache holds only part of the
@@ -122,7 +135,9 @@ the owner decides.
 - **Find the position again at Start.** A plan keeps the start it was made with. Started an hour
   later, the walk begins at the old place and settles through a re-route after some seconds, with
   stops chosen for the old start. Locating again when Start is tapped, and planning again if the
-  walker has moved, would avoid that.
+  walker has moved, would avoid that. Planning again at Start would also read the parks' opening
+  hours for the time the walk now takes: planned at 16:00 and started at 17:20, a walk keeps the
+  stops in a park that closes at 17:30.
 - **Clear the arrival note once seen.** The arrival notification stays until "Done" even when
   the walker opens the app from the launcher and sees the arrival screen. It could go as soon as
   the screen shows.
@@ -175,3 +190,7 @@ the owner decides.
   a 411 dp high phone that is room for one suggestion at 100 % text and for part of one at 200 %.
   Leaving the link out while the keyboard is open there would give its 57 dp to the suggestions,
   most of a second one.
+- **Opening hours with holidays and the sun.** 4 of the 23 named parks with `opening_hours` around
+  the recorded walks (2026-12-08) use `PH` or `sunset`, which the app does not read, so they are
+  never stops. A list of public holidays in the city pack, and sunrise and sunset worked out
+  for the date and the place, would make them readable.

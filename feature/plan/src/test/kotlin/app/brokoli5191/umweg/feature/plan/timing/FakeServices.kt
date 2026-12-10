@@ -167,11 +167,34 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
                 json.append("""{"type":"node","id":${tree.id},"lat":${tree.position.lat},"lon":${tree.position.lon},"tags":{"natural":"tree"}}""")
             }
         } else {
-            for (place in inOrder(city.osm, box) { it.position }.take(limit)) {
+            // Parks with their ground come in outputs of their own; without, as points at their middle.
+            val grounds = city.parkGrounds && "out tags geom" in query
+            val points = city.osm + if (grounds) emptyList() else city.parks.map { TimingCity.OsmPlace(it.id, it.center, it.tags) }
+            for (place in inOrder(points, box) { it.position }.take(limit)) {
                 if (count++ > 0) json.append(',')
                 json.append("""{"type":"node","id":${place.id},"lat":${place.position.lat},"lon":${place.position.lon},"tags":{""")
                 place.tags.entries.joinTo(json, ",") { (k, v) -> "${quote(k)}:${quote(v)}" }
                 json.append("}}")
+            }
+            if (grounds) {
+                for (type in listOf("way", "relation")) {
+                    val touching = city.parks.filter { it.type == type && it.bounds.touches(box) }.sortedBy { morton(it.center) }.take(limit)
+                    for (park in touching) {
+                        if (count++ > 0) json.append(',')
+                        val b = park.bounds
+                        json.append("""{"type":"$type","id":${park.id},"bounds":{"minlat":${b.south},"minlon":${b.west},"maxlat":${b.north},"maxlon":${b.east}},""")
+                        if (type == "way") {
+                            json.append(""""geometry":${geometryOf(park.rings.first())},""")
+                        } else {
+                            json.append(""""members":[""")
+                            park.rings.joinTo(json, ",") { """{"type":"way","ref":0,"role":"outer","geometry":${geometryOf(it)}}""" }
+                            json.append("],")
+                        }
+                        json.append(""""tags":{""")
+                        park.tags.entries.joinTo(json, ",") { (k, v) -> "${quote(k)}:${quote(v)}" }
+                        json.append("}}")
+                    }
+                }
             }
         }
         json.append("]}")
@@ -232,6 +255,10 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
     }
 
     private fun same(a: LatLon, b: LatLon) = abs(a.lat - b.lat) < 1e-9 && abs(a.lon - b.lon) < 1e-9
+
+    private fun BoundingBox.touches(other: BoundingBox) = south <= other.north && north >= other.south && west <= other.east && east >= other.west
+
+    private fun geometryOf(ring: List<LatLon>) = ring.joinToString(",", "[", "]") { """{"lat":${it.lat},"lon":${it.lon}}""" }
 
     private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
