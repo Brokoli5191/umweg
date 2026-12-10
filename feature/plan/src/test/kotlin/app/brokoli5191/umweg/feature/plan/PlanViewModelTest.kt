@@ -858,6 +858,32 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun aNewWalkOnTheSamePathHasNoStonesUntilTheyAreFoundForIt() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(stoneOnTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = viewModel(compute = StandardTestDispatcher(worker, "worker"))
+        vm.onDetourChange(0)
+        plannedWith(vm, worker)
+        worker.runCurrent()
+        runCurrent()
+        val first = vm.state.value
+        assertEquals(listOf("osm:stone-on"), first.stones.map { it.id })
+
+        // The stones' category is switched off: the direct walk is planned again, on the very same path.
+        hidden.value = setOf(Category.Historic)
+        untilWalkIsThere(vm, worker)
+        val next = vm.state.value
+        assertSame((first.route as RouteState.Ready).route.path, (next.route as RouteState.Ready).route.path)
+        assertEquals(first.routeRevision + 1, next.routeRevision)
+        // The stones found for the last walk are not this one's.
+        assertEquals(emptyList<String>(), next.stones.map { it.id })
+        worker.runCurrent()
+        runCurrent()
+        assertEquals(emptyList<String>(), vm.state.value.stones.map { it.id })
+    }
+
+    @Test
     fun aStoneOnTheRouteOpensItsSheet() = runTest(dispatcher) {
         router.answer = ::walked
         places.places = listOf(statue, stoneOnTheWay)

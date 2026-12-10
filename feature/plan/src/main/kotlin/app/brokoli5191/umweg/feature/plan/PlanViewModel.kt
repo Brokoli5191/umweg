@@ -139,19 +139,21 @@ class PlanViewModel(
         .onEach { fix -> if (fix != null) remember(fix) }
         .onStart { emit(null) }
 
-    /** The stumbling [stones] found on [route], the path they were looked for on (null: none looked for yet). */
-    private class RouteStones(val route: List<LatLon>?, val stones: List<Poi>)
+    /**
+     * The stumbling [stones] found on the route of [walk], the walk they were looked for on (null:
+     * none looked for yet). The walk, not its route: two walks in a row can share their route,
+     * down to its path (the direct walk, planned again), and not their places.
+     */
+    private class RouteStones(val walk: Walk?, val stones: List<Poi>)
 
     /**
-     * The stumbling stones on the planned route, found once per route off the main thread among
+     * The stumbling stones on the planned route, found once per walk off the main thread among
      * the places the walk was chosen from. It starts with none, so the plan does not wait for the
-     * first search, and each result says which route it is for: the state shows it only while
-     * that route is shown.
+     * first search, and each result says which walk it is for: the state shows it only while
+     * that walk is shown.
      */
     private val stones: Flow<RouteStones> = walks
-        .map { walk -> walk?.let { it.others to it.plan.route.path } }
-        .distinctUntilChanged { a, b -> a?.first === b?.first && a?.second === b?.second }
-        .map { found -> if (found == null) NO_STONES else RouteStones(found.second, stonesOnRoute(found.first, found.second)) }
+        .map { walk -> if (walk == null) NO_STONES else RouteStones(walk, stonesOnRoute(walk.others, walk.plan.route.path)) }
         .flowOn(compute)
         .onStart { emit(NO_STONES) }
 
@@ -161,7 +163,8 @@ class PlanViewModel(
     val state: StateFlow<PlanUiState> = combine(local, positions, stones) { state, _, found ->
         state.copy(
             position = recentFix()?.takeIf { state.locationAccess == LocationAccess.Granted && it.isPrecise() },
-            stones = if (!state.replanning && found.route === (state.route as? RouteState.Ready)?.route?.path) found.stones else emptyList(),
+            // The walk is set just before its route comes into the state, in the same turn of the main thread.
+            stones = if (!state.replanning && state.route is RouteState.Ready && found.walk != null && found.walk === walk) found.stones else emptyList(),
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value)
