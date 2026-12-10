@@ -884,6 +884,34 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun theStonesStayWhileTheScreenIsAwayAndAreNotLookedForAgainWhenItIsBack() = runTest(dispatcher) {
+        router.answer = ::walked
+        places.places = listOf(statue, stoneOnTheWay)
+        val worker = TestCoroutineScheduler()
+        val vm = PlanViewModel(geocoder, router, location, places, visits, hiddenCategories = hidden, language = { "de" }, compute = StandardTestDispatcher(worker, "worker"), elapsedRealtime = { now })
+        // The screen collects the state, as viewModel() does, in a job of its own: it stops when the screen goes.
+        val screen = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        runCurrent()
+        plannedWith(vm, worker)
+        worker.advanceUntilIdle()
+        runCurrent()
+        val found = vm.state.value.stones
+        assertEquals(listOf("osm:stone-on"), found.map { it.id })
+
+        // The settings are open, or the app is in the background, for longer than the state is kept up.
+        screen.cancel()
+        advanceTimeBy(PlanViewModel.STOP_TIMEOUT_MS + 1_000)
+        val seen = mutableListOf<List<String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { seen += it.stones.map { stone -> stone.id } } }
+        runCurrent()
+        worker.advanceUntilIdle()
+        runCurrent()
+        // Back: the same stones all along, not looked for again.
+        assertEquals(listOf(listOf("osm:stone-on")), seen.distinct())
+        assertSame(found, vm.state.value.stones)
+    }
+
+    @Test
     fun aStoneOnTheRouteOpensItsSheet() = runTest(dispatcher) {
         router.answer = ::walked
         places.places = listOf(statue, stoneOnTheWay)

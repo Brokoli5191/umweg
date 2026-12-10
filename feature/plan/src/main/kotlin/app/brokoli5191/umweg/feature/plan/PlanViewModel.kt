@@ -150,12 +150,13 @@ class PlanViewModel(
      * The stumbling stones on the planned route, found once per walk off the main thread among
      * the places the walk was chosen from. It starts with none, so the plan does not wait for the
      * first search, and each result says which walk it is for: the state shows it only while
-     * that walk is shown.
+     * that walk is shown. Kept while the screen is away (the settings, the app in the background):
+     * when it is back, they are there at once, not looked for again.
      */
-    private val stones: Flow<RouteStones> = walks
+    private val stones: StateFlow<RouteStones> = walks
         .map { walk -> if (walk == null) NO_STONES else RouteStones(walk, stonesOnRoute(walk.others, walk.plan.route.path)) }
         .flowOn(compute)
-        .onStart { emit(NO_STONES) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, NO_STONES)
 
     // A position is shown while it is recent: the newest fix may be old by the time anything else changes.
     // Before the first collector there is only the initial value, and that is what the screen
