@@ -3,7 +3,9 @@ package app.brokoli5191.umweg.feature.plan
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -14,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
@@ -30,8 +33,10 @@ import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -326,7 +331,8 @@ class PlanScreenTest {
     fun theStartButtonIsWholeOnASmallSidewaysPhoneAtFontScale2() = assertStartWhole(640.dp, 360.dp, state(RouteNote.PlacesFailed), 2f)
 
     private fun assertOneColumnAtTheStart(scale: Float) {
-        showScreen(state(RouteNote.TooLong), scale)
+        // Without a note: a note is scrolled into view, and at the larger font the header gives way to it.
+        showScreen(state(null), scale)
         val column = compose.onNodeWithTag(PlanColumnTag).getBoundsInRoot()
         assertTrue("the column ends at ${column.right}", column.right <= 891.dp / 2 + 8.dp)
         assertEquals(0.dp, column.left)
@@ -343,6 +349,201 @@ class PlanScreenTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp-land")
     fun theSidewaysColumnStaysHalfTheWindowAtFontScale2() = assertOneColumnAtTheStart(2f)
+
+    // Between the system bars: a 24 dp status bar, and gestures at the bottom (16 dp) or three
+    // buttons (48 dp), which stand at the bottom of an upright phone and at a side of one on its side.
+
+    private fun bars(left: Int = 0, right: Int = 0, bottom: Int = 0): WindowInsetsCompat {
+        val density = context.resources.displayMetrics.density
+        fun px(dp: Int) = (dp * density).roundToInt()
+        return WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px(24), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(px(left), 0, px(right), px(bottom)))
+            .build()
+    }
+
+    /** The screen at [fontScale] in each of [cases] in turn, made anew under its [insets] with its [state], then [check]ed. */
+    private fun <T> eachCase(cases: List<T>, insets: (T) -> WindowInsetsCompat, state: (T) -> PlanUiState, fontScale: Float, check: (T) -> Unit) {
+        var case by mutableStateOf(cases.first())
+        compose.setContent {
+            key(case) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets(case))) {
+                    CompositionLocalProvider(
+                        LocalInspectionMode provides true,
+                        LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale),
+                    ) {
+                        UmwegTheme { PlanScreen(state(case), Recorder(), onStart = {}, onSettings = {}) }
+                    }
+                }
+            }
+        }
+        for (each in cases) {
+            case = each
+            compose.waitForIdle()
+            check(each)
+        }
+    }
+
+    private fun noteText(note: RouteNote) = text(
+        when (note) {
+            RouteNote.PlacesFailed -> R.string.plan_note_places_failed
+            RouteNote.TooLong -> R.string.plan_note_too_long
+            RouteNote.NoPlaces -> R.string.plan_note_no_places
+        },
+    )
+
+    /**
+     * On a phone on its side at the usual font, a note on the walk is in view without scrolling, as
+     * a failure is, and so is the detour control above it, clear of the fade at the column's top:
+     * between gesture bars, and with the three buttons at either side. The control's labels lie
+     * between the two.
+     */
+    private fun assertNoteAndSliderInView() {
+        val setups = listOf("gesture bars" to bars(bottom = 16), "three buttons at the left" to bars(left = 48), "three buttons at the right" to bars(right = 48))
+        val cases = setups.flatMap { setup -> listOf(RouteNote.TooLong, RouteNote.NoPlaces).map { setup to it } }
+        val missed = mutableListOf<String>()
+        eachCase(cases, { it.first.second }, { state(it.second) }, fontScale = 1f) { (setup, note) ->
+            val column = compose.onNode(hasAnyAncestor(hasTestTag(PlanColumnTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            val shown = column.getBoundsInRoot()
+            val scrolled = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f
+            val message = compose.onNodeWithText(noteText(note)).getUnclippedBoundsInRoot()
+            if (message.top < shown.top - 0.5.dp || message.bottom > shown.bottom + 0.5.dp) {
+                missed += "${setup.first}, $note: the note, at ${message.top}..${message.bottom}, is not in the column's view, ${shown.top}..${shown.bottom}"
+            }
+            val slider = compose.onNodeWithContentDescription(text(R.string.detour_control)).getUnclippedBoundsInRoot()
+            val clear = shown.top + if (scrolled) 24.dp else 0.dp
+            if (slider.top < clear) missed += "${setup.first}, $note: the slider, from ${slider.top}, is not in view below $clear"
+        }
+        assertTrue(missed.joinToString("; "), missed.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun onASidewaysPhoneANoteAndTheSliderAreInViewBetweenTheBars() = assertNoteAndSliderInView()
+
+    @Test
+    @Config(qualifiers = "de-w891dp-h411dp-land")
+    fun onASidewaysPhoneTheLongerGermanNoteAndTheSliderAreInViewBetweenTheBars() = assertNoteAndSliderInView()
+
+    /**
+     * The cap on the bottom panel is for what it shows: the navigation bar's padding comes on top,
+     * a gesture bar's or the three buttons'. Over either, a capped panel shows as much as without.
+     */
+    @Test
+    fun aCappedPanelHasItsWholeCapForWhatItShowsOverEitherNavigationBar() {
+        val tooLong = state(RouteNote.TooLong)
+        val navigation = listOf(16, 48)
+        val expected = navigation.associateWith { planPanelMaxHeight(640.dp, tooLong) + it.dp }
+        val seen = mutableMapOf<Int, Dp>()
+        eachCase(navigation, { bars(bottom = it) }, { tooLong }, fontScale = 2f) { bar ->
+            seen[bar] = compose.onNodeWithTag(PanelTag).getBoundsInRoot().height
+        }
+        assertTrue(
+            "the panel's height over a navigation bar of so many dp: $seen, not $expected",
+            navigation.all { abs((seen.getValue(it) - expected.getValue(it)).value) <= 0.5f },
+        )
+    }
+
+    /**
+     * On a small phone at the largest font, with a summary of one line, the panel shows the
+     * question and the slider with both its labels over either navigation bar: none of it is left
+     * to scroll to.
+     */
+    @Test
+    fun onASmallPhoneAtFontScale2TheSliderShowsWithItsLabelsOverEitherNavigationBar() {
+        val navigation = listOf(16, 48)
+        val hidden = mutableMapOf<Int, Float>()
+        eachCase(navigation, { bars(bottom = it) }, { state(null) }, fontScale = 2f) { bar ->
+            val body = compose.onNode(hasAnyAncestor(hasTestTag(PanelTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            hidden[bar] = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+        }
+        assertEquals("what of the panel's body is out of sight, in px, over a navigation bar of so many dp", navigation.associateWith { 0f }, hidden)
+    }
+
+    /** What of the note on the walk is cut off where the panel's body ends, if any: its retry button's, or else its text's. */
+    private fun noteCut(note: RouteNote): String? {
+        val shown = if (note == RouteNote.PlacesFailed) text(R.string.plan_retry).lowercase() else noteText(note)
+        val node = compose.onNodeWithText(shown).fetchSemanticsNode()
+        val whole = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+        return if (whole == node.boundsInRoot) null else "${node.boundsInRoot} of $whole"
+    }
+
+    /** How far the panel's body could still scroll down, in px, past the 7 dp of room it ends with. */
+    private fun bodyLeftToScroll(): Float {
+        val body = compose.onNode(hasAnyAncestor(hasTestTag(PanelTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        val range = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        return range.maxValue() - range.value() - with(Density(context)) { 7.dp.toPx() }
+    }
+
+    /**
+     * The bars' padding comes on top of the cap as far as the header leaves room: on a small phone
+     * at the largest font, over either navigation bar, with the start field or without, a panel
+     * that the padding takes up past its cap leaves room between the header's last field or link
+     * and itself for the map's attribution above it: two lines at the largest size it takes and its
+     * gap from the panel, 52 dp, as the gallery draws it. Where it leaves more than that and 4 dp
+     * of air, all of the padding is on top. The panel is never shorter than its cap for that room,
+     * with the padding then inside it: the note on places not loaded, with its larger cap, keeps
+     * all of it. The note shows whole, the retry button too.
+     */
+    @Test
+    fun theBarsPaddingComesOnTopOfTheCapAsFarAsTheHeaderAndTheAttributionLeaveRoom() {
+        val cases = listOf(RouteNote.PlacesFailed, RouteNote.TooLong).flatMap { note -> listOf(16, 48).flatMap { bar -> listOf(false, true).map { Triple(note, bar, it) } } }
+        val missed = mutableListOf<String>()
+        eachCase(cases, { bars(bottom = it.second) }, { state(it.first).copy(startFieldShown = it.third) }, fontScale = 2f) { (note, bar, startField) ->
+            val fields = compose.onAllNodes(hasSetTextAction())
+            val bottoms = (0 until fields.fetchSemanticsNodes().size).map { fields[it].getUnclippedBoundsInRoot().bottom }
+            val link = compose.onAllNodesWithText(text(R.string.plan_from_here))
+            val header = (bottoms + (0 until link.fetchSemanticsNodes().size).map { link[it].getUnclippedBoundsInRoot().bottom }).max()
+            val panel = compose.onNodeWithTag(PanelTag).getBoundsInRoot()
+            val cap = planPanelMaxHeight(640.dp, state(note))
+            val case = "$note over $bar dp${if (startField) ", with the start field" else ""}"
+            if (bottoms.size != (if (startField) 2 else 1)) missed += "$case: ${bottoms.size} fields"
+            if (panel.height > cap + 0.5.dp && panel.top - header < 52.dp) missed += "$case: the panel from ${panel.top}, ${panel.top - header} under the header's end at $header"
+            if (panel.height < cap + bar.dp - 0.5.dp && panel.top - header > 56.5.dp) missed += "$case: the panel ${panel.height} tall, not its cap, $cap, and the bar's padding on top, with ${panel.top - header} to spare under the header's end"
+            if (panel.height < cap - 0.5.dp) missed += "$case: the panel ${panel.height} tall, short of its cap, $cap"
+            noteCut(note)?.let { missed += "$case: the note is cut, $it" }
+        }
+        assertTrue(missed.joinToString("; "), missed.isEmpty())
+    }
+
+    /**
+     * Where the panel's room shrinks under a note that is in view, the note goes into view again,
+     * its retry button whole, with nothing but the room at the body's end below it: here as the
+     * window gets shorter, at the largest font, over either navigation bar. A screen made anew
+     * goes through the same where its room comes a frame late: the header takes its height a frame
+     * after the panel's first.
+     */
+    @Test
+    fun aNoteStaysInViewWhenThePanelsRoomShrinksUnderIt() {
+        var bar by mutableStateOf(16)
+        var window by mutableStateOf(1f)
+        compose.setContent {
+            key(bar) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(bars(bottom = bar))) {
+                    CompositionLocalProvider(LocalInspectionMode provides true, LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                        UmwegTheme {
+                            Box(Modifier.fillMaxWidth().fillMaxHeight(window)) { PlanScreen(state(RouteNote.PlacesFailed), Recorder(), onStart = {}, onSettings = {}) }
+                        }
+                    }
+                }
+            }
+        }
+        val missed = mutableListOf<String>()
+        for (each in listOf(16, 48)) {
+            window = 1f
+            bar = each
+            compose.waitForIdle()
+            val before = compose.onNodeWithTag(PanelTag).getBoundsInRoot().height
+            // From 640 dp to 600.
+            window = 600f / 640f
+            compose.waitForIdle()
+            val after = compose.onNodeWithTag(PanelTag).getBoundsInRoot().height
+            if (after >= before) missed += "over $each dp: the panel did not get shorter with the window, from $before to $after"
+            noteCut(RouteNote.PlacesFailed)?.let { missed += "over $each dp: the retry button is cut, $it" }
+            bodyLeftToScroll().takeIf { it > 0.5f }?.let { missed += "over $each dp: $it px of the body left to scroll to below the note" }
+        }
+        assertTrue(missed.joinToString("; "), missed.isEmpty())
+    }
 
     // Suggestions.
 

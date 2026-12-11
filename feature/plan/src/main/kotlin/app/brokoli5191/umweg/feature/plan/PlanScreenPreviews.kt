@@ -272,6 +272,36 @@ private fun RoughStartGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.ro
 @Composable
 private fun PlacesFailedLargeFontGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.placesFailed)
 
+// Upright, under the status bar and over the gesture bar, at the largest font: the panel's cap is
+// for what it shows, the bar's padding comes on top, and the slider shows with both its labels.
+
+@Preview(name = "route, bars, 360x640, font 2.0, paper", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun RouteBarsLargeFontPaperPreview() = UprightPreview(Palette.Light, PreviewStates.route)
+
+@Preview(name = "route, bars, 360x640, font 2.0, night", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RouteBarsLargeFontNightPreview() = UprightPreview(Palette.Dark, PreviewStates.route)
+
+@Preview(name = "route, bars, 360x640, font 2.0, grey", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RouteBarsLargeFontGreyPreview() = UprightPreview(Palette.Grey, PreviewStates.route)
+
+// Over three buttons, with the start field, at the largest font: the note on places not loaded
+// takes the panel up as far as the header and the map's attribution above the panel leave it.
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, paper", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun PlacesFailedThreeButtonsPaperPreview() = UprightPreview(Palette.Light, PreviewStates.placesFailedStart, ThreeButtons)
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, night, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedThreeButtonsNightPreview() = UprightPreview(Palette.Dark, PreviewStates.placesFailedStart, ThreeButtons)
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, grey", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedThreeButtonsGreyPreview() = UprightPreview(Palette.Grey, PreviewStates.placesFailedStart, ThreeButtons)
+
 // Failures are in red ink in every appearance (docs/SPEC.md, section 2); "nothing found" is not one.
 
 @Preview(name = "search failed, paper", showBackground = true)
@@ -329,6 +359,22 @@ private fun SuggestionsPseudoPreview() = PlanPreview(Palette.Light, PreviewState
 @Preview(name = "replanning, pseudo ar-XB, night", showBackground = true, locale = "ar-rXB", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun ReplanningPseudoRtlPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
+
+// On its side, under the status bar and over the gesture bar, a note on the walk shows without
+// scrolling, as a failure does: the column scrolls the least that brings it into view, with the
+// slider above it, and the header gives way to them.
+
+@Preview(name = "too long, on its side, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysTooLongPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.tooLong)
+
+@Preview(name = "too long, on its side, night, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysTooLongNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.tooLong)
+
+@Preview(name = "too long, on its side, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysTooLongGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.tooLong)
 
 // On its side, under the status bar and over the gesture bar: the header and the suggestions in a
 // column at the start. With the keyboard open the column scrolls the field to its top, and the
@@ -423,22 +469,34 @@ private fun SidewaysPreview(palette: Palette, state: PlanUiState, keyboardDp: In
     }
 }
 
+/** On an upright phone, with its bars: a gesture bar, or a navigation bar [navigationDp] tall. */
+@Composable
+private fun UprightPreview(palette: Palette, state: PlanUiState, navigationDp: Int = GestureBar) {
+    UmwegTheme(palette) {
+        WithBars(keyboardDp = 0, navigationDp = navigationDp) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+    }
+}
+
 /** A keyboard on a phone on its side, with its row of suggested words, in dp. */
 private const val SidewaysKeyboard = 200
 
+/** The navigation bar's height with gestures, and with three buttons, in dp. */
+private const val GestureBar = 16
+private const val ThreeButtons = 48
+
 /**
- * [content] under a 24 dp status bar, over a 16 dp gesture bar and, unless [keyboardDp] is 0,
- * over an open keyboard that tall, drawn as a plain block. On a phone the window tells the screen
- * about them as insets; a preview's window has none, so a view in between hands its content
- * made-up ones.
+ * [content] under a 24 dp status bar, over a navigation bar [navigationDp] tall and, unless
+ * [keyboardDp] is 0, over an open keyboard that tall, drawn as a plain block. On a phone the window
+ * tells the screen about them as insets; a preview's window has none, so a view in between hands
+ * its content made-up ones.
  */
 @Composable
-private fun WithBars(keyboardDp: Int, content: @Composable () -> Unit) {
+private fun WithBars(keyboardDp: Int, navigationDp: Int = GestureBar, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val insets = with(density) {
         WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24.dp.roundToPx(), 0, 0))
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 16.dp.roundToPx()))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navigationDp.dp.roundToPx()))
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardDp.dp.roundToPx()))
             .setVisible(WindowInsetsCompat.Type.ime(), keyboardDp > 0)
             .build()
@@ -608,6 +666,9 @@ private object PreviewStates {
         detourStop = 3,
         route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.PlacesFailed),
     )
+
+    /** The same, with the start field shown. */
+    val placesFailedStart = placesFailed.copy(startFieldShown = true)
 
     val tooLong = placesFailed.copy(route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.TooLong))
 

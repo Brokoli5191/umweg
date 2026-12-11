@@ -314,7 +314,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                             keyboardSettled = keyboardSettled,
                         )
                     } else if (panelShown) {
-                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom), compact = true)
+                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom))
                     }
                 }
                 if (summaryShown) {
@@ -340,7 +340,11 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = planPanelMaxHeight(maxHeight, state))
+                PlanPanel(
+                    state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height },
+                    maxHeight = planPanelMaxHeight(maxHeight, state),
+                    room = maxHeight - with(density) { headerHeight.toDp() } - AttributionUnderHeader,
+                )
             }
         }
     }
@@ -645,17 +649,23 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
 
 /**
  * The bottom panel: the detour question, the detour control and the note, then, pinned under
- * them, the route summary with the start button. It is at most [maxHeight] tall; what does not
- * fit, with a large font, scrolls above the summary.
+ * them, the route summary with the start button. What it shows is at most [maxHeight] tall, and
+ * the system bars' padding comes on top; what does not fit, with a large font, scrolls above the
+ * summary. Where the header and the map's attribution above the panel need the room, on a short
+ * window at a large font, the padding comes on top only as far as [room] goes, and at the least
+ * it is inside the cap: the panel may always be [maxHeight] tall.
  */
 @Composable
-internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity) {
+internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity, room: Dp = Dp.Infinity) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    // The system bars' padding, not a keyboard's: while a keyboard goes down under a panel that
+    // comes, it still counts against the cap, and the panel does not reach over the header.
+    val bars = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(max = maxHeight)
+            .heightIn(max = min(maxHeight + bars, max(maxHeight, room)))
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
@@ -666,6 +676,7 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
             state,
             actions,
             Modifier.weight(1f, fill = false).scrollEdgeFade(scroll, colors.paperRaised, colors.hairline, PanelEndRoom).verticalScroll(scroll).padding(start = PanelPadding, end = PanelPadding, top = 20.dp, bottom = PanelEndRoom),
+            viewport = scroll.viewportSize,
         )
         PanelSummary(state, actions, onStart, Modifier.padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 12.dp))
     }
@@ -705,12 +716,16 @@ private fun Modifier.holdingScroll(state: ScrollState, hold: Boolean): Modifier 
 
 /**
  * What scrolls in the panel: the heading, the detour control and the note about the walk. When a
- * note appears, or changes, it is scrolled into view whole, its retry button included: a failure
- * is not left below the fold at a large text size (in the column at the side, where the header
- * scrolls with it, only a failure is).
+ * note appears, or changes, it is scrolled into view whole, its retry button included: no note is
+ * left below the fold, at a large text size or between the system bars of a phone on its side.
+ * The scroll is the least that shows the note, so the detour control above it stays in view where
+ * both fit; in the column at the side the header gives way to them. In the bottom panel the note
+ * goes into view again whenever the room the body scrolls in, [viewport] px tall, changes under
+ * it: as the header above the panel takes its height, a frame after the panel's first, or as the
+ * window gets shorter.
  */
 @Composable
-private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, compact: Boolean = false) {
+private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, viewport: Int = 0) {
     Column(modifier) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
@@ -719,9 +734,8 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
             val inView = remember { BringIntoViewRequester() }
             // After the first layout, when the scrolling part knows how far it can go.
             var placed by remember(note) { mutableStateOf(false) }
-            LaunchedEffect(note, placed) {
-                // In the column at the side the header scrolls with the note: it gives way to a failure only.
-                if (placed && (!compact || note.isError)) inView.bringIntoView()
+            LaunchedEffect(note, placed, viewport) {
+                if (placed) inView.bringIntoView()
             }
             Column(Modifier.fillMaxWidth().padding(top = 4.dp).onGloballyPositioned { placed = true }.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(
@@ -910,9 +924,9 @@ private const val SummarySkeletonWidth = 0.6f
 private val CompactHeight = 480.dp
 
 /**
- * The panel takes at most half the window: with large text the rest scrolls, and the map stays in
- * view. A failure note takes a little more, so that it and its retry button show whole at the
- * largest text size.
+ * What the panel shows takes at most half the window, and the system bars' padding comes on top
+ * (see [PlanPanel]): with large text the rest scrolls, and the map stays in view. A failure note
+ * takes a little more, so that it and its retry button show whole at the largest text size.
  */
 internal fun planPanelMaxHeight(windowHeight: Dp, state: PlanUiState): Dp {
     val failed = (state.route as? RouteState.Ready)?.note?.isError == true
@@ -927,6 +941,13 @@ internal fun sideColumnWidth(window: Dp, startInset: Dp): Dp = min(window / 2, 4
  * size it takes, the gap it keeps from the edge, and some air. The navigation bar comes on top.
  */
 private val AttributionClearance = 64.dp
+
+/**
+ * What the bottom panel leaves free under the header for the map's attribution, which sits above
+ * the panel: two lines at the largest size it takes and its gap from the panel, 52 dp, and a little
+ * air, less the 20 dp at the header's bottom where the header fades into the map.
+ */
+private val AttributionUnderHeader = 36.dp
 
 /** Test tags of the suggestions' card, of the bottom panel and of the column at the side. */
 internal const val SuggestionsTag = "plan-suggestions"
