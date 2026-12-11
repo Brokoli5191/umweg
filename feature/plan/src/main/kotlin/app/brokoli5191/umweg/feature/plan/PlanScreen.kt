@@ -651,9 +651,9 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
  * The bottom panel: the detour question, the detour control and the note, then, pinned under
  * them, the route summary with the start button. What it shows is at most [maxHeight] tall, and
  * the system bars' padding comes on top; what does not fit, with a large font, scrolls above the
- * summary. All of it, that padding included, is at most [room] tall: where the header and the
- * map's attribution above the panel need the room, on a short window at a large font, the cap
- * gives way.
+ * summary. Where the header and the map's attribution above the panel need the room, on a short
+ * window at a large font, the padding comes on top only as far as [room] goes, and at the least
+ * it is inside the cap: the panel may always be [maxHeight] tall.
  */
 @Composable
 internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity, room: Dp = Dp.Infinity) {
@@ -665,7 +665,7 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(max = min(maxHeight + bars, room))
+            .heightIn(max = min(maxHeight + bars, max(maxHeight, room)))
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
@@ -457,30 +458,41 @@ class PlanScreenTest {
         assertEquals("what of the panel's body is out of sight, in px, over a navigation bar of so many dp", navigation.associateWith { 0f }, hidden)
     }
 
+    /** What of the note on the walk is cut off where the panel's body ends, if any: its retry button's, or else its text's. */
+    private fun noteCut(note: RouteNote): String? {
+        val shown = if (note == RouteNote.PlacesFailed) text(R.string.plan_retry).lowercase() else noteText(note)
+        val node = compose.onNodeWithText(shown).fetchSemanticsNode()
+        val whole = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+        return if (whole == node.boundsInRoot) null else "${node.boundsInRoot} of $whole"
+    }
+
     /**
-     * The bars' padding comes on top of the cap, but not at the header's cost: on a small phone at
-     * the largest font, the note on places not loaded, with its larger cap, would take the panel up
-     * over the header, or leave the map's attribution above the panel no room under it. Between the
-     * header's last field or link and the panel there is room for the attribution: two lines at the
-     * largest size it takes and its gap from the panel, 52 dp, as the gallery draws it. The note's
-     * retry button still shows whole.
+     * The bars' padding comes on top of the cap as far as the header leaves room: on a small phone
+     * at the largest font, over either navigation bar, with the start field or without, a panel
+     * that the padding takes up past its cap leaves room between the header's last field or link
+     * and itself for the map's attribution above it: two lines at the largest size it takes and its
+     * gap from the panel, 52 dp, as the gallery draws it. Where it leaves more than that and 4 dp
+     * of air, all of the padding is on top. The panel is never shorter than its cap for that room,
+     * with the padding then inside it: the note on places not loaded, with its larger cap, keeps
+     * all of it. The note shows whole, the retry button too.
      */
     @Test
-    fun theHeaderAndTheMapsAttributionKeepTheirRoomAboveACappedPanelOverEitherNavigationBar() {
-        val cases = listOf(16, 48).flatMap { bar -> listOf(false, true).map { bar to it } }
+    fun theBarsPaddingComesOnTopOfTheCapAsFarAsTheHeaderAndTheAttributionLeaveRoom() {
+        val cases = listOf(RouteNote.PlacesFailed, RouteNote.TooLong).flatMap { note -> listOf(16, 48).flatMap { bar -> listOf(false, true).map { Triple(note, bar, it) } } }
         val missed = mutableListOf<String>()
-        eachCase(cases, { bars(bottom = it.first) }, { state(RouteNote.PlacesFailed).copy(startFieldShown = it.second) }, fontScale = 2f) { (bar, startField) ->
+        eachCase(cases, { bars(bottom = it.second) }, { state(it.first).copy(startFieldShown = it.third) }, fontScale = 2f) { (note, bar, startField) ->
             val fields = compose.onAllNodes(hasSetTextAction())
             val bottoms = (0 until fields.fetchSemanticsNodes().size).map { fields[it].getUnclippedBoundsInRoot().bottom }
             val link = compose.onAllNodesWithText(text(R.string.plan_from_here))
             val header = (bottoms + (0 until link.fetchSemanticsNodes().size).map { link[it].getUnclippedBoundsInRoot().bottom }).max()
             val panel = compose.onNodeWithTag(PanelTag).getBoundsInRoot()
-            val case = "over $bar dp${if (startField) ", with the start field" else ""}"
+            val cap = planPanelMaxHeight(640.dp, state(note))
+            val case = "$note over $bar dp${if (startField) ", with the start field" else ""}"
             if (bottoms.size != (if (startField) 2 else 1)) missed += "$case: ${bottoms.size} fields"
-            if (panel.top - header < 52.dp) missed += "$case: the panel from ${panel.top}, ${panel.top - header} under the header's end at $header"
-            val retry = compose.onNodeWithText(text(R.string.plan_retry).lowercase()).fetchSemanticsNode()
-            val whole = Rect(retry.positionInRoot, androidx.compose.ui.geometry.Size(retry.size.width.toFloat(), retry.size.height.toFloat()))
-            if (whole != retry.boundsInRoot) missed += "$case: the retry button is cut, ${retry.boundsInRoot} of $whole"
+            if (panel.height > cap + 0.5.dp && panel.top - header < 52.dp) missed += "$case: the panel from ${panel.top}, ${panel.top - header} under the header's end at $header"
+            if (panel.height < cap + bar.dp - 0.5.dp && panel.top - header > 56.5.dp) missed += "$case: the panel ${panel.height} tall, not its cap, $cap, and the bar's padding on top, with ${panel.top - header} to spare under the header's end"
+            if (panel.height < cap - 0.5.dp) missed += "$case: the panel ${panel.height} tall, short of its cap, $cap"
+            noteCut(note)?.let { missed += "$case: the note is cut, $it" }
         }
         assertTrue(missed.joinToString("; "), missed.isEmpty())
     }
