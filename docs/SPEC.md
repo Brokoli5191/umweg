@@ -53,7 +53,7 @@ This is an **original app inspired by a concept**. Do not copy names, copy text,
 - Left edge: a thin vertical progress rail with the stops drawn as small glyphs and a dot for the current position.
 - The **"you're passing"** card appears when the user comes within about 40 m of a stop, where the window has room for a whole touch target with one line of its title (its thumbnail shrinks to fit). It shows a thumbnail, the title and the category, and tapping it opens the detail sheet. It is also posted as a notification while the app is in the background.
 - Bottom bar: arrival time, minutes left, extra minutes (counts down as detours are completed), distance left, and an end button (circled ×).
-- Stumbling stones within 15 m of the route are always drawn. Eye toggle: show or hide the other places that are not on the route (never a stone off the route).
+- Stumbling stones within 15 m of the route are always drawn, unless History is switched off in the settings. Eye toggle: show or hide the other places that are not on the route (never a stone off the route).
 - Recenter button.
 - Re-route when the user is more than 30 m off route for 10 s. Recompute from the current position and keep the remaining selected stops if they still fit the budget, otherwise drop the worst.
 
