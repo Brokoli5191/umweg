@@ -645,17 +645,21 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
 
 /**
  * The bottom panel: the detour question, the detour control and the note, then, pinned under
- * them, the route summary with the start button. It is at most [maxHeight] tall; what does not
- * fit, with a large font, scrolls above the summary.
+ * them, the route summary with the start button. What it shows is at most [maxHeight] tall, and
+ * the system bars' padding comes on top; what does not fit, with a large font, scrolls above the
+ * summary.
  */
 @Composable
 internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    // The system bars' padding, not a keyboard's: while a keyboard goes down under a panel that
+    // comes, it still counts against the cap, and the panel does not reach over the header.
+    val bars = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(max = maxHeight)
+            .heightIn(max = maxHeight + bars)
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
@@ -910,9 +914,9 @@ private const val SummarySkeletonWidth = 0.6f
 private val CompactHeight = 480.dp
 
 /**
- * The panel takes at most half the window: with large text the rest scrolls, and the map stays in
- * view. A failure note takes a little more, so that it and its retry button show whole at the
- * largest text size.
+ * What the panel shows takes at most half the window, and the system bars' padding comes on top
+ * (see [PlanPanel]): with large text the rest scrolls, and the map stays in view. A failure note
+ * takes a little more, so that it and its retry button show whole at the largest text size.
  */
 internal fun planPanelMaxHeight(windowHeight: Dp, state: PlanUiState): Dp {
     val failed = (state.route as? RouteState.Ready)?.note?.isError == true

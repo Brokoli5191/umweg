@@ -272,6 +272,21 @@ private fun RoughStartGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.ro
 @Composable
 private fun PlacesFailedLargeFontGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.placesFailed)
 
+// Upright, under the status bar and over the gesture bar, at the largest font: the panel's cap is
+// for what it shows, the bar's padding comes on top, and the slider shows with both its labels.
+
+@Preview(name = "route, bars, 360x640, font 2.0, paper", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun RouteBarsLargeFontPaperPreview() = UprightPreview(Palette.Light, PreviewStates.route)
+
+@Preview(name = "route, bars, 360x640, font 2.0, night", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RouteBarsLargeFontNightPreview() = UprightPreview(Palette.Dark, PreviewStates.route)
+
+@Preview(name = "route, bars, 360x640, font 2.0, grey", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RouteBarsLargeFontGreyPreview() = UprightPreview(Palette.Grey, PreviewStates.route)
+
 // Failures are in red ink in every appearance (docs/SPEC.md, section 2); "nothing found" is not one.
 
 @Preview(name = "search failed, paper", showBackground = true)
@@ -436,6 +451,14 @@ private fun PlanPreview(palette: Palette, state: PlanUiState) {
 private fun SidewaysPreview(palette: Palette, state: PlanUiState, keyboardDp: Int = 0) {
     UmwegTheme(palette) {
         WithBars(keyboardDp) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+    }
+}
+
+/** On an upright phone, with its bars. */
+@Composable
+private fun UprightPreview(palette: Palette, state: PlanUiState) {
+    UmwegTheme(palette) {
+        WithBars(keyboardDp = 0) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
     }
 }
 

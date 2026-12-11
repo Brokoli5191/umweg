@@ -420,6 +420,33 @@ class PlanScreenTest {
     @Config(qualifiers = "de-w891dp-h411dp-land")
     fun onASidewaysPhoneTheLongerGermanNoteAndTheSliderAreInViewBetweenTheBars() = assertNoteAndSliderInView()
 
+    /**
+     * The cap on the bottom panel is for what it shows: the navigation bar's padding comes on top,
+     * a gesture bar's or the three buttons'. Over either, a capped panel shows as much as without.
+     */
+    @Test
+    fun aCappedPanelHasItsWholeCapForWhatItShowsOverEitherNavigationBar() {
+        val tooLong = state(RouteNote.TooLong)
+        eachCase(listOf(16, 48), { bars(bottom = it) }, { tooLong }, fontScale = 2f) { bar ->
+            val panel = compose.onNodeWithTag(PanelTag).getBoundsInRoot()
+            assertEquals("the panel over a $bar dp navigation bar, in dp", (planPanelMaxHeight(640.dp, tooLong) + bar.dp).value, panel.height.value, 0.5f)
+        }
+    }
+
+    /**
+     * On a small phone at the largest font, with a summary of one line, the panel shows the
+     * question and the slider with both its labels over either navigation bar: none of it is left
+     * to scroll to.
+     */
+    @Test
+    fun onASmallPhoneAtFontScale2TheSliderShowsWithItsLabelsOverEitherNavigationBar() {
+        eachCase(listOf(16, 48), { bars(bottom = it) }, { state(null) }, fontScale = 2f) { bar ->
+            val body = compose.onNode(hasAnyAncestor(hasTestTag(PanelTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            val left = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+            assertEquals("what of the panel's body is out of sight over a $bar dp navigation bar, in px", 0f, left, 0.5f)
+        }
+    }
+
     // Suggestions.
 
     private fun suggestions(count: Int, name: (Int) -> String) = List(count) { Place("test:$it", name(it), listOf("Somewhere $it"), There) }
