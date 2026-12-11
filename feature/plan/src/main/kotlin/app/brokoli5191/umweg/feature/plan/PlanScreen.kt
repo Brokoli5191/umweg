@@ -314,7 +314,7 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                             keyboardSettled = keyboardSettled,
                         )
                     } else if (panelShown) {
-                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom), compact = true)
+                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom))
                     }
                 }
                 if (summaryShown) {
@@ -705,12 +705,13 @@ private fun Modifier.holdingScroll(state: ScrollState, hold: Boolean): Modifier 
 
 /**
  * What scrolls in the panel: the heading, the detour control and the note about the walk. When a
- * note appears, or changes, it is scrolled into view whole, its retry button included: a failure
- * is not left below the fold at a large text size (in the column at the side, where the header
- * scrolls with it, only a failure is).
+ * note appears, or changes, it is scrolled into view whole, its retry button included: no note is
+ * left below the fold, at a large text size or between the system bars of a phone on its side.
+ * The scroll is the least that shows the note, so the detour control above it stays in view where
+ * both fit; in the column at the side the header gives way to them.
  */
 @Composable
-private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, compact: Boolean = false) {
+private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier) {
     Column(modifier) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
@@ -720,8 +721,7 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
             // After the first layout, when the scrolling part knows how far it can go.
             var placed by remember(note) { mutableStateOf(false) }
             LaunchedEffect(note, placed) {
-                // In the column at the side the header scrolls with the note: it gives way to a failure only.
-                if (placed && (!compact || note.isError)) inView.bringIntoView()
+                if (placed) inView.bringIntoView()
             }
             Column(Modifier.fillMaxWidth().padding(top = 4.dp).onGloballyPositioned { placed = true }.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(

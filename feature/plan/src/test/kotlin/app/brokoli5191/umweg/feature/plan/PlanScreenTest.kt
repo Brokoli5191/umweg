@@ -30,6 +30,7 @@ import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -326,7 +327,8 @@ class PlanScreenTest {
     fun theStartButtonIsWholeOnASmallSidewaysPhoneAtFontScale2() = assertStartWhole(640.dp, 360.dp, state(RouteNote.PlacesFailed), 2f)
 
     private fun assertOneColumnAtTheStart(scale: Float) {
-        showScreen(state(RouteNote.TooLong), scale)
+        // Without a note: a note is scrolled into view, and at the larger font the header gives way to it.
+        showScreen(state(null), scale)
         val column = compose.onNodeWithTag(PlanColumnTag).getBoundsInRoot()
         assertTrue("the column ends at ${column.right}", column.right <= 891.dp / 2 + 8.dp)
         assertEquals(0.dp, column.left)
@@ -343,6 +345,80 @@ class PlanScreenTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp-land")
     fun theSidewaysColumnStaysHalfTheWindowAtFontScale2() = assertOneColumnAtTheStart(2f)
+
+    // Between the system bars: a 24 dp status bar, and gestures at the bottom (16 dp) or three
+    // buttons (48 dp), which stand at the bottom of an upright phone and at a side of one on its side.
+
+    private fun bars(left: Int = 0, right: Int = 0, bottom: Int = 0): WindowInsetsCompat {
+        val density = context.resources.displayMetrics.density
+        fun px(dp: Int) = (dp * density).roundToInt()
+        return WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px(24), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(px(left), 0, px(right), px(bottom)))
+            .build()
+    }
+
+    /** The screen at [fontScale] in each of [cases] in turn, made anew under its [insets] with its [state], then [check]ed. */
+    private fun <T> eachCase(cases: List<T>, insets: (T) -> WindowInsetsCompat, state: (T) -> PlanUiState, fontScale: Float, check: (T) -> Unit) {
+        var case by mutableStateOf(cases.first())
+        compose.setContent {
+            key(case) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets(case))) {
+                    CompositionLocalProvider(
+                        LocalInspectionMode provides true,
+                        LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale),
+                    ) {
+                        UmwegTheme { PlanScreen(state(case), Recorder(), onStart = {}, onSettings = {}) }
+                    }
+                }
+            }
+        }
+        for (each in cases) {
+            case = each
+            compose.waitForIdle()
+            check(each)
+        }
+    }
+
+    private fun noteText(note: RouteNote) = text(
+        when (note) {
+            RouteNote.PlacesFailed -> R.string.plan_note_places_failed
+            RouteNote.TooLong -> R.string.plan_note_too_long
+            RouteNote.NoPlaces -> R.string.plan_note_no_places
+        },
+    )
+
+    /**
+     * On a phone on its side at the usual font, a note on the walk is in view without scrolling, as
+     * a failure is, and so is the detour control above it, clear of the fade at the column's top:
+     * between gesture bars, and with the three buttons at either side. The control's labels lie
+     * between the two.
+     */
+    private fun assertNoteAndSliderInView() {
+        val setups = listOf("gesture bars" to bars(bottom = 16), "three buttons at the left" to bars(left = 48), "three buttons at the right" to bars(right = 48))
+        val cases = setups.flatMap { setup -> listOf(RouteNote.TooLong, RouteNote.NoPlaces).map { setup to it } }
+        eachCase(cases, { it.first.second }, { state(it.second) }, fontScale = 1f) { (setup, note) ->
+            val column = compose.onNode(hasAnyAncestor(hasTestTag(PlanColumnTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            val shown = column.getBoundsInRoot()
+            val scrolled = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f
+            val message = compose.onNodeWithText(noteText(note)).getUnclippedBoundsInRoot()
+            assertTrue(
+                "${setup.first}, $note: the note, at ${message.top}..${message.bottom}, is not in the column's view, ${shown.top}..${shown.bottom}",
+                message.top >= shown.top - 0.5.dp && message.bottom <= shown.bottom + 0.5.dp,
+            )
+            val slider = compose.onNodeWithContentDescription(text(R.string.detour_control)).getUnclippedBoundsInRoot()
+            val clear = shown.top + if (scrolled) 24.dp else 0.dp
+            assertTrue("${setup.first}, $note: the slider, from ${slider.top}, is not in view below $clear", slider.top >= clear)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun onASidewaysPhoneANoteAndTheSliderAreInViewBetweenTheBars() = assertNoteAndSliderInView()
+
+    @Test
+    @Config(qualifiers = "de-w891dp-h411dp-land")
+    fun onASidewaysPhoneTheLongerGermanNoteAndTheSliderAreInViewBetweenTheBars() = assertNoteAndSliderInView()
 
     // Suggestions.
 

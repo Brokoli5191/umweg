@@ -330,6 +330,22 @@ private fun SuggestionsPseudoPreview() = PlanPreview(Palette.Light, PreviewState
 @Composable
 private fun ReplanningPseudoRtlPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
 
+// On its side, under the status bar and over the gesture bar, a note on the walk shows without
+// scrolling, as a failure does: the column scrolls the least that brings it into view, with the
+// slider above it, and the header gives way to them.
+
+@Preview(name = "too long, on its side, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysTooLongPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.tooLong)
+
+@Preview(name = "too long, on its side, night, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysTooLongNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.tooLong)
+
+@Preview(name = "too long, on its side, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysTooLongGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.tooLong)
+
 // On its side, under the status bar and over the gesture bar: the header and the suggestions in a
 // column at the start. With the keyboard open the column scrolls the field to its top, and the
 // suggestions fill the room under it, down to the keyboard, here a plain block.
