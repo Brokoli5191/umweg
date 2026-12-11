@@ -340,7 +340,11 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = planPanelMaxHeight(maxHeight, state))
+                PlanPanel(
+                    state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height },
+                    maxHeight = planPanelMaxHeight(maxHeight, state),
+                    room = maxHeight - with(density) { headerHeight.toDp() } - AttributionUnderHeader,
+                )
             }
         }
     }
@@ -647,10 +651,12 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
  * The bottom panel: the detour question, the detour control and the note, then, pinned under
  * them, the route summary with the start button. What it shows is at most [maxHeight] tall, and
  * the system bars' padding comes on top; what does not fit, with a large font, scrolls above the
- * summary.
+ * summary. All of it, that padding included, is at most [room] tall: where the header and the
+ * map's attribution above the panel need the room, on a short window at a large font, the cap
+ * gives way.
  */
 @Composable
-internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity) {
+internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity, room: Dp = Dp.Infinity) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     // The system bars' padding, not a keyboard's: while a keyboard goes down under a panel that
@@ -659,7 +665,7 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(max = maxHeight + bars)
+            .heightIn(max = min(maxHeight + bars, room))
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
@@ -931,6 +937,13 @@ internal fun sideColumnWidth(window: Dp, startInset: Dp): Dp = min(window / 2, 4
  * size it takes, the gap it keeps from the edge, and some air. The navigation bar comes on top.
  */
 private val AttributionClearance = 64.dp
+
+/**
+ * What the bottom panel leaves free under the header for the map's attribution, which sits above
+ * the panel: two lines at the largest size it takes and its gap from the panel, 52 dp, and a little
+ * air, less the 20 dp at the header's bottom where the header fades into the map.
+ */
+private val AttributionUnderHeader = 36.dp
 
 /** Test tags of the suggestions' card, of the bottom panel and of the column at the side. */
 internal const val SuggestionsTag = "plan-suggestions"

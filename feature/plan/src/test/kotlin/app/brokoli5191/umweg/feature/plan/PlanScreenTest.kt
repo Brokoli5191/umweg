@@ -33,6 +33,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -454,6 +455,34 @@ class PlanScreenTest {
             hidden[bar] = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
         }
         assertEquals("what of the panel's body is out of sight, in px, over a navigation bar of so many dp", navigation.associateWith { 0f }, hidden)
+    }
+
+    /**
+     * The bars' padding comes on top of the cap, but not at the header's cost: on a small phone at
+     * the largest font, the note on places not loaded, with its larger cap, would take the panel up
+     * over the header, or leave the map's attribution above the panel no room under it. Between the
+     * header's last field or link and the panel there is room for the attribution: two lines at the
+     * largest size it takes and its gap from the panel, 52 dp, as the gallery draws it. The note's
+     * retry button still shows whole.
+     */
+    @Test
+    fun theHeaderAndTheMapsAttributionKeepTheirRoomAboveACappedPanelOverEitherNavigationBar() {
+        val cases = listOf(16, 48).flatMap { bar -> listOf(false, true).map { bar to it } }
+        val missed = mutableListOf<String>()
+        eachCase(cases, { bars(bottom = it.first) }, { state(RouteNote.PlacesFailed).copy(startFieldShown = it.second) }, fontScale = 2f) { (bar, startField) ->
+            val fields = compose.onAllNodes(hasSetTextAction())
+            val bottoms = (0 until fields.fetchSemanticsNodes().size).map { fields[it].getUnclippedBoundsInRoot().bottom }
+            val link = compose.onAllNodesWithText(text(R.string.plan_from_here))
+            val header = (bottoms + (0 until link.fetchSemanticsNodes().size).map { link[it].getUnclippedBoundsInRoot().bottom }).max()
+            val panel = compose.onNodeWithTag(PanelTag).getBoundsInRoot()
+            val case = "over $bar dp${if (startField) ", with the start field" else ""}"
+            if (bottoms.size != (if (startField) 2 else 1)) missed += "$case: ${bottoms.size} fields"
+            if (panel.top - header < 52.dp) missed += "$case: the panel from ${panel.top}, ${panel.top - header} under the header's end at $header"
+            val retry = compose.onNodeWithText(text(R.string.plan_retry).lowercase()).fetchSemanticsNode()
+            val whole = Rect(retry.positionInRoot, androidx.compose.ui.geometry.Size(retry.size.width.toFloat(), retry.size.height.toFloat()))
+            if (whole != retry.boundsInRoot) missed += "$case: the retry button is cut, ${retry.boundsInRoot} of $whole"
+        }
+        assertTrue(missed.joinToString("; "), missed.isEmpty())
     }
 
     // Suggestions.

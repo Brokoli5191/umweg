@@ -287,6 +287,21 @@ private fun RouteBarsLargeFontNightPreview() = UprightPreview(Palette.Dark, Prev
 @Composable
 private fun RouteBarsLargeFontGreyPreview() = UprightPreview(Palette.Grey, PreviewStates.route)
 
+// Over three buttons, with the start field, at the largest font: the note on places not loaded
+// takes the panel up as far as the header and the map's attribution above the panel leave it.
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, paper", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun PlacesFailedThreeButtonsPaperPreview() = UprightPreview(Palette.Light, PreviewStates.placesFailedStart, ThreeButtons)
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, night, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedThreeButtonsNightPreview() = UprightPreview(Palette.Dark, PreviewStates.placesFailedStart, ThreeButtons)
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, grey", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedThreeButtonsGreyPreview() = UprightPreview(Palette.Grey, PreviewStates.placesFailedStart, ThreeButtons)
+
 // Failures are in red ink in every appearance (docs/SPEC.md, section 2); "nothing found" is not one.
 
 @Preview(name = "search failed, paper", showBackground = true)
@@ -454,30 +469,34 @@ private fun SidewaysPreview(palette: Palette, state: PlanUiState, keyboardDp: In
     }
 }
 
-/** On an upright phone, with its bars. */
+/** On an upright phone, with its bars: a gesture bar, or a navigation bar [navigationDp] tall. */
 @Composable
-private fun UprightPreview(palette: Palette, state: PlanUiState) {
+private fun UprightPreview(palette: Palette, state: PlanUiState, navigationDp: Int = GestureBar) {
     UmwegTheme(palette) {
-        WithBars(keyboardDp = 0) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+        WithBars(keyboardDp = 0, navigationDp = navigationDp) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
     }
 }
 
 /** A keyboard on a phone on its side, with its row of suggested words, in dp. */
 private const val SidewaysKeyboard = 200
 
+/** The navigation bar's height with gestures, and with three buttons, in dp. */
+private const val GestureBar = 16
+private const val ThreeButtons = 48
+
 /**
- * [content] under a 24 dp status bar, over a 16 dp gesture bar and, unless [keyboardDp] is 0,
- * over an open keyboard that tall, drawn as a plain block. On a phone the window tells the screen
- * about them as insets; a preview's window has none, so a view in between hands its content
- * made-up ones.
+ * [content] under a 24 dp status bar, over a navigation bar [navigationDp] tall and, unless
+ * [keyboardDp] is 0, over an open keyboard that tall, drawn as a plain block. On a phone the window
+ * tells the screen about them as insets; a preview's window has none, so a view in between hands
+ * its content made-up ones.
  */
 @Composable
-private fun WithBars(keyboardDp: Int, content: @Composable () -> Unit) {
+private fun WithBars(keyboardDp: Int, navigationDp: Int = GestureBar, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val insets = with(density) {
         WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24.dp.roundToPx(), 0, 0))
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 16.dp.roundToPx()))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navigationDp.dp.roundToPx()))
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardDp.dp.roundToPx()))
             .setVisible(WindowInsetsCompat.Type.ime(), keyboardDp > 0)
             .build()
@@ -647,6 +666,9 @@ private object PreviewStates {
         detourStop = 3,
         route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.PlacesFailed),
     )
+
+    /** The same, with the start field shown. */
+    val placesFailedStart = placesFailed.copy(startFieldShown = true)
 
     val tooLong = placesFailed.copy(route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.TooLong))
 
