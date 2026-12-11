@@ -359,6 +359,8 @@ class PlanViewModel(
     override fun onRetry() {
         // A place source that failed is remembered for minutes: ask it again.
         places.forgetFailures()
+        // So is the router's answer on a way around a closed park, for the whole plan: ask it again too.
+        planned?.around?.clear()
         val route = local.value.route
         val walkFailed = route is RouteState.Failed || (route as? RouteState.Ready)?.note == RouteNote.PlacesFailed
         if (walkFailed && planned != null) wander(debounce = false, replanning = true) else plan()
@@ -645,14 +647,20 @@ class PlanViewModel(
      * The direct walk of [planned], or where it runs through one of the [closed] parks, the
      * router's walk around them ([ringsToAvoid]). That walk is asked once for each set of parks
      * it keeps out of: moving the slider asks again only where the detour changes which parks may
-     * close while the walk takes. Where the router finds none, the direct walk stays.
+     * close while the walk takes. Where the router finds none, the direct walk stays. Where it
+     * cannot be reached, the direct walk stays for this walk only: the next plan, or a retry, asks
+     * again.
      */
     private suspend fun directWalk(planned: Planned, closed: List<ParkArea>): Route {
         val direct = listOf(Waypoint(planned.start), Waypoint(planned.end))
         val rings = withContext(compute) { ringsToAvoid(planned.baseline, closed, direct) }
         if (rings.isEmpty()) return planned.baseline
         planned.around[rings]?.let { return it }
-        val around = router.around(direct, rings) ?: planned.baseline
+        val around = try {
+            router.around(direct, rings) ?: planned.baseline
+        } catch (_: RoutingException) {
+            return planned.baseline
+        }
         planned.around[rings] = around
         return around
     }

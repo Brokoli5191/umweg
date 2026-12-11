@@ -1280,6 +1280,64 @@ class PlanViewModelTest {
         assertEquals(1, router.avoided.count { it.isNotEmpty() })
     }
 
+    /** The way around [crossedPark] for the direct walk: west of the park, by a bend. */
+    private val aroundThePark = route(listOf(Here, LatLon(48.205, 16.372), There), seconds = 1_400.0, meters = 1_750.0)
+
+    /**
+     * A way around a closed park asked for while the router is out of reach is no answer: the
+     * walk keeps to the direct walk this once, and does not fail for it, and the next plan asks
+     * again.
+     */
+    @Test
+    fun aWayAroundAskedForWhileTheRouterIsOutOfReachIsAskedForAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        var reachable = false
+        router.around = { _, _ -> if (reachable) aroundThePark else throw RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        places.places = listOf(crossedPark())
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        vm.onDetourChange(0)
+        planned(vm)
+        val through = vm.state.value.route as RouteState.Ready
+        assertEquals(listOf(Here, There), through.route.path)
+        assertNull(through.note)
+
+        reachable = true
+        vm.onDetourChange(1)
+        advanceUntilIdle()
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+        assertEquals(2, router.avoided.count { it.isNotEmpty() })
+    }
+
+    /**
+     * The router's answer on a way around is kept for the plan, also where it found none; a
+     * retry asks everything again, that answer too.
+     */
+    @Test
+    fun aRetryAsksForTheWayAroundAClosedParkAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        var found = false
+        router.around = { _, _ -> if (found) aroundThePark else throw RoutingException(RoutingException.Reason.NoRoute, "no way around") }
+        places.places = listOf(crossedPark())
+        places.failedSources = listOf("wikipedia")
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        val first = vm.state.value.route as RouteState.Ready
+        assertEquals(RouteNote.PlacesFailed, first.note)
+        assertEquals(listOf(Here, There), first.route.path)
+        vm.onDetourChange(3)
+        advanceUntilIdle()
+        assertEquals(1, router.avoided.count { it.isNotEmpty() })
+
+        places.failedSources = emptyList()
+        found = true
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(2, router.avoided.count { it.isNotEmpty() })
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+    }
+
     /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
     @Test
     fun withParksSwitchedOffAHistoricParkIsVisitedWhereItsPlaceIs() = runTest(dispatcher) {

@@ -17,6 +17,7 @@ import app.brokoli5191.umweg.core.wander.route.Waypoint
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -207,6 +208,30 @@ class ClosedParksTest {
             assertSame(across, router.keepingOutOf(listOf(garden), across.ends(), across))
             assertEquals(1, router.asked.size)
         }
+    }
+
+    /**
+     * A way around, or the router finding none, is an answer on the way around; a router out of
+     * reach gives none: a caller that remembers the answer must not remember that (docs/SPEC.md,
+     * step 5).
+     */
+    @Test
+    fun onlyARouterOutOfReachGivesNoAnswerOnAWayAround() = runTest {
+        val garden = checkNotNull(park("garden", "Mo-Su 06:00-21:00").park)
+        val across = walked(-100.0 to 100.0, 300.0 to 100.0)
+        val around = walked(-100.0 to 100.0, -100.0 to 250.0, 300.0 to 250.0, 300.0 to 100.0)
+        assertSame(around, RingsRouter { _, _ -> around }.around(across.ends(), garden.rings))
+        for (reason in listOf(RoutingException.Reason.NoRoute, RoutingException.Reason.TooFar)) {
+            assertNull(RingsRouter { _, _ -> throw RoutingException(reason, "no") }.around(across.ends(), garden.rings))
+        }
+        val offline = RingsRouter { _, _ -> throw RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        val thrown = try {
+            offline.around(across.ends(), garden.rings)
+            null
+        } catch (e: RoutingException) {
+            e.reason
+        }
+        assertEquals(RoutingException.Reason.Unavailable, thrown)
     }
 
     /** Answers every request with [answer], and notes the rings each kept out of. */
