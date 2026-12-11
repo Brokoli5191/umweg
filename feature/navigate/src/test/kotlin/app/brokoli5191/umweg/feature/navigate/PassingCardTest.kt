@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.design.stop.label
 import app.brokoli5191.umweg.core.design.text.HandTitle
+import app.brokoli5191.umweg.core.design.text.rememberUiLocale
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
 import app.brokoli5191.umweg.core.wander.poi.Attribution
@@ -211,7 +212,7 @@ class PassingCardTest {
             CompositionLocalProvider(LocalInspectionMode provides true) {
                 UmwegTheme {
                     val style = MaterialTheme.typography.titleLarge
-                    start = rememberTitleStart(title, style)
+                    start = rememberTitleStart(title.lowercase(rememberUiLocale()), style)
                     Box(Modifier.width(with(LocalDensity.current) { start.toDp() })) { HandTitle(title, style = style, maxLines = 1) }
                 }
             }

@@ -938,8 +938,8 @@ private fun OthersToggle(shown: Boolean, onChange: (Boolean) -> Unit) {
 private fun PassingCard(stop: Poi, placed: () -> Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
     val title = stop.title()
-    val titleStyle = MaterialTheme.typography.titleLarge
-    val titleStart = rememberTitleStart(title, titleStyle)
+    // As the title below draws it: lowercase, in its style.
+    val titleStart = rememberTitleStart(title.lowercase(rememberUiLocale()), MaterialTheme.typography.titleLarge)
     val category = stop.category.displayLabel()
     val label = stringResource(R.string.nav_passing)
     // Said as one text, in this order, whatever the card shows of it: a text that is not placed is not said.
@@ -971,7 +971,7 @@ private fun PassingCard(stop: Poi, placed: () -> Boolean, onClick: () -> Unit, m
         Spacer(Modifier.width(14.dp))
         PassingTexts(Modifier.weight(1f), titleStart) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 2)
-            HandTitle(title, style = titleStyle, maxLines = 2)
+            HandTitle(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
             if (stop.hasOwnTitle) {
                 Text(category, style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted, maxLines = 1)
             }
@@ -980,16 +980,15 @@ private fun PassingCard(stop: Poi, placed: () -> Boolean, onClick: () -> Unit, m
 }
 
 /**
- * How wide the passing card's title has to be to show a readable start: its first
- * [TitleStartLetters] letters and the ellipsis after them, lowercase and set as [HandTitle] draws
- * them in [style]; a title no longer than that, whole. Narrower, it shows a letter or two, or the
- * ellipsis alone. In px. Internal for tests.
+ * How wide the passing card's title has to be to show a readable start: the first
+ * [TitleStartLetters] letters of [lowercase], the title as [HandTitle] writes it, and the ellipsis
+ * after them, set as HandTitle draws them in [style]; a title no longer than that, whole. Narrower,
+ * it shows a letter or two, or the ellipsis alone. In px. Internal for tests.
  */
 @Composable
-internal fun rememberTitleStart(title: String, style: TextStyle): Int {
+internal fun rememberTitleStart(lowercase: String, style: TextStyle): Int {
     val measurer = rememberTextMeasurer()
     val locale = rememberUiLocale()
-    val lowercase = remember(title, locale) { title.lowercase(locale) }
     // As HandTitle sets the title (DataText): letters the hand font lacks, a Greek name's, at the fallback font's own size.
     val text = rememberDataText(lowercase, style)
     return remember(text, style, locale, measurer) {
