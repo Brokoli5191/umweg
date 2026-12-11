@@ -18,8 +18,6 @@ import app.brokoli5191.umweg.core.data.poi.WikipediaPoiSource
 import app.brokoli5191.umweg.core.data.route.ValhallaRouter
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.boundsWidenedBy
-import app.brokoli5191.umweg.core.wander.geo.distanceTo
-import app.brokoli5191.umweg.core.wander.geo.lengthMeters
 import app.brokoli5191.umweg.core.wander.plan.Candidate
 import app.brokoli5191.umweg.core.wander.plan.TreeStretches
 import app.brokoli5191.umweg.core.wander.plan.WanderPlanner
@@ -122,6 +120,8 @@ class PlanTimingHarness {
     private class Outcome(
         val walk: String,
         val label: String,
+        /** The planner's budget for the walk through the stops: the direct walk's time with the detour. */
+        val budgetSeconds: Double,
         val t0: Long,
         val direct: Long?,
         val ready: Long,
@@ -153,7 +153,7 @@ class PlanTimingHarness {
             val cold = Session(walk, city, fake, assets)
             cold.open()
             outcomes += cold.firstPlan("first plan, empty cache (+30 %)")
-            for ((stop, label) in SLIDES) outcomes += cold.slide(stop, label)
+            for ((stop, percent) in SLIDES) outcomes += cold.slide(stop, percent)
             cold.close()
 
             val warm = Session(walk, city, fake, assets)
@@ -231,15 +231,15 @@ class PlanTimingHarness {
             withContext(main) { vm.onPlacePicked(place("destination", walk.end)) }
             val ready = await(t0) { it.route is RouteState.Ready || it.route is RouteState.Failed }
             val direct = snapshot().firstOrNull { (t, s) -> t >= t0 && s.route == RouteState.Planning && s.baseline.isNotEmpty() }?.first
-            return outcome(label, t0, direct, ready)
+            return outcome(label, FIRST_PLAN_PERCENT, t0, direct, ready)
         }
 
-        suspend fun slide(stop: Int, label: String): Outcome {
+        suspend fun slide(stop: Int, percent: Int): Outcome {
             val t0 = System.nanoTime()
             withContext(main) { vm.onDetourChange(stop) }
             val started = await(t0) { it.replanning }
             val ready = await(started.first) { !it.replanning && (it.route is RouteState.Ready || it.route is RouteState.Failed) }
-            return outcome(label, t0, null, ready)
+            return outcome("slider to +$percent %", percent, t0, null, ready)
         }
 
         private fun snapshot() = synchronized(states) { states.toList() }
@@ -253,7 +253,7 @@ class PlanTimingHarness {
             error("${walk.name}: no plan in time")
         }
 
-        private suspend fun outcome(label: String, t0: Long, direct: Long?, ready: Pair<Long, PlanUiState>): Outcome {
+        private suspend fun outcome(label: String, percent: Int, t0: Long, direct: Long?, ready: Pair<Long, PlanUiState>): Outcome {
             val (end, state) = ready
             // The user looks at the route; what the app asks for meanwhile counts as after.
             delay(PAUSE_MS)
@@ -262,6 +262,7 @@ class PlanTimingHarness {
             return Outcome(
                 walk = walk.name,
                 label = label,
+                budgetSeconds = walk.baseline.durationSeconds * (1 + percent / 100.0),
                 t0 = t0,
                 direct = direct,
                 ready = end,
@@ -326,30 +327,53 @@ class PlanTimingHarness {
     private class InstantRouter(private val walk: LiveWalk) : Router {
         override suspend fun route(waypoints: List<Waypoint>): Route {
             val points = waypoints.map { it.position }
-            val detour = walk.circuity * (points.lengthMeters() - walk.start.distanceTo(walk.end))
-            val meters = walk.baseline.lengthMeters + FakeServices.DETOUR_FACTOR * detour
+            val meters = FakeServices.walkedMeters(walk, points)
             return Route(points, meters, meters / (walk.baseline.lengthMeters / walk.baseline.durationSeconds), emptyList())
         }
+    }
+
+    /**
+     * The router calls of [o] for one more stop because the walk came back much shorter than
+     * its budget (`WanderPlanner.MUCH_SHORTER`): a walk through the stops asked for right after
+     * one that fit the budget. Nothing else asks the router there by day: a walk around a park
+     * that may be closed is a request of its own kind ([FakeServices.Walk.AroundParks]).
+     */
+    private fun muchShorter(o: Outcome): Int {
+        var fitted = false
+        var count = 0
+        for (e in o.during.filter { it.service == FakeServices.Service.Router && !it.cancelled }.sortedBy { it.startNanos }) {
+            val stops = e.walk == FakeServices.Walk.ThroughStops
+            if (stops && fitted) count++
+            fitted = stops && (e.walkSeconds ?: Double.MAX_VALUE) <= o.budgetSeconds
+        }
+        return count
     }
 
     private fun report(density: TimingCity.Density, outcomes: List<Outcome>, profiles: String): String = buildString {
         append("# Plan timing\n\n")
         append("City: ${density.name.lowercase()} (`TimingCity.Density`). ")
         append("Wall time from the destination picked (or the slider let go) to the route on the map. ")
-        append("Fake services: router 0.3–0.8 s, Overpass 1–5 s, a wiki 0.25–0.35 s, the city's WFS 1.1–1.4 s + 0.25 ms per feature; ")
-        append("the app paces the router itself. ${PAUSE_MS / 1000} s pass between the scenarios.\n\n")
-        append("| walk | scenario | direct walk shown | route ready | router calls | router: answering / waiting | finds | Overpass | wiki | city WFS | requests after | stops | m | cut off |\n")
-        append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+        append("Fake services: router 0.3–0.8 s, Overpass 1–5 s, a wiki 0.25–0.35 s, the city's WFS 1.1–1.4 s + 0.25 ms per feature, ")
+        append("each drawn from what a request asks for, not how it puts it; ")
+        append("the router's walks as long as `ParkReplayTest`'s model of Valhalla makes them (1.07 times the estimated detour, and 20 to 126 m for each waypoint). ")
+        append("The app paces the router itself. ${PAUSE_MS / 1000} s pass between the scenarios. ")
+        append("\"much shorter\": router calls for one more stop because the walk came back much shorter than its budget (`WanderPlanner.MUCH_SHORTER`); ")
+        append("\"around\": router calls around a park that may be closed.\n\n")
+        append("| walk | scenario | direct walk shown | route ready | router calls | much shorter | around | router: answering / waiting | finds | Overpass | wiki | city WFS | requests after | stops | m | cut off |\n")
+        append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
         for (o in outcomes) {
             val routerExchanges = o.during.filter { it.service == FakeServices.Service.Router }
             val answering = routerExchanges.sumOf { it.endNanos - it.startNanos }
             val waiting = o.route.sumOf { it.endNanos - it.startNanos } - answering
             fun count(vararg services: FakeServices.Service) = o.during.count { it.service in services }
             append("| ${o.walk} | ${o.label} | ${o.direct?.let { s(it - o.t0) } ?: ""} | **${s(o.ready - o.t0)}**${o.failure?.let { " ($it)" } ?: ""} ")
-            append("| ${o.route.size} | ${s(answering)} / ${s(waiting)} | ${o.finds.size}: ${o.finds.joinToString(" + ") { s(it.endNanos - it.startNanos) }} ")
+            val around = routerExchanges.count { it.walk == FakeServices.Walk.AroundParks }
+            append("| ${o.route.size} | ${muchShorter(o)} | $around | ${s(answering)} / ${s(waiting)} | ${o.finds.size}: ${o.finds.joinToString(" + ") { s(it.endNanos - it.startNanos) }} ")
             append("| ${count(FakeServices.Service.Overpass)} | ${count(FakeServices.Service.Wikipedia)} | ${count(FakeServices.Service.CityTrees, FakeServices.Service.CityArt)} ")
             append("| ${o.after.size} | ${o.stops.size} | ${o.meters.toInt()} | ${o.during.count { it.cutOff }} |\n")
         }
+        val calls = outcomes.sumOf { o -> o.during.count { it.service == FakeServices.Service.Router && it.walk != FakeServices.Walk.Direct } }
+        append("\nAll scenarios: ${outcomes.sumOf { muchShorter(it) }} of $calls router calls after the direct walks were for one more stop (much shorter).\n")
         append("\n## Timelines\n\nSeconds from the start of each scenario.\n")
         for (o in outcomes) {
             append("\n### ${o.walk}: ${o.label}\n\n```\n")
@@ -379,8 +403,11 @@ class PlanTimingHarness {
         /** What the app keeps of the cache when it starts (`AppContainer.CACHE_KEPT`). */
         val CACHE_KEPT = 60.days
 
-        /** The slider: to +50 %, +80 %, back to +15 % and to +30 %. */
-        val SLIDES = listOf(3 to "slider to +50 %", 4 to "slider to +80 %", 1 to "slider to +15 %", 2 to "slider to +30 %")
+        /** The detour of a first plan, the slider's default. */
+        const val FIRST_PLAN_PERCENT = 30
+
+        /** The slider: to +50 %, +80 %, back to +15 % and to +30 %, by its stop and its percent. */
+        val SLIDES = listOf(3 to 50, 4 to 80, 1 to 15, 2 to 30)
 
         /** The phone's clock: a Monday at ten in the city's time zone (nine in UTC), when parks are open. */
         val MONDAY_MORNING: Clock = Clock.fixed(Instant.parse("2026-12-07T09:00:00Z"), ZoneOffset.UTC)
