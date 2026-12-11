@@ -61,6 +61,13 @@ and get sorted along the way. The router draws the real walk through them. If th
 the budget, the weakest stop goes and Umweg asks again. At 0 % you get the direct walk, with
 whatever lies right beside it.
 
+A few rules come on top. Every stop counts 75 m for the way from the street to it and back.
+Where a park fits the budget, one stop is kept for it, at its deepest point, so that short
+walks lead through green too. A park that may be closed while you walk offers no stops, and a
+walk that would still run through it is asked for again around it. Stumbling stones are never
+stops, but the ones within 15 m of the walk are drawn on the map. And the router is asked to
+prefer footpaths and living streets to the pavement of a big road.
+
 ```mermaid
 flowchart TD
     direct["Direct walk<br/>A → B takes T0"] --> budget["Budget Tmax =<br/>T0 × (1 + detour)"]

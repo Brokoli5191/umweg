@@ -46,8 +46,8 @@ android {
 
     defaultConfig {
         applicationId = "app.brokoli5191.umweg"
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         // Endpoints live in gradle.properties, so a self-hosted instance needs no code change.
         for ((field, property) in listOf(
