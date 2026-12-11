@@ -150,8 +150,9 @@ class WalkReadingOrderTest {
         compose.waitForIdle()
     }
 
+    /** Where a node is drawn; null for one not placed, which is neither drawn nor read. */
     private fun bounds(matcher: SemanticsMatcher, merged: Boolean = false): Rect? =
-        compose.onAllNodes(matcher, useUnmergedTree = !merged).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+        compose.onAllNodes(matcher, useUnmergedTree = !merged).fetchSemanticsNodes().singleOrNull()?.takeIf { it.layoutInfo.isPlaced }?.boundsInRoot
 
     /** Where the map buttons are, from where they are drawn, or over the room's edges where the window is too short for them. */
     private fun where(): String {
@@ -242,6 +243,19 @@ class WalkReadingOrderTest {
         listOf("map", "distance", "instruction", "card", "recenter", "eye", "time", "extra", "end"),
     )
 
+    /**
+     * With a gesture bar at font 1.8 the room between the banner and the bar is lower than the
+     * card's least, not than its smallest: the card takes all of it, its picture lower, with the
+     * buttons beside it, and TalkBack reads it in its place, after the banner and before the
+     * buttons, not first. No room is left for the rail.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun whereTheCardIsLowerThanItsLeastTalkBackReadsItInItsPlace() = assertReadAsShown(
+        800, 360, gesture16, 1.8f, card = true, short, "beside the card",
+        listOf("map", "distance", "instruction", "card", "recenter", "eye", "time", "extra", "end"),
+    )
+
     /** The room left between a two-line instruction and the bar is too low for the rail here: it is neither drawn nor read. */
     @Test
     @Config(qualifiers = "w640dp-h320dp")
@@ -250,10 +264,48 @@ class WalkReadingOrderTest {
         listOf("map", "distance", "instruction", "time", "extra", "end", "recenter", "eye"),
     )
 
+    /**
+     * Passing a stop where the buttons sit beside the bar, the card has no room for its smallest (a
+     * touch target round one line of its title): it is not shown, so TalkBack does not read it
+     * either, neither first nor anywhere else.
+     */
+    @Test
+    @Config(qualifiers = "w640dp-h320dp")
+    fun whereTheCardHasNoRoomBesideTheBarTalkBackReadsTheScreenWithoutIt() = assertReadAsShown(
+        640, 320, threeButtonsAtTheEnd, 2f, card = true, long, "beside the bar",
+        listOf("map", "distance", "instruction", "time", "extra", "end", "recenter", "eye"),
+    )
+
+    /**
+     * Here a row of buttons over the room's edges would cover the banner's text: the banner keeps one
+     * line of the instruction, and the buttons fit beside the bar. TalkBack reads the instruction
+     * whole, then the bar, then the buttons. The room that line leaves is too low for the rail:
+     * it is neither drawn nor read.
+     */
     @Test
     @Config(qualifiers = "w690dp-h320dp")
+    fun whereTheBannerLeavesOutLinesTalkBackReadsTheScreenInOrder() = assertReadAsShown(
+        690, 320, gesture16, 2f, card = false, long, "beside the bar",
+        listOf("map", "distance", "instruction", "time", "extra", "end", "recenter", "eye"),
+    )
+
+    /** The room between the banner and the bar is too low for the rail here as well: it is neither drawn nor read. */
+    @Test
+    @Config(qualifiers = "w360dp-h320dp")
     fun inAWindowTooShortForTheButtonsTalkBackReadsTheScreenInOrder() = assertReadAsShown(
-        690, 320, gesture16, 2f, card = false, long, "over the room's edges",
+        360, 320, gesture16, 2f, card = false, long, "over the room's edges",
+        listOf("map", "distance", "instruction", "recenter", "eye", "time", "extra", "end"),
+    )
+
+    /**
+     * Passing a stop in a window too short for the buttons (a split screen), the card has no room
+     * for its smallest either: it is not shown, nor read. Nor is the rail, which has no more height
+     * than a stop's glyph here.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h320dp")
+    fun whereTheCardHasNoRoomInAWindowTooShortForTheButtonsTalkBackReadsTheScreenWithoutIt() = assertReadAsShown(
+        360, 320, gesture16, 1.5f, card = true, long, "over the room's edges",
         listOf("map", "distance", "instruction", "recenter", "eye", "time", "extra", "end"),
     )
 

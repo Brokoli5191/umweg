@@ -152,6 +152,7 @@ class NavigateViewModel(
             following = local.following,
             selected = local.selected,
             selectedLoading = local.selectedLoading,
+            walk = navigation.walk,
         )
         is NavigationState.Walking -> {
             val progress = navigation.progress
@@ -190,6 +191,7 @@ class NavigateViewModel(
                 selected = local.selected,
                 selectedLoading = local.selectedLoading,
                 reachedCount = navigation.reached.size,
+                walk = navigation.walk,
             )
         }
     }

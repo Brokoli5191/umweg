@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -392,10 +393,12 @@ class NavigateViewModelTest {
         vm.onFollowChange(false)
         runCurrent()
 
-        session.start(TestWalk.walk())
+        val next = TestWalk.walk()
+        session.start(next)
         runCurrent()
         assertFalse(vm.state.value.showOthers)
         assertTrue(vm.state.value.following)
+        assertSame("the walk the screen is of", next, vm.state.value.walk)
     }
 
     @Test

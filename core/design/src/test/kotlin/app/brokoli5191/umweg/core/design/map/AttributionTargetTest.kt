@@ -7,6 +7,8 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.view.View.MeasureSpec
 import android.widget.ImageView
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.robolectric.RuntimeEnvironment
 import org.junit.Assert.assertEquals
@@ -89,6 +91,19 @@ class AttributionTargetTest {
         assertEquals(10.5.dp, AttributionTarget.margin(24.dp))
         assertEquals(0.dp, AttributionTarget.margin(8.dp))
         assertEquals(0.dp, AttributionTarget.margin(0.dp))
+    }
+
+    @Test
+    fun aTargetPlacedByTheScreenKeepsItsPlaceInEitherDirection() {
+        val place = PaddingValues(start = 99.dp, top = 99.dp, end = 72.dp, bottom = 130.dp)
+        for (direction in LayoutDirection.entries) {
+            assertEquals(direction.name, 72.dp to 130.dp, AttributionTarget.margins(place, direction, endMargin = 8.dp, bottomMargin = 24.dp))
+        }
+        // Placed by the map: the bare icon's margins, smaller by the target's padding.
+        assertEquals(0.dp to 10.5.dp, AttributionTarget.margins(null, LayoutDirection.Ltr, endMargin = 8.dp, bottomMargin = 24.dp))
+        // The text keeps clear of the icon in the target's middle, which ends this far up.
+        assertEquals(72.dp + 13.5.dp + 21.dp, AttributionTarget.iconInnerEdgeOfTarget(72.dp))
+        assertEquals(130.dp + 13.5.dp + 21.dp, AttributionTarget.iconTopOfTarget(130.dp))
     }
 
     @Test

@@ -240,13 +240,14 @@ class WalkLayoutTest {
     private fun assertMapKeepsItsRoom(windowPx: Float, cardShown: Boolean) {
         val banner = compose.onNodeWithTag(BannerTag).fetchSemanticsNode().boundsInRoot
         val room = compose.onNodeWithTag(MapRoomTag).fetchSemanticsNode().boundsInRoot
-        // Without a card its place is empty, and an empty node has no bounds: its position tells where it is.
-        val card = compose.onNodeWithTag(PassingTag).fetchSemanticsNode()
-        val cardTop = card.positionInRoot.y
+        // The card's place where a card shows; without one nothing is placed there, and the room ends at the bar.
+        val card = compose.onNodeWithTag(PassingTag).fetchSemanticsNode().takeIf { it.layoutInfo.isPlaced }
         val bar = compose.onNodeWithTag(BarTag).fetchSemanticsNode().boundsInRoot
+        assertEquals("a card shows", cardShown, card != null)
+        val cardTop = card?.positionInRoot?.y ?: bar.top
         assertEquals("the room starts at the banner's bottom", banner.bottom, room.top, 1f)
         assertEquals("the room ends at the card's top", cardTop, room.bottom, 1f)
-        assertEquals("the card sits on the bar", bar.top, cardTop + card.size.height, 1f)
+        if (card != null) assertEquals("the card sits on the bar", bar.top, cardTop + card.size.height, 1f)
         assertTrue("the bar is inside the window: ${bar.bottom}", bar.bottom <= windowPx + 1f)
         val eye = compose.onNodeWithContentDescription("Other places", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the map's button lies in its room", eye.top >= room.top - 1f && eye.bottom <= room.bottom + 1f)

@@ -166,6 +166,14 @@ the owner decides.
   card, 80 dp on a phone on its side (gallery, `walk-passing-*-2.0-small` and `-phoneland`).
   The extra time could join the line above it when it moves under the time left ("+6 min
   detour" on one line), which would give the map back some 40 dp.
+- **Say the stop passed where the card has no room.** In a window too small for the "you're
+  passing" card at its smallest, a touch target with one line of its title, even with the bar's
+  distance and arrival line left out (a split screen, or a small phone on its side at large text,
+  mostly under a long instruction; in a split screen, beside the map buttons, also where that line
+  would not show its first letters), the card does not show, so
+  TalkBack does not hear it come up either; the stop is still on the map and among its actions. A
+  polite live region of its own, or the walk's notification also while the app is in front, could
+  say it.
 - **The chosen look from the first moment on Android 9 to 11.** Before Android 12 the system
   draws the window an app starts in from the manifest theme, in the system's night mode, before
   any of the app's code runs. A dark or grey Umweg on a light phone starts on light paper for a
