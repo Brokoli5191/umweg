@@ -493,9 +493,9 @@ class PlanViewModel(
     /**
      * The walk through the stops for the current detour. After a detour change, waits for the
      * slider to rest. While [replanning], the last plan's numbers stay, and it cannot be started;
-     * its route and stops leave the map, which shows the direct walk, dashed, until the new one
-     * is there. After a failed walk there are no numbers to keep: the summary says the walk is
-     * being planned ([RouteState.Planning]).
+     * its route and stops leave the map, which shows the direct walk the last walk was planned on
+     * ([Planned.direct]), dashed, until the new one is there. After a failed walk there are no
+     * numbers to keep: the summary says the walk is being planned ([RouteState.Planning]).
      */
     private fun wander(debounce: Boolean, replanning: Boolean = debounce) {
         wanderJob?.cancel()
@@ -503,8 +503,8 @@ class PlanViewModel(
         if (replanning) {
             local.update {
                 when (it.route) {
-                    is RouteState.Ready -> it.copy(replanning = true, baseline = planned.baseline.path, stops = emptyList())
-                    is RouteState.Failed -> it.copy(route = RouteState.Planning, replanning = false, baseline = planned.baseline.path, stops = emptyList())
+                    is RouteState.Ready -> it.copy(replanning = true, baseline = planned.direct.path, stops = emptyList())
+                    is RouteState.Failed -> it.copy(route = RouteState.Planning, replanning = false, baseline = planned.direct.path, stops = emptyList())
                     else -> it.copy(replanning = false)
                 }
             }
@@ -528,6 +528,7 @@ class PlanViewModel(
             }
             this@PlanViewModel.walk = wandered.walk
             val plan = wandered.walk.plan
+            planned.direct = plan.baseline
             local.update {
                 it.copy(
                     route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds, note = wandered.note),
@@ -668,6 +669,12 @@ class PlanViewModel(
     private class Planned(val start: LatLon, val end: LatLon, val baseline: Route) {
         /** The direct walk around the rings it would run through, by those rings ([directWalk]). */
         val around = mutableMapOf<List<List<LatLon>>, Route>()
+
+        /**
+         * The direct walk the last walk was planned on: at night maybe the way around a closed
+         * park. The map shows it, dashed, while the walk is planned again.
+         */
+        var direct: Route = baseline
     }
 
     /** A [walk] and, if it has no stops although a detour was asked for, why. */

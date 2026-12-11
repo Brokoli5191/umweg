@@ -1338,6 +1338,56 @@ class PlanViewModelTest {
         assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
     }
 
+    /**
+     * While a walk is planned again, the map shows, dashed, the direct walk the last one was
+     * planned on: at night the way around a closed park, as before and after, not the walk
+     * through the park.
+     */
+    @Test
+    fun whilePlannedAgainTheWayAroundAClosedParkStaysDashed() = runTest(dispatcher) {
+        router.answer = ::walked
+        router.around = { _, _ -> aroundThePark }
+        // South-east of the park: the walk through it does not cross the park.
+        val fountain = poi("osm:fountain", Category.Fountain, LatLon(48.203, 16.378), name = "Fountain")
+        places.places = listOf(crossedPark(), fountain)
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
+        assertEquals(aroundThePark.path, vm.state.value.baseline)
+
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        assertEquals(aroundThePark.path, vm.state.value.baseline)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.replanning)
+        assertEquals(aroundThePark.path, vm.state.value.baseline)
+    }
+
+    /**
+     * Planned again for no detour at night, the walk is the way around a closed park, and so is
+     * the dashed line shown meanwhile: the map keeps it until the pen has drawn over it.
+     */
+    @Test
+    fun plannedAgainForNoDetourTheDashedLineIsTheWalkThatComes() = runTest(dispatcher) {
+        router.answer = ::walked
+        router.around = { _, _ -> aroundThePark }
+        places.places = listOf(crossedPark())
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+
+        vm.onDetourChange(0)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        val dashed = vm.state.value.baseline
+        advanceUntilIdle()
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+        assertEquals(aroundThePark.path, dashed)
+    }
+
     /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
     @Test
     fun withParksSwitchedOffAHistoricParkIsVisitedWhereItsPlaceIs() = runTest(dispatcher) {
