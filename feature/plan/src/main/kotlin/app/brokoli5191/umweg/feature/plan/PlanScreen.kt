@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -62,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -71,8 +74,8 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -84,21 +87,28 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.core.content.ContextCompat
@@ -127,11 +137,15 @@ import app.brokoli5191.umweg.core.design.map.rememberUmwegMapState
 import app.brokoli5191.umweg.core.design.stop.StopSheet
 import app.brokoli5191.umweg.core.design.stop.glyph
 import app.brokoli5191.umweg.core.design.stop.title
+import app.brokoli5191.umweg.core.design.text.DataText
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.PartsText
 import app.brokoli5191.umweg.core.design.text.Wordmark
 import app.brokoli5191.umweg.core.design.theme.UmwegTheme
+import app.brokoli5191.umweg.core.wander.poi.Poi
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 
 /**
  * Flow A, "Plan", wired to its [PlanViewModel]: asks for the location permission when a
@@ -171,21 +185,18 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
     val mapState = rememberUmwegMapState()
     var headerHeight by remember { mutableIntStateOf(0) }
     var panelHeight by remember { mutableIntStateOf(0) }
+    // Where the fields begin in the header of the column at the side, in px.
+    var destinationTop by remember { mutableIntStateOf(0) }
+    var startTop by remember { mutableIntStateOf(0) }
     val panelShown = state.destination != null && state.editing == null
     val ready = state.route as? RouteState.Ready
-    val stops = state.stops.map { MapStop(it.id, it.position, it.category.glyph, it.title()) }
-    val overlay = MapOverlay(
-        route = ready?.route?.path.orEmpty(),
-        baseline = state.baseline,
-        start = state.start?.position,
-        destination = state.destination?.position,
-        position = state.position?.let { MapPosition(it.position, it.bearing) },
-        stops = stops,
-    )
+    val resources = LocalResources.current
+    val overlay = planOverlay(state) { it.title(resources) }
 
-    // The camera follows the plan: the destination when it is picked, the whole route when it
-    // arrives, and the position once, when the screen opens without a plan.
-    LaunchedEffect(ready?.route) {
+    // The camera follows the plan: the destination when it is picked, the whole route each time
+    // one comes (the pen then draws it, once the camera is at rest), and the position once, when
+    // the screen opens without a plan.
+    LaunchedEffect(state.routeRevision) {
         ready?.route?.path?.let(mapState::showAll)
     }
     LaunchedEffect(state.destination) {
@@ -209,7 +220,10 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
 
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.paper)) {
+    // A traversal group: screen readers go by where things are, each row from the start edge, but at
+    // the window's root Compose takes the left edge for the start, whatever the language. A group it
+    // sorts in the screen's own direction.
+    BoxWithConstraints(modifier.fillMaxSize().background(colors.paper).semantics { isTraversalGroup = true }) {
         // A window on its side is too short for the header and the panel one above the other:
         // they stand in one column at the start side, and the map keeps the rest.
         val compact = maxWidth > maxHeight && maxHeight < CompactHeight
@@ -232,11 +246,20 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
         // attribution, which stays readable (docs/SPEC.md, section 3).
         // The attribution sits under the keyboard while that is open. The keyboard's inset
         // includes the navigation bar's height. In the column at the side the attribution is
-        // beside the suggestions, not under them.
+        // beside the suggestions, not under them, and the status bar above them: the column
+        // starts below it, the header there does not hold it.
         val bottomBar = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
         val bottomReserve = suggestionsBottomReserve(keyboard, bottomBar + if (compact) 0.dp else AttributionClearance)
-        val suggestionsRoom = max(maxHeight - with(density) { headerHeight.toDp() } - bottomReserve, MinSuggestionsHeight)
+        val top = if (compact) WindowInsets.safeDrawing.getTop(density) else 0
+        // With the keyboard open, or opening, over the column at the side, the column scrolls the
+        // field being edited to its top, and what is above that field leaves its room to the
+        // suggestions (see Suggestions), until the keyboard is down again.
+        val keyboardTarget = WindowInsets.imeAnimationTarget.getBottom(density)
+        val overKeyboard = compact && state.editing != null && (keyboardTarget > 0 || keyboard > 0.dp)
+        val editedFieldTop = if (state.editing == PlanField.Start) startTop else destinationTop
+        val scrolledAway = if (overKeyboard) editedFieldTop else 0
+        val suggestionsRoom = max(maxHeight - with(density) { (top + headerHeight - scrolledAway).toDp() } - bottomReserve, MinSuggestionsHeight)
         val onPick = { place: Place ->
             actions.onPlacePicked(place)
             focusManager.clearFocus()
@@ -251,22 +274,47 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                     .width(columnWidth)
                     .fillMaxHeight()
                     .background(colors.paper)
-                    .drawBehind {
+                    // Over what the column draws, so that the fades at its top and bottom do not cover it.
+                    .drawWithContent {
+                        drawContent()
+                        // At the column's end, beside the map, in either direction.
                         val stroke = 1.dp.toPx()
-                        drawLine(hairline, Offset(size.width - stroke / 2, 0f), Offset(size.width - stroke / 2, size.height), stroke)
+                        val x = if (layoutDirection == LayoutDirection.Ltr) size.width - stroke / 2 else stroke / 2
+                        drawLine(hairline, Offset(x, 0f), Offset(x, size.height), stroke)
                     }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start + WindowInsetsSides.Bottom)),
             ) {
                 // The header scrolls with the rest, so that the summary at the bottom keeps its room at a large font.
-                val scroll = rememberScrollState()
+                // While a field is edited the column may scroll on its own (see Suggestions): after that it starts at the top again.
+                // That scroll is not kept for a screen that comes back: it comes back with no field edited.
+                val scroll = if (state.editing != null) remember { ScrollState(0) } else rememberScrollState()
+                // As the keyboard goes down, the column follows it back to its top, rather than jump there at once.
+                val keyboardInsets = WindowInsets.ime
+                val closing = state.editing != null && keyboardTarget == 0
+                LaunchedEffect(scroll, closing) {
+                    val opened = keyboardInsets.getBottom(density)
+                    if (!closing || opened == 0) return@LaunchedEffect
+                    val from = scroll.value
+                    snapshotFlow { keyboardInsets.getBottom(density) }.collect { scroll.scrollTo(from * it / opened) }
+                }
                 // Only the panel's body ends with the room; the suggestions end at the last row.
                 val endRoom = if (state.editing == null && panelShown) PanelEndRoom else 0.dp
-                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, endRoom).verticalScroll(scroll)) {
-                    PlanHeader(state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height }, compact = true)
+                Column(Modifier.weight(1f).scrollEdgeFade(scroll, colors.paper, colors.hairline, endRoom).verticalScroll(scroll).holdingScroll(scroll, overKeyboard)) {
+                    PlanHeader(
+                        state, actions, onSettings, Modifier.onSizeChanged { headerHeight = it.height }, compact = true,
+                        onFieldTop = { field, y -> if (field == PlanField.Start) startTop = y else destinationTop = y },
+                    )
                     if (state.editing != null) {
-                        Suggestions(state, onPick, maxHeight = suggestionsRoom, modifier = Modifier.padding(horizontal = 12.dp))
+                        // Into view once the keyboard is where it goes: while it slides in, the column is still taller.
+                        val keyboardSettled = WindowInsets.ime.getBottom(density) == keyboardTarget
+                        Suggestions(
+                            state, onPick, maxHeight = suggestionsRoom, modifier = Modifier.padding(horizontal = 12.dp),
+                            fill = overKeyboard,
+                            inViewAbove = if (overKeyboard && keyboardTarget > 0) headerHeight - editedFieldTop else null,
+                            keyboardSettled = keyboardSettled,
+                        )
                     } else if (panelShown) {
-                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom), compact = true)
+                        PanelBody(state, actions, Modifier.testTag(PanelTag).padding(start = PanelPadding, end = PanelPadding, bottom = PanelEndRoom))
                     }
                 }
                 if (summaryShown) {
@@ -292,7 +340,11 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                PlanPanel(state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height }, maxHeight = planPanelMaxHeight(maxHeight, state))
+                PlanPanel(
+                    state, actions, onStart, Modifier.testTag(PanelTag).onSizeChanged { panelHeight = it.height },
+                    maxHeight = planPanelMaxHeight(maxHeight, state),
+                    room = maxHeight - with(density) { headerHeight.toDp() } - AttributionUnderHeader,
+                )
             }
         }
     }
@@ -303,6 +355,8 @@ fun PlanScreen(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, on
  * The wordmark with the "+" and settings buttons, the place fields and the "from here" link, on
  * paper that fades into the map. In the [compact] layout it is part of the column at the side,
  * which has the paper and the insets.
+ *
+ * @param onFieldTop where a field begins in the header, in px, each time it is placed.
  */
 @Composable
 internal fun PlanHeader(
@@ -311,6 +365,7 @@ internal fun PlanHeader(
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    onFieldTop: (PlanField, Int) -> Unit = { _, _ -> },
 ) {
     val colors = UmwegTheme.colors
     val focusManager = LocalFocusManager.current
@@ -328,8 +383,14 @@ internal fun PlanHeader(
     }
     ReportTyping(destinationText, PlanField.Destination, actions)
     ReportTyping(startText, PlanField.Start, actions)
+    // The header is placed before its fields, so a field placed finds it there.
+    val header = remember { object { var coordinates: LayoutCoordinates? = null } }
+    fun Modifier.reportingTop(field: PlanField) = onPlaced { placed ->
+        header.coordinates?.let { onFieldTop(field, it.localPositionOf(placed, Offset.Zero).y.roundToInt()) }
+    }
     Column(
         modifier
+            .onPlaced { header.coordinates = it }
             .fillMaxWidth()
             .then(
                 if (compact) {
@@ -377,6 +438,7 @@ internal fun PlanHeader(
                         focusManager.clearFocus()
                     }
                 },
+                modifier = Modifier.reportingTop(PlanField.Destination),
             )
             if (state.startFieldShown) {
                 PlaceField(
@@ -392,7 +454,7 @@ internal fun PlanHeader(
                         }
                     },
                     alwaysClearable = true,
-                    modifier = Modifier.focusRequester(startFocus),
+                    modifier = Modifier.focusRequester(startFocus).reportingTop(PlanField.Start),
                 )
             } else {
                 Text(
@@ -452,9 +514,25 @@ private fun PlaceField(
     )
 }
 
-/** Places for the field being edited, or what the search has to say. */
+/**
+ * Places for the field being edited, or what the search has to say.
+ *
+ * @param fill the card is [maxHeight] tall whatever it says, so that it stays put while the field changes.
+ * @param inViewAbove when the card comes, when this stops being null, or when the field being edited
+ *   changes, the card is scrolled into view with this many px above it, that field, once
+ *   [keyboardSettled]. Not again while it stays: the column may have been scrolled away since.
+ * @param keyboardSettled the keyboard is where it goes, not on its way there.
+ */
 @Composable
-private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: Dp, modifier: Modifier = Modifier) {
+private fun Suggestions(
+    state: PlanUiState,
+    onPick: (Place) -> Unit,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier,
+    fill: Boolean = false,
+    inViewAbove: Int? = null,
+    keyboardSettled: Boolean = true,
+) {
     val colors = UmwegTheme.colors
     val searching = state.search == SearchStatus.Searching && state.suggestions.isEmpty()
     // A first search draws rows to come, a little after it starts; a search with places already
@@ -476,12 +554,25 @@ private fun Suggestions(state: PlanUiState, onPick: (Place) -> Unit, maxHeight: 
         else -> null
     }
     if (state.suggestions.isEmpty() && status == null) return
+    val inView = remember { BringIntoViewRequester() }
+    // Known once the card is laid out; a card that comes again starts without it.
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val above by rememberUpdatedState(inViewAbove)
+    val settled by rememberUpdatedState(keyboardSettled)
+    LaunchedEffect(inViewAbove != null, size == IntSize.Zero, state.editing) {
+        if (inViewAbove == null || size == IntSize.Zero) return@LaunchedEffect
+        snapshotFlow { settled }.first { it }
+        val y = above?.toFloat() ?: return@LaunchedEffect
+        inView.bringIntoView(Rect(0f, -y, size.width.toFloat(), size.height.toFloat()))
+    }
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier
             .testTag(SuggestionsTag)
             .fillMaxWidth()
-            .heightIn(max = maxHeight)
+            .then(if (fill) Modifier.height(maxHeight) else Modifier.heightIn(max = maxHeight))
+            .onSizeChanged { size = it }
+            .bringIntoViewRequester(inView)
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape),
@@ -543,9 +634,9 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         // Two lines: with a large font the first words alone may be the same for several places.
-        Text(place.name, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        DataText(place.name, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (place.address.isNotEmpty()) {
-            Text(
+            DataText(
                 text = place.address.joinToString(", "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkMuted,
@@ -558,17 +649,23 @@ private fun SuggestionRow(place: Place, onClick: () -> Unit) {
 
 /**
  * The bottom panel: the detour question, the detour control and the note, then, pinned under
- * them, the route summary with the start button. It is at most [maxHeight] tall; what does not
- * fit, with a large font, scrolls above the summary.
+ * them, the route summary with the start button. What it shows is at most [maxHeight] tall, and
+ * the system bars' padding comes on top; what does not fit, with a large font, scrolls above the
+ * summary. Where the header and the map's attribution above the panel need the room, on a short
+ * window at a large font, the padding comes on top only as far as [room] goes, and at the least
+ * it is inside the cap: the panel may always be [maxHeight] tall.
  */
 @Composable
-internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity) {
+internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> Unit, modifier: Modifier = Modifier, maxHeight: Dp = Dp.Infinity, room: Dp = Dp.Infinity) {
     val colors = UmwegTheme.colors
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    // The system bars' padding, not a keyboard's: while a keyboard goes down under a panel that
+    // comes, it still counts against the cap, and the panel does not reach over the header.
+    val bars = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(max = maxHeight)
+            .heightIn(max = min(maxHeight + bars, max(maxHeight, room)))
             .clip(shape)
             .background(colors.paperRaised)
             .border(1.dp, colors.hairline, shape)
@@ -579,6 +676,7 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
             state,
             actions,
             Modifier.weight(1f, fill = false).scrollEdgeFade(scroll, colors.paperRaised, colors.hairline, PanelEndRoom).verticalScroll(scroll).padding(start = PanelPadding, end = PanelPadding, top = 20.dp, bottom = PanelEndRoom),
+            viewport = scroll.viewportSize,
         )
         PanelSummary(state, actions, onStart, Modifier.padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 12.dp))
     }
@@ -606,13 +704,28 @@ private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Colo
 }
 
 /**
+ * While [hold], keeps what scrolls at least as long as the part scrolled past and the part in
+ * sight, so that it can always stay where it is: when the suggestions under the edited field get
+ * shorter, or go, the column does not move. Goes after the scrolling modifier.
+ */
+private fun Modifier.holdingScroll(state: ScrollState, hold: Boolean): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val height = if (hold) maxOf(placeable.height, state.value + state.viewportSize) else placeable.height
+    layout(placeable.width, height) { placeable.place(0, 0) }
+}
+
+/**
  * What scrolls in the panel: the heading, the detour control and the note about the walk. When a
- * note appears, or changes, it is scrolled into view whole, its retry button included: a failure
- * is not left below the fold at a large text size (in the column at the side, where the header
- * scrolls with it, only a failure is).
+ * note appears, or changes, it is scrolled into view whole, its retry button included: no note is
+ * left below the fold, at a large text size or between the system bars of a phone on its side.
+ * The scroll is the least that shows the note, so the detour control above it stays in view where
+ * both fit; in the column at the side the header gives way to them. In the bottom panel the note
+ * goes into view again whenever the room the body scrolls in, [viewport] px tall, changes under
+ * it: as the header above the panel takes its height, a frame after the panel's first, or as the
+ * window gets shorter.
  */
 @Composable
-private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, compact: Boolean = false) {
+private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, viewport: Int = 0) {
     Column(modifier) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
@@ -621,9 +734,8 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
             val inView = remember { BringIntoViewRequester() }
             // After the first layout, when the scrolling part knows how far it can go.
             var placed by remember(note) { mutableStateOf(false) }
-            LaunchedEffect(note, placed) {
-                // In the column at the side the header scrolls with the note: it gives way to a failure only.
-                if (placed && (!compact || note.isError)) inView.bringIntoView()
+            LaunchedEffect(note, placed, viewport) {
+                if (placed) inView.bringIntoView()
             }
             Column(Modifier.fillMaxWidth().padding(top = 4.dp).onGloballyPositioned { placed = true }.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(
@@ -638,6 +750,26 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
             }
         }
     }
+}
+
+/**
+ * What the plan's map shows (flow A in docs/SPEC.md): the route with its stops and the stumbling
+ * stones on it, drawn in once per [PlanUiState.routeRevision]; while a new walk is planned, only
+ * the direct walk, dashed, and never stops without their route. [label] names a place.
+ */
+internal fun planOverlay(state: PlanUiState, label: (Poi) -> String): MapOverlay {
+    val shown = (state.route as? RouteState.Ready)?.takeUnless { state.replanning }
+    val places = if (shown == null) emptyList() else state.stops + state.stones
+    return MapOverlay(
+        route = shown?.route?.path.orEmpty(),
+        routeRevision = state.routeRevision,
+        routeToken = state.routeToken,
+        baseline = state.baseline,
+        start = state.start?.position,
+        destination = state.destination?.position,
+        position = state.position?.let { MapPosition(it.position, it.bearing) },
+        stops = places.map { MapStop(it.id, it.position, it.category.glyph, label(it)) },
+    )
 }
 
 /** The route summary and its button, always whole: the panel's scrolling part gives way to it. */
@@ -792,9 +924,9 @@ private const val SummarySkeletonWidth = 0.6f
 private val CompactHeight = 480.dp
 
 /**
- * The panel takes at most half the window: with large text the rest scrolls, and the map stays in
- * view. A failure note takes a little more, so that it and its retry button show whole at the
- * largest text size.
+ * What the panel shows takes at most half the window, and the system bars' padding comes on top
+ * (see [PlanPanel]): with large text the rest scrolls, and the map stays in view. A failure note
+ * takes a little more, so that it and its retry button show whole at the largest text size.
  */
 internal fun planPanelMaxHeight(windowHeight: Dp, state: PlanUiState): Dp {
     val failed = (state.route as? RouteState.Ready)?.note?.isError == true
@@ -809,6 +941,13 @@ internal fun sideColumnWidth(window: Dp, startInset: Dp): Dp = min(window / 2, 4
  * size it takes, the gap it keeps from the edge, and some air. The navigation bar comes on top.
  */
 private val AttributionClearance = 64.dp
+
+/**
+ * What the bottom panel leaves free under the header for the map's attribution, which sits above
+ * the panel: two lines at the largest size it takes and its gap from the panel, 52 dp, and a little
+ * air, less the 20 dp at the header's bottom where the header fades into the map.
+ */
+private val AttributionUnderHeader = 36.dp
 
 /** Test tags of the suggestions' card, of the bottom panel and of the column at the side. */
 internal const val SuggestionsTag = "plan-suggestions"

@@ -30,7 +30,16 @@ German is in `values-de/`; Austrian-only wording would go in `values-de-rAT/`.
    generates the locale list from the `values-*` folders, and in the app's own language
    setting, which lists every `core/design` folder that sets `ui_language`. `UiLanguagesTest`
    checks that each listed language is the one its folder says it is.
-5. For a right-to-left language, check the `locale = "ar"` previews of each screen.
+5. For a right-to-left language, check the `locale = "ar"` previews of each screen. Each
+   paragraph runs in the direction of its first letter that has one (digits and signs have
+   none), so a string that starts with a Latin word, or with a placeholder a Latin name can
+   fill, would run left to right: start it with a right-to-left mark, `\u200F`. The other way
+   round, a left-to-right string that starts with a text placeholder (`%1$s`), which
+   right-to-left text can fill, such as a street name, would run right to left, in the app as
+   in its notifications: start it with a left-to-right mark, `\u200E`. `LeftToRightMarkTest`
+   checks this in every language. The app also isolates the times and distances it fills into
+   the walk's notification (`\u2068` … `\u2069`), so each stays whole and reads as it does on
+   its own, whatever its script.
 6. The pseudo-locale previews (`en-rXA`, `ar-rXB`) show where longer or mirrored text breaks
    a layout. Debug builds carry both pseudo locales; with the developer options on, a device
    lists them among its languages as English (XA) and Arabic (XB).

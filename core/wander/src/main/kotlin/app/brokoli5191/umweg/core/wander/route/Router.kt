@@ -10,6 +10,15 @@ interface Router {
      * @throws RoutingException if there is no route or the service cannot answer.
      */
     suspend fun route(waypoints: List<Waypoint>): Route
+
+    /**
+     * The walking route through [waypoints] as [route] finds it, but on no way that crosses or
+     * lies inside one of the closed rings of [avoid] (lists of points whose first and last are
+     * the same). A router that cannot keep off areas finds the route as [route] does.
+     *
+     * @throws RoutingException as [route] does, also where the rings leave no route.
+     */
+    suspend fun route(waypoints: List<Waypoint>, avoid: List<List<LatLon>>): Route = route(waypoints)
 }
 
 /**

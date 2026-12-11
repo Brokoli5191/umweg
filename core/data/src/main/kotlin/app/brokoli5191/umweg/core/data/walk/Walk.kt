@@ -3,6 +3,7 @@ package app.brokoli5191.umweg.core.data.walk
 import app.brokoli5191.umweg.core.wander.geo.Corridor
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.plan.WanderPlan
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
 
 /**
@@ -15,6 +16,8 @@ import app.brokoli5191.umweg.core.wander.poi.Poi
  * @property circuity how much longer the streets are than straight lines, as planned.
  * @property others the places the walk could have visited and does not, shown on request.
  * @property languages the order place texts are picked in, for the detail sheet.
+ * @property closed the grounds of the parks that may be closed while the walk was planned to
+ *   run; a walk planned again on the way keeps out of them as the plan did.
  */
 class Walk(
     val plan: WanderPlan,
@@ -24,4 +27,5 @@ class Walk(
     val circuity: Double = Corridor.CIRCUITY,
     val others: List<Poi> = emptyList(),
     val languages: List<String> = emptyList(),
+    val closed: List<ParkArea> = emptyList(),
 )

@@ -51,6 +51,9 @@ internal class FakeLocationSource : LocationSource {
 /** Walks straight from waypoint to waypoint at 1.25 m/s. */
 internal class FakeRouter : Router {
     val requests = mutableListOf<List<Waypoint>>()
+
+    /** The rings each request kept out of, in step with [requests]: empty for a plain one. */
+    val avoided = mutableListOf<List<List<LatLon>>>()
     var failure: Exception? = null
 
     /** Where the route starts instead of at the first waypoint, as when the router snaps it onto a way. */
@@ -59,8 +62,11 @@ internal class FakeRouter : Router {
     /** How long (virtual milliseconds) the router takes for a request, as a slow server does. */
     var latency: (List<Waypoint>) -> Long = { 0L }
 
-    override suspend fun route(waypoints: List<Waypoint>): Route {
+    override suspend fun route(waypoints: List<Waypoint>): Route = route(waypoints, emptyList())
+
+    override suspend fun route(waypoints: List<Waypoint>, avoid: List<List<LatLon>>): Route {
         requests += waypoints
+        avoided.add(avoid)
         latency(waypoints).takeIf { it > 0 }?.let { delay(it) }
         failure?.let { throw it }
         val path = waypoints.map { it.position }.toMutableList()

@@ -35,8 +35,9 @@ import kotlin.math.min
 
 /**
  * Notable places from Wikipedia's GeoSearch (docs/DATA_SOURCES.md). The wikis are asked one
- * after the other in the order of `languages`; an article whose Wikidata item an earlier wiki
- * already returned is skipped, so each place comes in the best language there is.
+ * after the other in the order of `languages`, each request when [pacer] lets it go; an article
+ * whose Wikidata item an earlier wiki already returned is skipped, so each place comes in the
+ * best language there is.
  *
  * Not every geotagged article is about a place. Articles whose coordinate marks an area or an
  * event (a city, a river, a siege) are left out, and so are articles placed exactly on such a
@@ -44,11 +45,14 @@ import kotlin.math.min
  * nothing about what it marks in every wiki is [Poi.enrichOnly].
  *
  * @param apiUrl the action API of a wiki, with `%s` for the language code.
+ * @param pacer the one every other client of Wikimedia's action API in the app is given too.
+ *   There is no default, so that no client gets a pacer of its own by being left without one.
  */
 class WikipediaPoiSource(
     private val client: Call.Factory,
     private val apiUrl: String = DEFAULT_API,
     private val limit: Int = MAX_LIMIT,
+    private val pacer: WikimediaPacer,
 ) : PoiSource {
     override val id = "wikipedia"
 
@@ -57,7 +61,7 @@ class WikipediaPoiSource(
         val left = mutableSetOf<String>()
         var truncated = false
         for (language in languages.distinct()) {
-            val body = client.fetch(Request.Builder().url(searchUrl(language, clamp(box))).build()).successBody(SOURCE)
+            val body = pacer.run { client.fetch(Request.Builder().url(searchUrl(language, clamp(box))).build()) }.successBody(SOURCE)
             val response = readQuery(body, "$SOURCE ($language)")
             val pages = response.query?.pages.orEmpty().sortedBy { it.index }
             truncated = truncated || pages.size >= limit || response.`continue` != null
@@ -130,12 +134,16 @@ class WikipediaPoiSource(
  * Reads what the detail sheet shows of a Wikipedia article: the opening sentences and the
  * license and author of its picture. The article is the one in the first of the languages that
  * has one; for a place in another language than the app's, Wikidata names it.
+ *
+ * @param pacer the one every other client of Wikimedia's action API in the app is given too.
+ *   There is no default, so that no client gets a pacer of its own by being left without one.
  */
 class WikipediaDetails(
     private val client: Call.Factory,
     private val apiUrl: String = WikipediaPoiSource.DEFAULT_API,
     private val wikidataUrl: String = WIKIDATA_API,
     private val commonsUrl: String = COMMONS_API,
+    private val pacer: WikimediaPacer,
 ) {
     /**
      * [poi] with its text and image filled in where the article or the image file has them;
@@ -166,7 +174,7 @@ class WikipediaDetails(
             .addQueryParameter("iiextmetadatafilter", "LicenseShortName|Artist")
             .addQueryParameter("titles", titles.joinToString("|"))
             .build()
-        val body = client.fetch(Request.Builder().url(url).build()).successBody(SOURCE)
+        val body = pacer.run { client.fetch(Request.Builder().url(url).build()) }.successBody(SOURCE)
         val what = if (article != null) "$SOURCE details" else "Commons details"
         // A titles query always answers with `query.pages`, even for missing pages: an answer without is no answer (a portal's `{}`).
         val query = readQuery(body, what).query ?: throw SourceUnavailableException("$what answered without a query")
@@ -227,7 +235,7 @@ class WikipediaDetails(
             .addQueryParameter("sitefilter", sites.keys.joinToString("|"))
             .build()
         val links = try {
-            val body = client.fetch(Request.Builder().url(url).build()).successBody(SOURCE)
+            val body = pacer.run { client.fetch(Request.Builder().url(url).build()) }.successBody(SOURCE)
             val response = json.decodeFromString(EntitiesResponse.serializer(), body)
             response.error?.let { throw SourceUnavailableException("Wikidata: ${it.code} ${it.info}") }
             // wbgetentities echoes every id asked for (a missing one as `{"missing":""}`): none is no answer (a portal's `{}`).

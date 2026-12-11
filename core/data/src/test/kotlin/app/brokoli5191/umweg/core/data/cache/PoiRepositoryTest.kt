@@ -10,18 +10,22 @@ import androidx.test.core.app.ApplicationProvider
 import app.brokoli5191.umweg.core.data.fixture
 import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
+import app.brokoli5191.umweg.core.data.net.fetch
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.Counted
 import app.brokoli5191.umweg.core.data.poi.PoiSource
 import app.brokoli5191.umweg.core.data.poi.Details
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
+import app.brokoli5191.umweg.core.data.poi.WikimediaPacer
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.Polyline
 import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.Image
 import app.brokoli5191.umweg.core.wander.poi.Member
+import app.brokoli5191.umweg.core.wander.poi.ParkArea
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.PoiBatch
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
@@ -29,13 +33,19 @@ import app.brokoli5191.umweg.core.wander.poi.Text
 import app.brokoli5191.umweg.core.wander.poi.TreePoint
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,6 +175,42 @@ class PoiRepositoryTest {
         assertEquals(1 + 4 + 16, source.attempts.size)
     }
 
+    /** 6 × 6 cells, and the 4 × 4 in their middle. */
+    private val outer = BoundingBox(south = 48.1801, west = 16.3401, north = 48.2399, east = 16.3999)
+    private val inner = BoundingBox(south = 48.1901, west = 16.3501, north = 48.2299, east = 16.3899)
+
+    @Test
+    fun aSquareTheSourceCutsOffIsAskedForWithoutTheCellsTheCacheHas() = runTest {
+        val repository = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 6)
+        val source = CountingSource(perCell = 100, limit = 500)
+        // The middle: 1,600 trees, cut off at 500, then in 4 parts of 400.
+        repository.load(source, inner, listOf("de"))
+        assertEquals(5, source.attempts.size)
+        // Around it, the cache holds 1,600 trees in the square, more than a cut-off answer brought:
+        // the ring is asked for as rectangles, and the rows of 600 trees in two parts each.
+        val loaded = repository.load(source, outer, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(3600, loaded.batch.trees.size)
+        val ring = source.attempts.drop(5)
+        assertEquals(4 + 2 + 2, ring.size)
+        assertTrue(ring.none { it.south < inner.north && it.north > inner.south && it.west < inner.east && it.east > inner.west })
+    }
+
+    @Test
+    fun aSquareWithFewPlacesInTheCacheIsAskedForWholeEvenAfterACutOff() = runTest {
+        val repository = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 6)
+        val source = CountingSource(perCell = 100, limit = 500)
+        repository.load(source, inner, listOf("de"))
+        // 4 cells in the middle of the square to the east: 400 trees, fewer than a cut-off answer.
+        val east = BoundingBox(outer.south, outer.west + 0.06, outer.north, outer.east + 0.06)
+        repository.load(source, BoundingBox(east.south + 0.02, east.west + 0.02, east.south + 0.0398, east.west + 0.0398), listOf("de"))
+        assertEquals(5 + 1, source.attempts.size)
+        // As whole squares are always asked for: the square, cut off, then 3 × 3 parts of 400.
+        repository.load(source, east, listOf("de"))
+        assertEquals(5 + 1 + 1 + 9, source.attempts.size)
+        assertEquals(0.06, source.attempts[6].north - source.attempts[6].south, 1e-9)
+    }
+
     @Test
     fun cellsTheCallerSkipsAreNotAskedFor() = runTest {
         val source = FakeSource()
@@ -231,6 +277,68 @@ class PoiRepositoryTest {
         assertEquals("Anna Roth", decoded.name)
         assertNull(decoded.group)
         assertEquals(emptyList<Member>(), decoded.members)
+        assertNull(decoded.park)
+    }
+
+    @Test
+    fun aParkKeepsItsGroundInTheCache() = runTest {
+        val park = Poi(
+            "osm:way/9", Category.Park, LatLon(48.2051, 16.3751), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = "Garden",
+            park = ParkArea(listOf("_c`|@_c`|@_ibE?", "_ibE?"), "Mo-Su 06:00-21:00"),
+        )
+        val source = object : PoiSource {
+            override val id = "parks"
+            override suspend fun fetch(box: BoundingBox, languages: List<String>) = PoiBatch(places = listOf(park))
+        }
+        repository.load(source, box, listOf("de"))
+        assertEquals(listOf(park), repository.load(source, box, listOf("de")).batch.places)
+    }
+
+    /**
+     * A park is read for every box its ground reaches into: a park 1.2 km wide, its middle 410 m
+     * east of the box asked for, and a statue on its ground inside the box. A walk in the box
+     * keeps out of the park when it closes, and so out of the statue.
+     */
+    @Test
+    fun aParkIsReadWhereverItsGroundReaches() = runTest {
+        val ground = listOf(LatLon(48.200, 16.370), LatLon(48.200, 16.386), LatLon(48.210, 16.386), LatLon(48.210, 16.370), LatLon(48.200, 16.370))
+        val park = Poi(
+            "osm:way/1", Category.Park, LatLon(48.205, 16.378), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = "Big park",
+            park = ParkArea(listOf(Polyline.encode(ground)), "Mo-Su 06:00-21:00"),
+        )
+        val statue = Poi("osm:node/2", Category.Art, LatLon(48.2052, 16.3715), Attribution(SourceKind.OpenStreetMap, "ODbL"), name = "Statue")
+        val source = object : PoiSource {
+            override val id = "osm"
+            override suspend fun fetch(box: BoundingBox, languages: List<String>) = PoiBatch(places = listOf(park, statue))
+        }
+        val read = repository.load(source, BoundingBox(48.2045, 16.3705, 48.2060, 16.3725), listOf("de")).batch.places
+        assertEquals(listOf("osm:node/2", "osm:way/1"), read.map { it.id }.sorted())
+        assertEquals(park, read.single { it.id == "osm:way/1" })
+        // Once, where its middle lies in the box too.
+        assertEquals(1, repository.load(source, BoundingBox(48.2045, 16.3705, 48.2060, 16.3790), listOf("de")).batch.places.count { it.id == "osm:way/1" })
+        // Not beside its ground.
+        assertTrue(repository.load(source, BoundingBox(48.2105, 16.3705, 48.2115, 16.3725), listOf("de")).batch.places.none { it.id == "osm:way/1" })
+    }
+
+    /**
+     * The cache of the app before 1.2.0 (version 2, parks without their ground) starts empty: a
+     * park in it could not be found closed nor kept as a stop for up to seven days.
+     */
+    @Test
+    fun theCacheFromBeforeParksHadTheirGroundStartsEmpty() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.getDatabasePath("places.db")
+        file.parentFile?.mkdirs()
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            for (sql in VERSION_2) old.execSQL(sql)
+            old.execSQL("INSERT INTO places VALUES ('osm|de', 'osm:way/1', 48.205, 16.375, '{}', $now)")
+            old.execSQL("INSERT INTO coverage VALUES ('osm|de', 1, $now)")
+            old.version = 2
+        }
+        val db = PoiDatabase.open(context)
+        extraDatabase = db
+        assertEquals(emptyList<String>(), db.dao().places("osm|de", 48.0, 16.0, 49.0, 17.0))
+        assertEquals(emptyList<Long>(), db.dao().freshCells("osm|de", listOf(1L), 0L))
     }
 
     @Test
@@ -263,7 +371,7 @@ class PoiRepositoryTest {
         val source = FakeSource()
         repository.load(source, box, listOf("de"))
         // 3 × 3 cells with blocks of at most 2 × 2: four requests, one of them covering the
-        // cell from before again.
+        // cell from before again (no answer of the source was cut off, so its whole square).
         val large = BoundingBox(south = 48.195, west = 16.365, north = 48.215, east = 16.385)
         repository.load(source, large, listOf("de"))
         assertEquals(5, source.boxes.size)
@@ -360,6 +468,117 @@ class PoiRepositoryTest {
         }
         assertTrue(dense.load(failing, area, listOf("en")).failed)
         assertEquals(2, answers)
+    }
+
+    /**
+     * A source whose requests take [millis] of virtual time and that notes how many run at once.
+     * [failOn] makes that request (counted from 1) fail with what [failure] gives.
+     */
+    private class SlowSource(val millis: Long = 100) : PoiSource {
+        override val id = "slow"
+        val attempts = CopyOnWriteArrayList<BoundingBox>()
+        val done = CopyOnWriteArrayList<BoundingBox>()
+        private val running = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        var failOn: Int? = null
+        var failure: () -> Exception = { IOException("refused") }
+
+        override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+            attempts += box
+            val n = attempts.size
+            most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+            try {
+                kotlinx.coroutines.delay(millis)
+                if (n == failOn) throw failure()
+                done += box
+                val center = LatLon((box.south + box.north) / 2, (box.west + box.east) / 2)
+                return PoiBatch(places = listOf(Poi("slow:${center.lat},${center.lon}", Category.Art, center, Attribution(SourceKind.OpenStreetMap))))
+            } finally {
+                running.decrementAndGet()
+            }
+        }
+    }
+
+    /** Six cells in a row: six blocks with blocks of a single cell. */
+    private val sixCells = BoundingBox(south = 48.2001, west = 16.3601, north = 48.2099, east = 16.4199)
+
+    @Test
+    fun theBlocksOfALoadAreAskedTwoAtATime() = runTest {
+        val single = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 1)
+        val source = SlowSource()
+        val loaded = single.load(source, sixCells, listOf("de"))
+        assertFalse(loaded.failed)
+        assertEquals(6, source.attempts.size)
+        assertEquals(PoiRepository.PARALLEL_REQUESTS, source.most.get())
+        assertEquals(6, loaded.batch.places.size)
+    }
+
+    @Test
+    fun aFailureStartsNoFurtherRequestOfTheLoad() = runTest {
+        val single = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 1)
+        val source = SlowSource()
+        source.failOn = 1
+        assertTrue(single.load(source, sixCells, listOf("de")).failed)
+        // The first failed; only the one on its way with it was asked too.
+        assertEquals(2, source.attempts.size)
+        assertTrue(source.done.size <= 1)
+    }
+
+    /** Fails its first request after 20 ms; the others take 300 ms. Real time, for real threads. */
+    private class FirstFailsSource : PoiSource {
+        override val id = "first-fails"
+        val started = java.util.concurrent.atomic.AtomicInteger()
+
+        override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+            if (started.incrementAndGet() == 1) {
+                kotlinx.coroutines.delay(20)
+                throw IOException("refused")
+            }
+            kotlinx.coroutines.delay(300)
+            return PoiBatch.Empty
+        }
+    }
+
+    @Test
+    fun noRequestStartsAfterAFailureOnTheAppsThreads() = runBlocking {
+        // The plan screen loads on Dispatchers.Default: there a request waiting for its turn on
+        // another thread could get it between the failure and the cancellation of the load.
+        val loadsWithALateRequest = (1..50).count {
+            val single = PoiRepository(database.dao(), maxBlockCells = 1)
+            val source = FirstFailsSource()
+            val loaded = withContext(Dispatchers.Default) { single.load(source, sixCells, listOf("de")) }
+            assertTrue(loaded.failed)
+            source.started.get() > 2
+        }
+        assertEquals(0, loadsWithALateRequest)
+    }
+
+    @Test
+    fun aSlowFailureOfOneOfTwoRequestsAtOnceStartsTheBackOff() = runTest {
+        var tick = 0L
+        val single = PoiRepository(database.dao(), clock = { now }, ticker = { tick }, maxBlockCells = 1)
+        val source = SlowSource()
+        source.failOn = 2
+        source.failure = {
+            tick += PoiRepository.SLOW_FAILURE.inWholeMilliseconds
+            IOException("timeout")
+        }
+        assertTrue(single.load(source, sixCells, listOf("de")).failed)
+        val asked = source.attempts.size
+        assertTrue(single.load(source, sixCells, listOf("de")).failed)
+        assertEquals(asked, source.attempts.size)
+    }
+
+    @Test
+    fun aBusyAnswerAmongRequestsAtOnceStartsTheBackOff() = runTest {
+        val single = PoiRepository(database.dao(), clock = { now }, maxBlockCells = 1)
+        val source = SlowSource()
+        source.failOn = 2
+        source.failure = { SourceUnavailableException("Overpass answered HTTP 429", httpCode = 429) }
+        assertTrue(single.load(source, sixCells, listOf("de")).failed)
+        val asked = source.attempts.size
+        assertTrue(single.load(source, sixCells, listOf("de")).failed)
+        assertEquals(asked, source.attempts.size)
     }
 
     @Test
@@ -528,8 +747,45 @@ class PoiRepositoryTest {
         assertEquals(1, loaded.batch.places.size)
     }
 
-    /** A repository with a monotonic clock of its own, [tick], apart from the cache's [now]. */
-    private fun withTicker(tick: () -> Long) = PoiRepository(database.dao(), clock = { now }, ticker = tick, maxBlockCells = 2)
+    @Test
+    fun aWaitInTheHttpClientsQueueIsNoPartOfARequestsTime() = runTest {
+        // The client sends one call to a host at a time. The first block's request takes 1 s,
+        // 12 s on a monotonic clock that runs 12 times faster; the second waits for it in the
+        // client's queue and then fails after 0.2 s of its own (2.4 s on that clock), time
+        // enough for the first block to be stored. That is no slow failure: no back-off.
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse.Builder().code(200).body("{}").headersDelay(1_000, TimeUnit.MILLISECONDS).build())
+            server.enqueue(MockResponse.Builder().code(500).headersDelay(200, TimeUnit.MILLISECONDS).build())
+            repeat(2) { server.enqueue(MockResponse.Builder().code(200).body("{}").build()) }
+            val client = OkHttpClient.Builder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 1 }).build()
+            val source = object : PoiSource {
+                override val id = "http"
+
+                override suspend fun fetch(box: BoundingBox, languages: List<String>): PoiBatch {
+                    client.fetch(Request.Builder().url(server.url("/")).build()).successBody("test")
+                    return PoiBatch.Empty
+                }
+            }
+            val fast = PoiRepository(database.dao(), clock = { now }, ticker = { System.nanoTime() / 83_333 }, maxBlockCells = 1)
+            val twoCells = BoundingBox(south = 48.2035, west = 16.3720, north = 48.2065, east = 16.3880)
+            assertTrue(fast.load(source, twoCells, listOf("de")).failed)
+            assertEquals(2, server.requestCount)
+            // Asked again at once.
+            val again = fast.load(source, twoCells, listOf("de"))
+            assertTrue("requests of the second load: ${server.requestCount - 2}", server.requestCount > 2)
+            assertFalse(again.failed)
+        } finally {
+            server.close()
+        }
+    }
+
+    /**
+     * A repository with a monotonic clock of its own, [tick], apart from the cache's [now]. One
+     * request at a time, so that the requests come in a known order.
+     */
+    private fun withTicker(tick: () -> Long) = PoiRepository(database.dao(), clock = { now }, ticker = tick, maxBlockCells = 2, parallelRequests = 1)
 
     /** Six cells wide: three blocks of two cells. */
     private val wide = BoundingBox(south = 48.2035, west = 16.3720, north = 48.2065, east = 16.4280)
@@ -737,7 +993,7 @@ class PoiRepositoryTest {
         server.start()
         try {
             val base = server.url("/%s/w/api.php").toString().replace("%25s", "%s")
-            val details = WikipediaDetails(OkHttpClient(), base, wikidataUrl = server.url("/wikidata/w/api.php").toString())
+            val details = WikipediaDetails(OkHttpClient(), base, wikidataUrl = server.url("/wikidata/w/api.php").toString(), pacer = WikimediaPacer())
             val poi = Poi(
                 id = "wikipedia:de:44568",
                 category = Category.Notable,
@@ -772,7 +1028,7 @@ class PoiRepositoryTest {
         val server = MockWebServer()
         server.start()
         try {
-            val details = WikipediaDetails(OkHttpClient(), server.url("/%s/w/api.php").toString().replace("%25s", "%s"))
+            val details = WikipediaDetails(OkHttpClient(), server.url("/%s/w/api.php").toString().replace("%25s", "%s"), pacer = WikimediaPacer())
             val poi = Poi(
                 id = "wikipedia:de:44568",
                 category = Category.Notable,
@@ -854,5 +1110,19 @@ class PoiRepositoryTest {
         assertEquals(48.4, asked.north, 1e-9)
         assertEquals(2, loaded.batch.places.size)
         assertTrue(driver.cellsPerQuery.all { it <= PoiRepository.MAX_CELLS_PER_QUERY })
+    }
+
+    private companion object {
+        /** The cache's tables in version 2 (1.1), as Room made them. */
+        val VERSION_2 = listOf(
+            "CREATE TABLE IF NOT EXISTS `places` (`cacheKey` TEXT NOT NULL, `id` TEXT NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `payload` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`, `id`))",
+            "CREATE INDEX IF NOT EXISTS `index_places_cacheKey_lat_lon` ON `places` (`cacheKey`, `lat`, `lon`)",
+            "CREATE TABLE IF NOT EXISTS `trees` (`cacheKey` TEXT NOT NULL, `id` TEXT NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `species` TEXT, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`, `id`))",
+            "CREATE INDEX IF NOT EXISTS `index_trees_cacheKey_lat_lon` ON `trees` (`cacheKey`, `lat`, `lon`)",
+            "CREATE TABLE IF NOT EXISTS `coverage` (`cacheKey` TEXT NOT NULL, `cell` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`, `cell`))",
+            "CREATE TABLE IF NOT EXISTS `details` (`id` TEXT NOT NULL, `payload` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '65514cb97e391592d863ebecf90f6b68')",
+        )
     }
 }

@@ -22,7 +22,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The ink text field of core:design, tested here, where the Compose test setup is (core:design has none). */
+/**
+ * The ink text field of core:design as the plan screen's search uses it: a text too long for it ends in an ellipsis,
+ * drawn over the field while it has no focus. Text in scripts the hand font lacks is tested in core:design
+ * (InkTextFieldScriptsTest).
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w360dp-h640dp")

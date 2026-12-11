@@ -5,11 +5,14 @@ import app.brokoli5191.umweg.core.data.net.QueryTooBigException
 import app.brokoli5191.umweg.core.data.net.SourceUnavailableException
 import app.brokoli5191.umweg.core.wander.geo.BoundingBox
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import app.brokoli5191.umweg.core.wander.geo.LocalFrame
+import app.brokoli5191.umweg.core.wander.geo.Vec
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 import app.brokoli5191.umweg.core.wander.poi.Article
 import app.brokoli5191.umweg.core.wander.poi.Category
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.poi.Text
+import app.brokoli5191.umweg.core.wander.poi.flowed
 import app.brokoli5191.umweg.core.wander.poi.bundle
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -369,6 +372,21 @@ class OverpassTest {
     }
 
     @Test
+    fun aPlaquesRowsAreKeptAsTheTagHasThemAndFlowWhenTheSheetShowsThem() {
+        // Node 9233234967 as Overpass returned it: the plaque's rows as newlines, most with a space before.
+        val tag = "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des \n" +
+            "Architekten Jakob Gartner \nerbaute Synagoge, \nzerstört in der \"Reichskristallnacht\" \nam 10.November 1938."
+        val text = node(1, 48.2, 16.37, "historic" to "memorial", "memorial" to "plaque", "inscription" to tag).toPoi("de")?.text
+        // Stored as it is, so that places in the cache (written the same way) and new ones are one: the sheet flows it.
+        assertEquals(Text(tag, inscription = true), text)
+        assertEquals(
+            "כאן עמד בית כנסת שנבנה בשנת 1900 נהרס כליל הבדולה, מיז בחשון תרצ\"ט.\nHier stand eine um 1900 nach Plänen des " +
+                "Architekten Jakob Gartner erbaute Synagoge, zerstört in der \"Reichskristallnacht\" am 10.November 1938.",
+            text?.flowed()?.value,
+        )
+    }
+
+    @Test
     fun anInscriptionsPipesAreLineBreaks() {
         fun text(inscription: String) = node(1, 48.2, 16.37, "memorial" to "plaque", "inscription" to inscription).toPoi("de")?.text
         assertEquals(Text("Hier wohnte\nMeta Wagner\nJg. 1897\nermordet", inscription = true), text("Hier wohnte|Meta Wagner|Jg. 1897|ermordet"))
@@ -395,5 +413,122 @@ class OverpassTest {
         assertEquals("osm:node/8672771729", one.id)
         assertEquals(6, one.members.size)
         assertEquals(listOf("Dr. Edith Ball", "Dr. Egon Ball", "Dr. Herbert Hallwig", "Johann (Hans) Ball", "Margarethe Hallwig", null), one.members.map { it.name })
+    }
+
+    /** Recorded from an Overpass mirror (maps.mail.ru) on 2026-12-08 with this query: the Volksgarten and the Rathauspark. */
+    @Test
+    fun parksComeWithTheirGroundAndOpeningHoursOnce() = runTest {
+        server.enqueue(ok(fixture("overpass/overpass_places_parks_volksgarten.json")))
+        val places = OverpassPoiSource(client, server.url("/").toString()).fetch(BoundingBox(48.207, 16.357, 48.212, 16.364), listOf("de")).places
+
+        val query = URLDecoder.decode(server.takeRequest().body!!.utf8().removePrefix("data="), "UTF-8")
+        assertTrue(query, "node[\"leisure\"=\"park\"][\"name\"];" in query && "nwr[\"leisure\"" !in query)
+        assertTrue(query, query.endsWith("out tags center qt 2000;\nway[\"leisure\"=\"park\"][\"name\"];\nout tags geom qt 2000;\nrel[\"leisure\"=\"park\"][\"name\"];\nout geom qt 2000;"))
+
+        // 91 elements: the Volksgarten, a monument, comes with its middle and again with its ground, and is one place.
+        assertEquals(90, places.size)
+        assertEquals(90, places.map { it.id }.toSet().size)
+        val volksgarten = places.single { it.id == "osm:way/8063768" }
+        assertEquals(Category.Historic, volksgarten.category)
+        assertEquals("Mar: 07:00-19:00; Apr-Oct 06:00-22:00; Nov-Feb 07:00-17:30", volksgarten.park?.openingHours)
+        // Its place is the middle of its bounds, as `out center` gives it.
+        assertEquals(48.20805035, volksgarten.position.lat, 1e-7)
+        assertEquals(16.3617276, volksgarten.position.lon, 1e-7)
+        val ring = checkNotNull(volksgarten.park).rings.single()
+        assertEquals(ring.first(), ring.last())
+        // 46 points as mapped; within a meter of them, fewer.
+        assertTrue("${ring.size}", ring.size in 4 until 46)
+
+        // A multipolygon of two pieces, without opening hours.
+        val rathauspark = places.single { it.id == "osm:relation/7735480" }
+        assertEquals(Category.Park, rathauspark.category)
+        assertEquals(2, checkNotNull(rathauspark.park).rings.size)
+        assertNull(rathauspark.park?.openingHours)
+        assertEquals(setOf("osm:way/8083418", "osm:way/8063768", "osm:way/178648707", "osm:relation/7735480"), places.filter { it.park != null }.map { it.id }.toSet())
+    }
+
+    private val square = """[{"lat":48.2,"lon":16.37},{"lat":48.2,"lon":16.371},{"lat":48.201,"lon":16.371},{"lat":48.201,"lon":16.37},{"lat":48.2,"lon":16.37}]"""
+    private val bounds = """{"minlat":48.2,"minlon":16.37,"maxlat":48.201,"maxlon":16.371}"""
+
+    /** Each output of the query has its own limit: one at it is cut off, whatever the others hold. */
+    @Test
+    fun anAnswerWithAParkOutputAtTheLimitIsCutOff() = runTest {
+        val body = """{"elements":[
+            {"type":"node","id":1,"lat":48.2005,"lon":16.3705,"tags":{"tourism":"artwork"}},
+            {"type":"way","id":2,"bounds":$bounds,"geometry":$square,"tags":{"leisure":"park","name":"A"}},
+            {"type":"way","id":3,"bounds":$bounds,"geometry":$square,"tags":{"leisure":"park","name":"B"}}
+        ]}"""
+        server.enqueue(ok(body))
+        server.enqueue(ok(body))
+        val base = server.url("/").toString()
+        assertEquals(true, OverpassPoiSource(client, base, limit = 2).fetch(box, listOf("de")).truncated)
+        assertEquals(false, OverpassPoiSource(client, base, limit = 3).fetch(box, listOf("de")).truncated)
+    }
+
+    @Test
+    fun aParkWithAPointMissingOrMappedAsAPointHasNoGround() {
+        val body = """{"elements":[
+            {"type":"way","id":2,"bounds":$bounds,"geometry":[{"lat":48.2,"lon":16.37},null,{"lat":48.201,"lon":16.371},{"lat":48.2,"lon":16.37}],"tags":{"leisure":"park","name":"A"}},
+            {"type":"relation","id":3,"bounds":$bounds,"members":[{"type":"way","ref":5,"role":"outer","geometry":$square},{"type":"node","ref":6,"role":"label","lat":48.2005,"lon":16.3705}],"tags":{"leisure":"park","name":"B"}}
+        ]}"""
+        val (gap, relation) = parse(body)
+        assertNull(gap.toPoi("de")?.park)
+        assertEquals(1, relation.toPoi("de")?.park?.rings?.size)
+        assertNull(node(4, 48.2, 16.37, "leisure" to "park", "name" to "C").toPoi("de")?.park)
+        // An artwork's ground is none of ours.
+        assertNull(Element(type = "way", id = 7, bounds = parse(body).first().bounds, tags = mapOf("tourism" to "artwork")).ground())
+    }
+
+    /**
+     * A multipolygon whose outer ways leave a gap, or whose outer way lacks a point, has no
+     * ground, also where an inner way (a pond) closes: the pond alone would be taken for the
+     * park. Where the outer ways close, an inner way that closes nothing is left out.
+     */
+    @Test
+    fun aParkWhoseOuterRingDoesNotCloseHasNoGround() {
+        fun g(lat: Double, lon: Double) = """{"lat":$lat,"lon":$lon}"""
+        val east = """[${g(48.2, 16.37)},${g(48.2, 16.374)},${g(48.203, 16.374)}]"""
+        val pond = """{"type":"way","ref":13,"role":"inner","geometry":[${g(48.201, 16.371)},${g(48.201, 16.372)},${g(48.202, 16.372)},${g(48.202, 16.371)},${g(48.201, 16.371)}]}"""
+        val bay = """{"type":"way","ref":14,"role":"inner","geometry":[${g(48.201, 16.371)},${g(48.201, 16.372)}]}"""
+        fun park(west: String, vararg inner: String) = """{"type":"relation","id":1,"bounds":{"minlat":48.2,"minlon":16.37,"maxlat":48.203,"maxlon":16.374},"members":[
+            {"type":"way","ref":11,"role":"outer","geometry":$east},
+            {"type":"way","ref":12,"geometry":$west}${inner.joinToString("") { ",$it" }}
+            ],"tags":{"leisure":"park","name":"A","opening_hours":"Mo-Su 06:00-21:00"}}"""
+        fun ground(body: String) = parse("""{"elements":[$body]}""").single().toPoi("de")?.park
+        val gap = """[${g(48.2031, 16.374)},${g(48.203, 16.37)},${g(48.2, 16.37)}]"""
+        val missing = """[${g(48.203, 16.374)},null,${g(48.2, 16.37)}]"""
+        val west = """[${g(48.203, 16.374)},${g(48.203, 16.37)},${g(48.2, 16.37)}]"""
+        assertNull(ground(park(gap, pond)))
+        assertNull(ground(park(missing, pond)))
+        assertEquals(listOf(5, 5), ground(park(west, pond))?.rings?.map { it.size })
+        assertEquals(listOf(5), ground(park(west, bay))?.rings?.map { it.size })
+    }
+
+    @Test
+    fun aRingDrawnInSeveralWaysIsJoinedAndALineThatClosesNoneLeftOut() {
+        val a = LatLon(48.2, 16.37)
+        val b = LatLon(48.2, 16.371)
+        val c = LatLon(48.201, 16.371)
+        val d = LatLon(48.201, 16.37)
+        // a to b, then b to c drawn the other way, then c over d back to a; and a line that closes nothing.
+        assertEquals(listOf(listOf(a, b, c, d, a)), rings(listOf(listOf(a, b), listOf(c, b), listOf(LatLon(48.205, 16.375), LatLon(48.206, 16.376)), listOf(c, d, a))))
+        // A closed way is a ring as it is.
+        assertEquals(listOf(listOf(a, b, c, a)), rings(listOf(listOf(a, b, c, a))))
+    }
+
+    @Test
+    fun aSimplifiedOutlineKeepsWhatLiesMoreThanTheToleranceOff() {
+        val frame = LocalFrame(LatLon(48.2, 16.37))
+        // A square 100 m wide, with a point every meter along its south side, and two bumps there: 0.5 m at 30 m, 3 m at 60 m.
+        val south = (0..100).map { x -> Vec(x.toDouble(), if (x == 30) 0.5 else if (x == 60) 3.0 else 0.0) }
+        val square = (south + listOf(Vec(100.0, 100.0), Vec(0.0, 100.0), Vec(0.0, 0.0))).map(frame::latLon)
+        val simple = simplified(square, GROUND_TOLERANCE_METERS).map(frame::point)
+        // The corners and the 3 m bump stay, with the points beside it that shape it.
+        val expected = listOf(0.0 to 0.0, 59.0 to 0.0, 60.0 to 3.0, 61.0 to 0.0, 100.0 to 0.0, 100.0 to 100.0, 0.0 to 100.0, 0.0 to 0.0)
+        assertEquals(expected.size, simple.size)
+        for ((p, xy) in simple.zip(expected)) {
+            assertEquals(xy.first, p.x, 1e-6)
+            assertEquals(xy.second, p.y, 1e-6)
+        }
     }
 }

@@ -232,7 +232,7 @@ class NavigationSession(
                     .map { it.candidate }
                 val here = origin
                 val plan = try {
-                    withContext(compute) { planner.reroute(here, walk.end, ahead, walk.detour, walk.score, walk.circuity) }
+                    withContext(compute) { planner.reroute(here, walk.end, ahead, walk.detour, walk.score, walk.circuity, closed = walk.closed) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

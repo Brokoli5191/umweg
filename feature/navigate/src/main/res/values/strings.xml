@@ -8,19 +8,21 @@
     <string name="nav_channel_along_description">The places you pass, and when you have arrived.</string>
     <!-- Ends the walk: content description of the circled cross in the bottom bar, and the action of the ongoing notification. -->
     <string name="nav_end">End walk</string>
-    <!-- Title of the notification about a place being passed; its text is the place's name, on its own line (it can be a bundle's plural title, so keep the title free of cases). -->
+    <!-- Title of the notification about a place being passed; its text is the place's name, on its own line. -->
     <string name="nav_passing_notification">You\'re passing</string>
     <!-- Notification at the destination, while the app is in the background. -->
     <string name="nav_arrived_notification">Arrived. That was lovely.</string>
-    <!-- Ongoing notification, small line: %1$s the time left ("23 min"), %2$s the distance left ("1.8 km"). -->
-    <string name="nav_notification_left">%1$s · %2$s to go</string>
+    <!-- Ongoing notification, small line: %1$s the time left ("23 min"), %2$s the distance left ("1.8 km").
+         The left-to-right mark in front keeps it left to right when the values come in a right-to-left
+         script (docs/TRANSLATING.md, item 5). -->
+    <string name="nav_notification_left">\u200E%1$s · %2$s to go</string>
     <!-- Ongoing notification, under the instruction: %1$s the distance to the turn ("120 m"). -->
     <string name="nav_in">in %1$s</string>
     <!-- Banner while a new route is planned after the walker left the old one. -->
     <string name="nav_rerouting">Finding a new way from here…</string>
     <!-- Banner before the first position comes in. -->
     <string name="nav_waiting">Waiting for your location…</string>
-    <!-- Card that slides up near a stop, above the stop's name, which stands on its own line (it can be a bundle's plural title, so keep this free of cases). -->
+    <!-- Card that slides up near a stop, above the stop's name, which stands on its own line. -->
     <string name="nav_passing">you\'re passing</string>
     <!-- Accessibility: what tapping the card does. -->
     <string name="nav_open_stop">show details</string>

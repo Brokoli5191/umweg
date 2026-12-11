@@ -4,8 +4,9 @@ import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.geo.distanceTo
 
 /**
- * Places that belong together shown as one stop. Today that is the stumbling stones: several
- * lie at one house, and each as its own stop would take half a walk's stops for one address.
+ * Places that belong together shown as one place. Today that is the stumbling stones: several
+ * lie at one house, and each drawn on its own would cover the map for one address (they are
+ * never stops, see [STONE_ON_ROUTE_METERS]).
  *
  * Places without a [STONE_GROUP] group pass through unchanged and in order, followed by the
  * stones, bundled and sorted by id. The result does not depend on the order of [places].
@@ -48,7 +49,7 @@ const val NEIGHBOR_METERS = 10.0
 /** The size at which a group of stones without an address is full. */
 const val MAX_NEIGHBORS = 8
 
-private fun String?.isStone() = this == STONE_GROUP || this?.startsWith("$STONE_GROUP|") == true
+internal fun String?.isStone() = this == STONE_GROUP || this?.startsWith("$STONE_GROUP|") == true
 
 /**
  * Splits [stones], sorted by id, into groups: each stone joins the first group that [fits]
@@ -76,7 +77,7 @@ private fun one(group: List<Poi>): Poi {
         attribution = first.attribution,
         image = group.firstNotNullOfOrNull { it.image },
         group = first.group,
-        members = group.map { Member(it.id, it.name) }.sortedWith(BY_NAME),
+        members = group.map { Member(it.id, it.name, it.position) }.sortedWith(BY_NAME),
     )
 }
 

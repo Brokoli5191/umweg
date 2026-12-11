@@ -71,7 +71,7 @@ class BundleTest {
         assertEquals(here.lon, bundled.position.lon, 1e-9)
         // By name regardless of case, nameless last.
         assertEquals(
-            listOf(Member("osm:node/12", "anna Adler"), Member("osm:node/9", "Anton Adler"), Member("osm:node/10", "Berta Adler"), Member("osm:node/11", null)),
+            listOf(Member("osm:node/12", "anna Adler", d.position), Member("osm:node/9", "Anton Adler", b.position), Member("osm:node/10", "Berta Adler", a.position), Member("osm:node/11", null, c.position)),
             bundled.members,
         )
         assertTrue(bundled.isBundle)

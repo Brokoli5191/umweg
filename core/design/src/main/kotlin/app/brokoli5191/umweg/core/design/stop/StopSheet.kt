@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.brokoli5191.umweg.core.design.R
 import app.brokoli5191.umweg.core.design.component.LinkKind
@@ -77,6 +79,7 @@ import app.brokoli5191.umweg.core.design.component.rememberSkeletonShown
 import app.brokoli5191.umweg.core.design.component.skeletonStatus
 import app.brokoli5191.umweg.core.design.glyph.Glyph
 import app.brokoli5191.umweg.core.design.glyph.GlyphIcon
+import app.brokoli5191.umweg.core.design.text.DataText
 import app.brokoli5191.umweg.core.design.text.HandTitle
 import app.brokoli5191.umweg.core.design.text.breakableAtHyphens
 import app.brokoli5191.umweg.core.design.text.PartsText
@@ -87,6 +90,7 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
+import app.brokoli5191.umweg.core.wander.poi.flowed
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -123,7 +127,10 @@ fun StopSheet(stop: Poi, onDismiss: () -> Unit, loading: Boolean = false) {
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        Column(Modifier.fillMaxWidth().topAndSidesBorder(colors.hairline, shape)) {
+        // A traversal group: the sheet is a window of its own, at whose root Compose takes the
+        // left edge for the start of each row, whatever the language; a group it sorts in the
+        // sheet's own direction.
+        Column(Modifier.fillMaxWidth().topAndSidesBorder(colors.hairline, shape).semantics { isTraversalGroup = true }) {
             // The handle is drawn here, not in the sheet's handle slot, which would give it a
             // click and a dismiss action for screen readers; so it gets them here.
             val dismissLabel = stringResource(R.string.stop_dismiss)
@@ -233,20 +240,21 @@ fun StopDetails(stop: Poi, modifier: Modifier = Modifier, loading: Boolean = fal
             }
         }
         // The description hyphenates by the language it is written in, which is not always the UI's.
-        stop.text?.let { text ->
-            val style = MaterialTheme.typography.bodyLarge
+        // Its paragraphs stand at their own start, where their lines begin, whatever the layout's direction.
+        stop.text?.flowed()?.let { text ->
+            val style = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Start)
             val language = text.language?.takeIf(String::isNotBlank)?.let(::LocaleList)
             // The style's locale list sets the hyphenation; the span tells a screen reader which voice to use.
             if (language == null) {
-                Text(text.value, style = style)
+                DataText(text.value, Modifier.fillMaxWidth(), style = style)
             } else {
-                Text(buildAnnotatedString { withStyle(SpanStyle(localeList = language)) { append(text.value) } }, style = style.copy(localeList = language))
+                DataText(buildAnnotatedString { withStyle(SpanStyle(localeList = language)) { append(text.value) } }, Modifier.fillMaxWidth(), style = style.copy(localeList = language))
             }
         }
         // Names: no hyphens, they are read as they are.
         stop.memberNames(uiListLocale(LocalConfiguration.current.locales[0], uiLanguageCode()), LocalContext.current.resources)?.let {
             // The zero-width space is for the line breaking only; a screen reader gets the name as it is.
-            Text(
+            DataText(
                 it.breakableAtHyphens(),
                 modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(it) },
                 style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.None),

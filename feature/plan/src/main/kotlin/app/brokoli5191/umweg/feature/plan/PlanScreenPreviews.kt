@@ -1,8 +1,23 @@
 package app.brokoli5191.umweg.feature.plan
 
 import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import app.brokoli5191.umweg.core.data.geocode.Place
 import app.brokoli5191.umweg.core.data.location.Fix
 import app.brokoli5191.umweg.core.design.theme.Palette
@@ -10,7 +25,9 @@ import app.brokoli5191.umweg.core.design.theme.UmwegTheme
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.poi.Attribution
 import app.brokoli5191.umweg.core.wander.poi.Category
+import app.brokoli5191.umweg.core.wander.poi.Member
 import app.brokoli5191.umweg.core.wander.poi.Poi
+import app.brokoli5191.umweg.core.wander.poi.STONE_GROUP
 import app.brokoli5191.umweg.core.wander.poi.SourceKind
 import app.brokoli5191.umweg.core.wander.route.Route
 import kotlin.math.PI
@@ -34,6 +51,20 @@ private fun SuggestionsPaperPreview() = PlanPreview(Palette.Light, PreviewStates
 @Preview(name = "suggestions, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SuggestionsNightPreview() = PlanPreview(Palette.Dark, PreviewStates.suggestions)
+
+// Names in scripts the hand font lacks, at the fallback font's own size: made up, like all names here.
+
+@Preview(name = "suggestions, other scripts, paper", showBackground = true)
+@Composable
+private fun SuggestionsScriptsPaperPreview() = PlanPreview(Palette.Light, PreviewStates.suggestionsScripts)
+
+@Preview(name = "suggestions, other scripts, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SuggestionsScriptsNightPreview() = PlanPreview(Palette.Dark, PreviewStates.suggestionsScripts)
+
+@Preview(name = "suggestions, other scripts, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SuggestionsScriptsGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.suggestionsScripts)
 
 @Preview(name = "route, paper, de", showBackground = true, locale = "de")
 @Composable
@@ -70,6 +101,38 @@ private fun ReplanningPaperPreview() = PlanPreview(Palette.Light, PreviewStates.
 @Preview(name = "replanning, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun ReplanningNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
+
+@Preview(name = "replanning the direct walk, paper", showBackground = true)
+@Composable
+private fun ReplanningDirectPaperPreview() = PlanPreview(Palette.Light, PreviewStates.replanningDirect)
+
+@Preview(name = "replanning the direct walk, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanningDirectNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanningDirect)
+
+@Preview(name = "replan failed, paper, de", showBackground = true, locale = "de")
+@Composable
+private fun ReplanFailedPaperPreview() = PlanPreview(Palette.Light, PreviewStates.replanFailed)
+
+@Preview(name = "replan failed, night", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanFailedNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanFailed)
+
+@Preview(name = "replan after a failure, paper", showBackground = true)
+@Composable
+private fun ReplanAfterFailurePaperPreview() = PlanPreview(Palette.Light, PreviewStates.replanAfterFailure)
+
+@Preview(name = "replan after a failure, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanAfterFailureNightPreview() = PlanPreview(Palette.Dark, PreviewStates.replanAfterFailure)
+
+@Preview(name = "stones on the route, paper", showBackground = true)
+@Composable
+private fun StonesPaperPreview() = PlanPreview(Palette.Light, PreviewStates.stones)
+
+@Preview(name = "stones on the route, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun StonesNightPreview() = PlanPreview(Palette.Dark, PreviewStates.stones)
 
 @Preview(name = "no start, paper", showBackground = true)
 @Composable
@@ -157,6 +220,22 @@ private fun DetourGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.detour
 @Composable
 private fun ReplanningGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanning)
 
+@Preview(name = "replanning the direct walk, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanningDirectGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanningDirect)
+
+@Preview(name = "replan failed, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanFailedGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanFailed)
+
+@Preview(name = "replan after a failure, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReplanAfterFailureGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.replanAfterFailure)
+
+@Preview(name = "stones on the route, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun StonesGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.stones)
+
 @Preview(name = "no start, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun NoStartGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.noStart)
@@ -192,6 +271,36 @@ private fun RoughStartGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.ro
 @Preview(name = "no places loaded, grey, 360x640, font 2.0", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PlacesFailedLargeFontGreyPreview() = PlanPreview(Palette.Grey, PreviewStates.placesFailed)
+
+// Upright, under the status bar and over the gesture bar, at the largest font: the panel's cap is
+// for what it shows, the bar's padding comes on top, and the slider shows with both its labels.
+
+@Preview(name = "route, bars, 360x640, font 2.0, paper", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun RouteBarsLargeFontPaperPreview() = UprightPreview(Palette.Light, PreviewStates.route)
+
+@Preview(name = "route, bars, 360x640, font 2.0, night", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RouteBarsLargeFontNightPreview() = UprightPreview(Palette.Dark, PreviewStates.route)
+
+@Preview(name = "route, bars, 360x640, font 2.0, grey", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RouteBarsLargeFontGreyPreview() = UprightPreview(Palette.Grey, PreviewStates.route)
+
+// Over three buttons, with the start field, at the largest font: the note on places not loaded
+// takes the panel up as far as the header and the map's attribution above the panel leave it.
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, paper", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun PlacesFailedThreeButtonsPaperPreview() = UprightPreview(Palette.Light, PreviewStates.placesFailedStart, ThreeButtons)
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, night, de", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedThreeButtonsNightPreview() = UprightPreview(Palette.Dark, PreviewStates.placesFailedStart, ThreeButtons)
+
+@Preview(name = "no places loaded, start field, three buttons, 360x640, font 2.0, grey", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PlacesFailedThreeButtonsGreyPreview() = UprightPreview(Palette.Grey, PreviewStates.placesFailedStart, ThreeButtons)
 
 // Failures are in red ink in every appearance (docs/SPEC.md, section 2); "nothing found" is not one.
 
@@ -251,9 +360,174 @@ private fun SuggestionsPseudoPreview() = PlanPreview(Palette.Light, PreviewState
 @Composable
 private fun ReplanningPseudoRtlPreview() = PlanPreview(Palette.Dark, PreviewStates.replanning)
 
+// On its side, under the status bar and over the gesture bar, a note on the walk shows without
+// scrolling, as a failure does: the column scrolls the least that brings it into view, with the
+// slider above it, and the header gives way to them.
+
+@Preview(name = "too long, on its side, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysTooLongPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.tooLong)
+
+@Preview(name = "too long, on its side, night, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysTooLongNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.tooLong)
+
+@Preview(name = "too long, on its side, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysTooLongGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.tooLong)
+
+// On its side, under the status bar and over the gesture bar: the header and the suggestions in a
+// column at the start. With the keyboard open the column scrolls the field to its top, and the
+// suggestions fill the room under it, down to the keyboard, here a plain block.
+
+@Preview(name = "suggestions, on its side, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysSuggestionsPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.suggestions)
+
+@Preview(name = "suggestions, on its side, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSuggestionsNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.suggestions)
+
+@Preview(name = "suggestions, on its side, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSuggestionsGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.suggestions)
+
+@Preview(name = "suggestions, on its side, keyboard, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "suggestions, on its side, keyboard, night, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "suggestions, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "suggestions, on its side, keyboard, font 2.0, de", showBackground = true, widthDp = 891, heightDp = 411, fontScale = 2f, locale = "de")
+@Composable
+private fun SidewaysKeyboardLargeFontPreview() = SidewaysPreview(Palette.Light, PreviewStates.suggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "start field, on its side, keyboard, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysStartKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.startSuggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "start field, on its side, keyboard, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysStartKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.startSuggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "start field, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysStartKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.startSuggestions, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "nothing found, on its side, keyboard, paper, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de")
+@Composable
+private fun SidewaysNothingFoundKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.nothingFound, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "nothing found, on its side, keyboard, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysNothingFoundKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.nothingFound, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "nothing found, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysNothingFoundKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.nothingFound, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "search failed, on its side, keyboard, paper", showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+private fun SidewaysSearchFailedKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.searchFailed, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "search failed, on its side, keyboard, night, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchFailedKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.searchFailed, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "search failed, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchFailedKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.searchFailed, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "searching, on its side, keyboard, paper, de", showBackground = true, widthDp = 891, heightDp = 411, locale = "de")
+@Composable
+private fun SidewaysSearchingKeyboardPaperPreview() = SidewaysPreview(Palette.Light, PreviewStates.searching, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "searching, on its side, keyboard, night", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchingKeyboardNightPreview() = SidewaysPreview(Palette.Dark, PreviewStates.searching, keyboardDp = SidewaysKeyboard)
+
+@Preview(name = "searching, on its side, keyboard, grey", showBackground = true, widthDp = 891, heightDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidewaysSearchingKeyboardGreyPreview() = SidewaysPreview(Palette.Grey, PreviewStates.searching, keyboardDp = SidewaysKeyboard)
+
 @Composable
 private fun PlanPreview(palette: Palette, state: PlanUiState) {
     UmwegTheme(palette) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+}
+
+/** On a phone on its side, with its bars, and over the keyboard unless [keyboardDp] is 0. */
+@Composable
+private fun SidewaysPreview(palette: Palette, state: PlanUiState, keyboardDp: Int = 0) {
+    UmwegTheme(palette) {
+        WithBars(keyboardDp) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+    }
+}
+
+/** On an upright phone, with its bars: a gesture bar, or a navigation bar [navigationDp] tall. */
+@Composable
+private fun UprightPreview(palette: Palette, state: PlanUiState, navigationDp: Int = GestureBar) {
+    UmwegTheme(palette) {
+        WithBars(keyboardDp = 0, navigationDp = navigationDp) { PlanScreen(state, PreviewActions, onStart = {}, onSettings = {}) }
+    }
+}
+
+/** A keyboard on a phone on its side, with its row of suggested words, in dp. */
+private const val SidewaysKeyboard = 200
+
+/** The navigation bar's height with gestures, and with three buttons, in dp. */
+private const val GestureBar = 16
+private const val ThreeButtons = 48
+
+/**
+ * [content] under a 24 dp status bar, over a navigation bar [navigationDp] tall and, unless
+ * [keyboardDp] is 0, over an open keyboard that tall, drawn as a plain block. On a phone the window
+ * tells the screen about them as insets; a preview's window has none, so a view in between hands
+ * its content made-up ones.
+ */
+@Composable
+private fun WithBars(keyboardDp: Int, navigationDp: Int = GestureBar, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val insets = with(density) {
+        WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24.dp.roundToPx(), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navigationDp.dp.roundToPx()))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardDp.dp.roundToPx()))
+            .setVisible(WindowInsetsCompat.Type.ime(), keyboardDp > 0)
+            .build()
+            .toWindowInsets()!!
+    }
+    val current by rememberUpdatedState(content)
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { context ->
+                object : AbstractComposeView(context) {
+                    @Composable
+                    override fun Content() = current()
+
+                    override fun dispatchApplyWindowInsets(platform: android.view.WindowInsets): android.view.WindowInsets {
+                        for (i in 0 until childCount) getChildAt(i).dispatchApplyWindowInsets(android.view.WindowInsets(insets))
+                        return WindowInsetsCompat.CONSUMED.toWindowInsets()!!
+                    }
+
+                    // The screen asks for the insets when it is attached.
+                    @Deprecated("Deprecated in Java")
+                    override fun requestFitSystemWindows() {
+                        dispatchApplyWindowInsets(insets)
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (keyboardDp > 0) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(keyboardDp.dp).background(UmwegTheme.colors.inkMuted))
+        }
+    }
 }
 
 private object PreviewStates {
@@ -277,10 +551,35 @@ private object PreviewStates {
         ),
     )
 
+    /** A search typed in Greek, and one made-up name (Elmwyn) in Greek, Hebrew, Thai and with signs the hand font lacks. */
+    val suggestionsScripts = PlanUiState(
+        destinationQuery = "Ελμ",
+        editing = PlanField.Destination,
+        suggestions = listOf(
+            Place("preview:s1", "Πλατεία Έλμγουιν", listOf("Οδός Λάρκμουρ 3", "Έλμγουιν"), LatLon(47.011, 9.021)),
+            Place("preview:s2", "גן אלמווין", listOf("רחוב לרקמור 3", "אלמווין"), LatLon(47.012, 9.022)),
+            Place("preview:s3", "สวนเอลมวิน", listOf("ซอย 3", "เอลมวิน"), LatLon(47.013, 9.023)),
+            Place("preview:s4", "Elmwyn Steps ★", listOf("Quillgate № 3", "Larkmoor"), LatLon(47.014, 9.024)),
+        ),
+    )
+
     /** The search did not answer. */
     val searchFailed = PlanUiState(destinationQuery = "Elm", editing = PlanField.Destination, search = SearchStatus.Failed)
 
     val nothingFound = searchFailed.copy(search = SearchStatus.NoResults)
+
+    /** A first search under way: rows to come, which a preview shows at once. */
+    val searching = searchFailed.copy(search = SearchStatus.Searching)
+
+    /** The start typed, with the destination picked. */
+    val startSuggestions = PlanUiState(
+        destinationQuery = there.name,
+        destination = there,
+        startFieldShown = true,
+        startQuery = "Elm",
+        editing = PlanField.Start,
+        suggestions = suggestions.suggestions.drop(1),
+    )
 
     val route = PlanUiState(
         destinationQuery = there.name,
@@ -318,8 +617,41 @@ private object PreviewStates {
         },
     )
 
-    /** The slider moved: the last plan stays, its summary faded, until the new one is there. */
-    val replanning = detour.copy(detourStop = 4, replanning = true)
+    /**
+     * The slider moved: until the new walk is there, the last one's numbers stay, faded, and the
+     * map shows the direct walk, dashed, without the last walk's route or stops.
+     */
+    val replanning = detour.copy(detourStop = 4, replanning = true, stops = emptyList())
+
+    /** The slider moved off the direct walk: it shows dashed until the new walk is there. */
+    val replanningDirect = route.copy(detourStop = 3, replanning = true, baseline = path)
+
+    /** The router did not answer for the new walk: the direct walk stays, dashed, and it can be tried again. */
+    val replanFailed = detour.copy(detourStop = 4, route = RouteState.Failed(RouteFailure.Unavailable), stops = emptyList())
+
+    /** Tried again, or the slider moved, after that: no numbers to keep, the walk is being planned; the direct walk stays. */
+    val replanAfterFailure = replanFailed.copy(route = RouteState.Planning)
+
+    /** Two stumbling stones on the detour, drawn like its stops (a bundle of three, and one alone). */
+    val stones = detour.copy(
+        stones = listOf(
+            Poi(
+                id = "preview:stones:3",
+                category = Category.Historic,
+                position = detourPath[34],
+                attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+                group = STONE_GROUP,
+                members = listOf("Ada Venmore", "Bram Hollin", "Cora Lindqvar").mapIndexed { i, name -> Member("preview:stone:$i", name) },
+            ),
+            Poi(
+                id = "preview:stone",
+                category = Category.Historic,
+                position = detourPath[61],
+                attribution = Attribution(SourceKind.OpenStreetMap, "ODbL"),
+                group = STONE_GROUP,
+            ),
+        ),
+    )
 
     val noStart = PlanUiState(
         destinationQuery = there.name,
@@ -334,6 +666,9 @@ private object PreviewStates {
         detourStop = 3,
         route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.PlacesFailed),
     )
+
+    /** The same, with the start field shown. */
+    val placesFailedStart = placesFailed.copy(startFieldShown = true)
 
     val tooLong = placesFailed.copy(route = RouteState.Ready(walk, baselineSeconds = walk.durationSeconds, note = RouteNote.TooLong))
 

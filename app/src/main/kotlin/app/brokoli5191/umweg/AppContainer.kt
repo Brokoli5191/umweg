@@ -19,6 +19,7 @@ import app.brokoli5191.umweg.core.data.places.Places
 import app.brokoli5191.umweg.core.data.poi.OVERPASS_READ_TIMEOUT_SECONDS
 import app.brokoli5191.umweg.core.data.poi.OverpassPoiSource
 import app.brokoli5191.umweg.core.data.poi.OverpassTreeSource
+import app.brokoli5191.umweg.core.data.poi.WikimediaPacer
 import app.brokoli5191.umweg.core.data.poi.WikipediaDetails
 import app.brokoli5191.umweg.core.data.poi.WikipediaPoiSource
 import app.brokoli5191.umweg.core.data.route.ValhallaRouter
@@ -50,7 +51,10 @@ class AppContainer(context: Context) {
         repoUrl = BuildConfig.REPO_URL,
     )
 
-    /** Shared by every network client, including MapLibre's tiles and Coil's pictures. */
+    /**
+     * Shared by every network client, including MapLibre's tiles; Coil's pictures go through a
+     * copy of it that runs at most two requests at a time (pictureLoader).
+     */
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(UserAgentInterceptor(userAgent))
         // FOSSGIS asks for a Referer where an app can send one (docs/DATA_SOURCES.md).
@@ -89,11 +93,18 @@ class AppContainer(context: Context) {
 
     private val poiRepository = PoiRepository(PoiDatabase.open(context))
 
+    /**
+     * Wikimedia's robot policy counts a client's action API requests on all its sites together:
+     * the place search and the detail sheet take turns through this one.
+     */
+    private val wikimedia = WikimediaPacer()
+
     private val wikipediaDetails = WikipediaDetails(
         client = apiClient,
         apiUrl = BuildConfig.WIKIPEDIA_API_URL,
         wikidataUrl = BuildConfig.WIKIDATA_API_URL,
         commonsUrl = BuildConfig.COMMONS_API_URL,
+        pacer = wikimedia,
     )
 
     val places: PlaceCatalog = context.assets.let { assets ->
@@ -102,7 +113,7 @@ class AppContainer(context: Context) {
             repository = poiRepository,
             global = listOf(
                 OverpassPoiSource(overpassClient, BuildConfig.OVERPASS_BASE_URL),
-                WikipediaPoiSource(apiClient, BuildConfig.WIKIPEDIA_API_URL),
+                WikipediaPoiSource(apiClient, BuildConfig.WIKIPEDIA_API_URL, pacer = wikimedia),
             ),
             fallbackTrees = OverpassTreeSource(overpassClient, BuildConfig.OVERPASS_BASE_URL),
             citySource = { pack, spec -> citySource(pack, spec, apiClient) },

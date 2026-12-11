@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 
 class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Factory, AppearanceHost {
     lateinit var container: AppContainer
@@ -81,11 +83,23 @@ class UmwegApplication : Application(), NavigationHost, SingletonImageLoader.Fac
             .apply { if (stopId != null) putExtra(NavigationHost.EXTRA_STOP, stopId) }
 
     /**
-     * Pictures go through the app's client, with its User-Agent and Retry-After handling. Whether
-     * one fades in is up to the picture (WebPicture), which asks the system's animation setting.
+     * Pictures go through the app's client, with its User-Agent and Retry-After handling, at most
+     * two at a time ([pictureLoader]). Whether one fades in is up to the picture (WebPicture),
+     * which asks the system's animation setting.
      */
-    override fun newImageLoader(context: PlatformContext): ImageLoader =
-        ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.httpClient })) }
-            .build()
+    override fun newImageLoader(context: PlatformContext): ImageLoader = pictureLoader(context, container.httpClient)
+}
+
+/**
+ * Loads the stops' pictures through a copy of [client] that runs at most two requests at a time,
+ * whatever their host. Wikimedia's robot policy asks that of media downloads, counted for all its
+ * sites together (docs/DATA_SOURCES.md), and every picture comes from Wikimedia as long as the
+ * city packs and the curated places name none of their own. OkHttp alone would run five at a time
+ * on a host and 64 in all.
+ */
+internal fun pictureLoader(context: PlatformContext, client: OkHttpClient): ImageLoader {
+    val pictures = client.newBuilder().dispatcher(Dispatcher().apply { maxRequests = 2 }).build()
+    return ImageLoader.Builder(context)
+        .components { add(OkHttpNetworkFetcherFactory(callFactory = { pictures })) }
+        .build()
 }

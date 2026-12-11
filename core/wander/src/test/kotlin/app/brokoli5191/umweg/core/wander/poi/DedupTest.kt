@@ -1,8 +1,11 @@
 package app.brokoli5191.umweg.core.wander.poi
 
 import app.brokoli5191.umweg.core.wander.geo.LatLon
+import kotlin.math.cos
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DedupTest {
@@ -103,6 +106,17 @@ class DedupTest {
         assertNull(other.text?.credit)
     }
 
+    /** An article about a park beats the park on the map, and takes its ground: the walk still goes into the park. */
+    @Test
+    fun theWinnerTakesTheGroundOfAPark() {
+        val ground = ParkArea(listOf("_c`|@_c`|@_ibE?"), "Mo-Su 06:00-21:00")
+        val osm = place("osm:way/9", "Augarten", wikidata = "Q699540").copy(category = Category.Park, park = ground)
+        val wiki = place("wikipedia:de:9", "Augarten", at = north(80.0), wikidata = "Q699540", source = SourceKind.Wikipedia, article = Article("de", "Augarten"))
+        val kept = dedupe(listOf(osm, wiki), scores("wikipedia:de:9", "osm:way/9")).single()
+        assertEquals("wikipedia:de:9", kept.id)
+        assertEquals(ground, kept.park)
+    }
+
     @Test
     fun anUnnamedWinnerTakesTheName() {
         val unnamed = place("osm:node/5", null, wikidata = "Q1")
@@ -150,12 +164,12 @@ class DedupTest {
     }
 
     @Test
-    fun aStumblingStoneStillMergesWithAPlaceThatIsNoStone() {
+    fun aStumblingStoneNeverMergesWithAPlaceThatIsNoStone() {
         val stone = place("osm:node/1", "Meta Wagner").copy(group = "stolperstein")
         val other = place("wikipedia:de:1", "Meta Wagner", at = north(5.0), source = SourceKind.Wikipedia, article = Article("de", "Meta Wagner"))
-        val kept = dedupe(listOf(stone, other), scores("osm:node/1", "wikipedia:de:1")).single()
-        assertEquals("osm:node/1", kept.id)
-        assertEquals(Article("de", "Meta Wagner"), kept.article)
+        for (ranking in listOf(arrayOf("osm:node/1", "wikipedia:de:1"), arrayOf("wikipedia:de:1", "osm:node/1"))) {
+            assertEquals(setOf("osm:node/1", "wikipedia:de:1"), dedupe(listOf(stone, other), scores(*ranking)).map { it.id }.toSet())
+        }
     }
 
     @Test
@@ -176,5 +190,58 @@ class DedupTest {
         // Two inscriptions: the kept place's own.
         val other = place("osm:node/2", "Annadenkmal", text = inscription.copy(value = "Anderer Text", inscription = true))
         assertEquals(inscription, dedupe(listOf(osm, other), scores("osm:node/1", "osm:node/2")).single().text)
+    }
+
+    @Test
+    fun theGridMergesWhatComparingEveryPairMerges() {
+        // Thousands of places about 15 m apart, most with one of a few names or items and some of
+        // them stones: many pairs within reach, a lot of them across the edges of the grid's cells.
+        val random = Random(7)
+        val names = listOf("Brunnen", "Der Brunnen", "Denkmal", "Kapelle am Platz", "Kapelle", "Ab", null)
+        val places = (0 until 3_000).map { i ->
+            val at = LatLon(here.lat + random.nextDouble(-0.004, 0.004), here.lon + random.nextDouble(-0.006, 0.006))
+            val item = if (random.nextInt(4) == 0) "Q${random.nextInt(40)}" else null
+            place("osm:node/$i", names[random.nextInt(names.size)], at, wikidata = item)
+                .copy(group = if (random.nextInt(10) == 0) "stolperstein" else null, enrichOnly = random.nextInt(20) == 0)
+        }
+        val score: (Poi) -> Double = { (it.id.hashCode() and 0xffff) / 65_536.0 }
+        val everyPair = dedupe(places, score, NAME_RADIUS_METERS, ITEM_RADIUS_METERS, byGrid = false)
+        assertTrue(everyPair.size in 100 until places.size)
+        assertEquals(everyPair, dedupe(places, score))
+    }
+
+    @Test
+    fun aStoneAndAPlaqueForTheSamePersonStayTwoPlacesInEveryLanguage() {
+        val stone = place("osm:node/100", "Dr. Egon Ball", text = Text("deportiert und ermordet", inscription = true), source = SourceKind.OpenStreetMap)
+            .copy(image = Image("https://commons.example/x.jpg", file = "x.jpg"), group = "stolperstein|spiegelgasse|3")
+        val plaque = place("kunstwerke:200", "Gedenktafel für Dr. Egon Ball", at = north(8.0), source = SourceKind.CityData, text = Text("Gedenktafel", "de"))
+        val sameItem = plaque.copy(id = "kunstwerke:201", wikidata = "Q1").let { it to stone.copy(wikidata = "Q1") }
+        for (language in listOf("de", "en")) {
+            val scoring = Scoring(language = language)
+            val kept = dedupe(listOf(stone, plaque), scoring::score)
+            assertEquals(language, setOf("osm:node/100", "kunstwerke:200"), kept.map { it.id }.toSet())
+            assertEquals(language, "stolperstein|spiegelgasse|3", kept.single { it.id == "osm:node/100" }.group)
+            assertNull(language, kept.single { it.id == "kunstwerke:200" }.image)
+            assertEquals(language, 2, dedupe(listOf(sameItem.first, sameItem.second), scoring::score).size)
+        }
+    }
+
+    @Test
+    fun theGridReachesFarEnoughEastAndWestAtTheMostPolewardPlace() {
+        // A degree of longitude is shortest at the highest latitude among the places: pairs with one
+        // item 245 m apart east-west up there, set off a little from each other so that some pairs
+        // straddle the edges of the grid's cells, and one place much further south.
+        val degrees = 245.0 / (111_195.0 * cos(Math.toRadians(60.0)))
+        val pairs = (0 until 20).flatMap { i ->
+            val west = LatLon(60.0, 16.0 + i * 0.0003)
+            listOf(
+                place("osm:node/$i", null, west, wikidata = "Q$i"),
+                place("wikipedia:de:$i", null, LatLon(west.lat, west.lon + degrees), wikidata = "Q$i", source = SourceKind.Wikipedia),
+            )
+        }
+        val places = pairs + place("osm:node/south", "Brunnen", LatLon(40.0, 16.0))
+        val kept = dedupe(places, { 1.0 })
+        assertEquals(21, kept.size)
+        assertEquals(dedupe(places, { 1.0 }, NAME_RADIUS_METERS, ITEM_RADIUS_METERS, byGrid = false), kept)
     }
 }

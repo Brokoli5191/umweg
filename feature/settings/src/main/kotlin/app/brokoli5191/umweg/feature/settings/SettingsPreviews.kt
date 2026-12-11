@@ -60,6 +60,20 @@ private fun CitiesRtlPreview() = UmwegTheme(Palette.Light) { CitiesScreen(Previe
 @Composable
 private fun NoCitiesPseudoPreview() = UmwegTheme(Palette.Light) { CitiesScreen(PreviewSettings.state.copy(cities = emptyList()), onBack = {}) }
 
+// A city and its data sets named in a script the hand font lacks, set at the fallback font's own size.
+
+@Preview(name = "cities, other scripts, paper", showBackground = true)
+@Composable
+private fun CitiesScriptsPaperPreview() = UmwegTheme(Palette.Light) { CitiesScreen(PreviewSettings.scripts, onBack = {}) }
+
+@Preview(name = "cities, other scripts, night, de", showBackground = true, locale = "de", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CitiesScriptsNightPreview() = UmwegTheme(Palette.Dark) { CitiesScreen(PreviewSettings.scripts, onBack = {}) }
+
+@Preview(name = "cities, other scripts, grey", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CitiesScriptsGreyPreview() = UmwegTheme(Palette.Grey) { CitiesScreen(PreviewSettings.scripts, onBack = {}) }
+
 @Preview(name = "attribution, paper", showBackground = true, heightDp = 1400)
 @Composable
 private fun AttributionPaperPreview() = UmwegTheme(Palette.Light) { AttributionScreen(PreviewSettings.state, onLicenses = {}, onBack = {}) }
@@ -207,6 +221,29 @@ private object PreviewSettings {
         version = "1.0.0",
         repoUrl = "",
     )
+
+    /** The made-up city again, named in Greek: "Brightwater" and "Trees of Brightwater". */
+    private val greekCity = CityPacks.parsePack(
+        """
+        {
+          "id": "brightwater-greek",
+          "names": { "en": "Μπράιτγουοτερ" },
+          "languages": ["en"],
+          "area": { "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] },
+          "timezone": "UTC",
+          "sources": [
+            {
+              "id": "trees", "type": "geojson-url", "url": "", "license": "CC BY 4.0",
+              "names": { "en": "Δέντρα του Μπράιτγουοτερ" },
+              "fields": { "category": { "value": "tree" } }
+            }
+          ],
+          "attribution": [{ "text": "Ανοιχτά δεδομένα Μπράιτγουοτερ", "license": "CC BY 4.0" }]
+        }
+        """.trimIndent(),
+    )
+
+    val scripts = state.copy(cities = listOf(greekCity))
 
     private const val BSD_2 = """
         ### Brightwater Maps

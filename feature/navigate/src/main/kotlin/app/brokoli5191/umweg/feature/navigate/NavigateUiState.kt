@@ -1,6 +1,7 @@
 package app.brokoli5191.umweg.feature.navigate
 
 import app.brokoli5191.umweg.core.data.location.Fix
+import app.brokoli5191.umweg.core.data.walk.Walk
 import app.brokoli5191.umweg.core.wander.geo.LatLon
 import app.brokoli5191.umweg.core.wander.nav.UpcomingManeuver
 import app.brokoli5191.umweg.core.wander.poi.Poi
@@ -18,11 +19,14 @@ data class RailStop(val poi: Poi, val fraction: Float, val reached: Boolean)
  * @property arrivalMillis when the walk ends at this pace, as wall-clock time.
  * @property extra what the detours still ahead add.
  * @property passing the stop within reach, for the card; as complete as its details are.
- * @property others the places off the route, shown while [showOthers].
+ * @property others the places drawn besides the stops: the stumbling stones on the route, always,
+ *   and the other places off the route while [showOthers] (never a stone off the route).
  * @property following the map keeps the walker in the middle.
  * @property selected the stop whose sheet is open.
  * @property selectedLoading the details of [selected] are still being looked up.
  * @property reachedCount how many stops the walk went past, for the arrival.
+ * @property walk the walk this is the screen of, by its identity: a new walk is another one, also
+ *   to the same destination, and re-routing keeps it. Null before the walk is known.
  */
 data class NavigateUiState(
     val route: List<LatLon> = emptyList(),
@@ -44,6 +48,7 @@ data class NavigateUiState(
     val selectedLoading: Boolean = false,
     val arrived: Boolean = false,
     val reachedCount: Int = 0,
+    val walk: Walk? = null,
 )
 
 /** The extra time in the bottom bar: it counts down as the detours are walked. */
