@@ -182,6 +182,17 @@ class DataTextTest {
     }
 
     @Test
+    fun afterAPairOfTheHandFontsOnlyThePunctuationOnItGoesBackToItsSize() {
+        // The full stop or comma the text stack draws on in the closing bracket's font goes with it; the number after that,
+        // between a Greek name and a Greek word, still goes with them.
+        assertEquals(listOf("Κελμαρίνη", " 12 Βάλτου"), runs("(Kelmarin Κελμαρίνη) 12 Βάλτου"))
+        assertEquals(listOf("Κελμαρίνη", " 12 Βάλτου"), runs("(Kelmarin Κελμαρίνη), 12 Βάλτου"))
+        assertEquals(listOf("בית כנסת"), runs("Synagoge (Kelmarin בית כנסת)."))
+        // "(Engl. Kelmarin, Kelmarin) of 1482", in Russian.
+        assertEquals(listOf("англ.", "Кельмарин", " 1482 года"), runs("(англ. Kelmarin, Кельмарин) 1482 года"))
+    }
+
+    @Test
     fun theSizeIsASpanAndTheTextAndItsOtherSpansStay() {
         val language = SpanStyle(localeList = LocaleList("he"))
         val text = buildAnnotatedString { withStyle(language) { append("Kelmarin שלום") } }

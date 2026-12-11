@@ -107,6 +107,11 @@ fun HandTitle(
  * that close would touch. Such a title takes what 1.1.0 gave its role: Material's line height at the
  * hand font's size, and not less than the font's line box. Any other style (a fallback font's, or one that is not a lowercase title
  * role) is as it is.
+ *
+ * Tibetan over Tibetan reaches across even that line from font scale 1.3 on, its marks being at
+ * Material's size: in a two-line titleLarge title the two lines' marks reach 9 px into each other
+ * at 1.3 and 25 px at 2.0 (xhdpi), where some touch. Material's own Tibetan text, in the system's
+ * font at its sizes and lines, overlaps more.
  */
 internal fun TextStyle.titleLines(covered: Boolean): TextStyle {
     if (covered || fontFamily != HandFont.family || kotlin.math.abs(lineHeight.value - fontSize.value * HAND_TITLE_LINE_HEIGHT) > 0.01f) return this
