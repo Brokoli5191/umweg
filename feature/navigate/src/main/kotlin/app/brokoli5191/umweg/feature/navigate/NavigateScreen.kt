@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,9 +56,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
@@ -524,8 +528,8 @@ private fun WalkLayout(
         val besideBar = fit == WalkFit.WholeBeside || fit == WalkFit.PartBeside || fit == WalkFit.LeastBeside
         val barPlaceable = barMeasurable.measure(
             when (fit) {
-                // At the destination, as ever.
-                null -> Constraints(maxWidth = width, maxHeight = most)
+                // At the destination: the cap is for the panel's content, the system bars' padding below it comes on top.
+                null -> Constraints(maxWidth = width, maxHeight = min(most + safeDrawing.getBottom(this), avail))
                 WalkFit.Whole -> Constraints(minWidth = width, maxWidth = width, maxHeight = avail)
                 WalkFit.Part -> Constraints(minWidth = width, maxWidth = width, maxHeight = partWide.value)
                 WalkFit.Least -> Constraints(minWidth = width, maxWidth = width, maxHeight = leastWide.value)
@@ -1335,15 +1339,20 @@ private class TimeAndExtraPolicy(private val walkBar: WalkBar) : MeasurePolicy {
 }
 
 /**
- * At the destination: a word, the stops passed, and the way back to planning. Where the panel's
- * room runs out (large text on a small phone), the words scroll: the button is measured first
- * and keeps its size, so its outline cuts no letter.
+ * At the destination: a word, the stops passed, and the way back to planning. The panel's content
+ * may take half the window, the system bars' padding below it on top ([BottomShare]). Where that
+ * runs out (large text in a small or short window), the words scroll, and where they are cut they
+ * end under a fade ([scrollEdgeFade]), never in a hard cut through their letters: the button is
+ * measured first and keeps its size, so its outline cuts no letter.
  */
 @Composable
 private fun ArrivedPanel(reachedCount: Int, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val colors = UmwegTheme.colors
+    val scroll = rememberScrollState()
     Panel(modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        Column(
+            Modifier.weight(1f, fill = false).fillMaxWidth().scrollEdgeFade(scroll, colors.paperRaised, colors.hairline).verticalScroll(scroll),
+        ) {
             HandTitle(stringResource(R.string.nav_arrived), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.headlineSmall)
             if (reachedCount > 0) {
                 Text(
@@ -1360,6 +1369,30 @@ private fun ArrivedPanel(reachedCount: Int, onDone: () -> Unit, modifier: Modifi
             seed = DONE_SEED,
             modifier = Modifier.align(Alignment.End).padding(top = 12.dp, end = 8.dp, bottom = 4.dp),
         )
+    }
+}
+
+/**
+ * A short fade into [color] and a hairline at an edge of a scrolling area that has more beyond it,
+ * as the plan panel's: a cut-off area reads as one, also where the cut falls between two lines, and
+ * no letter ends in a hard cut. The fade reaches in as far as what lies beyond the edge, but at
+ * least [ScrollEdgeFadeLeast] and at most [ScrollEdgeFade]: where only a sliver is beyond it (the
+ * tails of a line at large text) it fades those tails, not whole letters, and the hairline still
+ * says there is more. Goes before the scrolling modifier, so that it stays at the edge.
+ */
+private fun Modifier.scrollEdgeFade(state: ScrollState, color: Color, line: Color): Modifier = drawWithContent {
+    drawContent()
+    val stroke = 1.dp.toPx()
+    fun depth(beyond: Int) = beyond.toFloat().coerceIn(ScrollEdgeFadeLeast.toPx(), ScrollEdgeFade.toPx()).coerceAtMost(size.height / 2)
+    if (state.canScrollForward) {
+        val fade = depth(state.maxValue - state.value)
+        drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = size.height - fade, endY = size.height), Offset(0f, size.height - fade), Size(size.width, fade))
+        drawLine(line, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
+    }
+    if (state.canScrollBackward) {
+        val fade = depth(state.value)
+        drawRect(Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)), startY = 0f, endY = fade), Offset.Zero, Size(size.width, fade))
+        drawLine(line, Offset(0f, stroke / 2), Offset(size.width, stroke / 2), stroke)
     }
 }
 
@@ -1500,6 +1533,17 @@ private val PanelTopPadding = 14.dp
 
 /**
  * The most of the window the card and the bar may take together, so the map keeps room; only the
- * least of the card goes beyond it ([WalkLayout]).
+ * least of the card goes beyond it ([WalkLayout]). At the destination the panel's content may take
+ * as much, and the system bars' padding below it comes on top: the cap is for content
+ * ([ArrivedPanel]). While walking the bar's padding counts against it: there the cap cuts no
+ * letter, it only decides how far the card grows beyond its least (which of its label, category and
+ * second line of its title it shows), and with that where the buttons beside the card and the "i"
+ * above them go.
  */
 private const val BottomShare = 0.5f
+
+/** How far in at most the edge of a scrolling area that has more beyond it fades ([scrollEdgeFade]), as the plan panel's. */
+private val ScrollEdgeFade = 24.dp
+
+/** How far in at least it fades: about as far as the tails of body text reach below its baseline at the largest font size. */
+private val ScrollEdgeFadeLeast = 8.dp
