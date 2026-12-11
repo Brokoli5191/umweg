@@ -184,7 +184,9 @@ private fun PassingMovedLandscapeLargeFontGreyRtlPreview() = NavigatePreview(Pal
 
 // On the smallest phones on their side at large text, under a two-line instruction, the map buttons go beside the bar:
 // the bar whole at 690 x 320, with only its arrival time at 600 x 320, and without its distance and arrival line at
-// 568 x 320 (528 x 320 in the grey look, whose narrower Arabic numbers keep the arrival time down to 548 x 320).
+// 568 x 320 (560 x 320 and 505 x 320 in the grey look, whose Arabic numbers, at Material's size, are narrower: its bar
+// is whole down to 597 x 320 and keeps the arrival time down to 513 x 320, and the instruction takes two lines down to
+// 499 x 320).
 
 @Preview(name = "long name, moved by hand, 690x320, font 2.0", showBackground = true, widthDp = 690, heightDp = 320, fontScale = 2f)
 @Composable
@@ -206,7 +208,7 @@ private fun LongNameMovedBesideBarArrivalOnlyPreview() = NavigatePreview(Palette
 @Composable
 private fun LongNameMovedBesideBarArrivalOnlyNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
 
-@Preview(name = "long name, moved by hand, grey, 600x320, font 2.0, rtl", showBackground = true, widthDp = 600, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "long name, moved by hand, grey, 560x320, font 2.0, rtl", showBackground = true, widthDp = 560, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun LongNameMovedBesideBarArrivalOnlyGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
 
@@ -218,13 +220,14 @@ private fun LongNameMovedBesideBarNoLinePreview() = NavigatePreview(Palette.Ligh
 @Composable
 private fun LongNameMovedBesideBarNoLineNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.longNameMoved)
 
-@Preview(name = "long name, moved by hand, grey, 528x320, font 2.0, rtl", showBackground = true, widthDp = 528, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "long name, moved by hand, grey, 505x320, font 2.0, rtl", showBackground = true, widthDp = 505, heightDp = 320, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun LongNameMovedBesideBarNoLineGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNameMoved)
 
 // Where the room between the banner and the bar is lower than the card's least, the card takes all of it, its picture
 // lower: a small phone on its side, 640 x 360 dp less a status bar and a 48 dp navigation bar (previews have no bars).
-// The grey look is 12 dp taller for the same room: its Arabic numbers and units make the banner and the bar taller.
+// The grey look is 18 dp lower for about the same room: its Arabic numbers and units, at Material's size, make the
+// banner and the bar lower.
 
 @Preview(name = "passing, moved by hand, 640x288", showBackground = true, widthDp = 640, heightDp = 288)
 @Composable
@@ -234,7 +237,7 @@ private fun PassingMovedBelowLeastPreview() = NavigatePreview(Palette.Light, Pre
 @Composable
 private fun PassingMovedBelowLeastNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
 
-@Preview(name = "passing, moved by hand, grey, 640x300, rtl", showBackground = true, widthDp = 640, heightDp = 300, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, moved by hand, grey, 640x270, rtl", showBackground = true, widthDp = 640, heightDp = 270, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingMovedBelowLeastGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
@@ -254,7 +257,8 @@ private fun LongNamePassingNoRoomNightPreview() = NavigatePreview(Palette.Dark, 
 private fun LongNamePassingNoRoomGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.longNamePassingMoved)
 
 // Where the bar's whole distance and arrival line does not fit, it keeps the arrival time: a split screen at large text.
-// The grey look is 320 x 420: its Arabic numbers are narrower, and its whole line still fits at 360 x 420.
+// The grey look is 300 x 390: its Arabic numbers, at Material's size, are narrower, and from 312 dp wide its whole line
+// is no taller than its arrival time.
 
 @Preview(name = "walking, 360x420, font 2.0", showBackground = true, widthDp = 360, heightDp = 420, fontScale = 2f)
 @Composable
@@ -264,7 +268,7 @@ private fun WalkingArrivalOnlyPreview() = NavigatePreview(Palette.Light, Preview
 @Composable
 private fun WalkingArrivalOnlyNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.walking)
 
-@Preview(name = "walking, grey, 320x420, font 2.0, rtl", showBackground = true, widthDp = 320, heightDp = 420, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "walking, grey, 300x390, font 2.0, rtl", showBackground = true, widthDp = 300, heightDp = 390, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun WalkingArrivalOnlyGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.walking)
 
@@ -279,13 +283,14 @@ private fun PassingOverArrivalPreview() = NavigatePreview(Palette.Light, Preview
 @Composable
 private fun PassingOverArrivalNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passing)
 
-@Preview(name = "passing, grey, 320x424, font 2.0, rtl", showBackground = true, widthDp = 320, heightDp = 424, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, grey, 300x390, font 2.0, rtl", showBackground = true, widthDp = 300, heightDp = 390, fontScale = 2f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingOverArrivalGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passing)
 
 // Beside the map buttons the card keeps a readable start of its title, its first three letters: where the attribution's
 // "i" in their row would leave it narrower, the "i" goes a gap above the eye, the end button. The smallest phone at large
-// text, the map moved by hand. The grey look is 19 dp lower for about the same room: its bar is lower there.
+// text, the map moved by hand. The grey look is 46 dp lower for about the same room: its Arabic numbers and units, at
+// Material's size, make the banner and the bar lower.
 
 @Preview(name = "passing, moved by hand, 320x486, font 1.8", showBackground = true, widthDp = 320, heightDp = 486, fontScale = 1.8f)
 @Composable
@@ -295,14 +300,14 @@ private fun PassingMovedAttributionAbovePreview() = NavigatePreview(Palette.Ligh
 @Composable
 private fun PassingMovedAttributionAboveNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
 
-@Preview(name = "passing, moved by hand, grey, 320x467, font 1.8, rtl", showBackground = true, widthDp = 320, heightDp = 467, fontScale = 1.8f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, moved by hand, grey, 320x440, font 1.8, rtl", showBackground = true, widthDp = 320, heightDp = 440, fontScale = 1.8f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingMovedAttributionAboveGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
 // Where the "i" above the eye would reach under the banner, and leaving out the bar's line would not bring the card either,
 // the card does not show, though it would have the height for its smallest: a split screen at a little larger text,
-// 360 x 320 dp less a status bar and a 3-button bar at the end (previews have no bars). The grey look is 14 dp taller for
-// about the same room. The stop is still on the map.
+// 360 x 320 dp less a status bar and a 3-button bar at the end (previews have no bars). The grey look is 11 dp lower for
+// the same room. The stop is still on the map.
 
 @Preview(name = "passing, moved by hand, 312x296, font 1.3", showBackground = true, widthDp = 312, heightDp = 296, fontScale = 1.3f)
 @Composable
@@ -312,7 +317,7 @@ private fun PassingMovedTooNarrowPreview() = NavigatePreview(Palette.Light, Prev
 @Composable
 private fun PassingMovedTooNarrowNightPreview() = NavigatePreview(Palette.Dark, PreviewStates.passingMoved)
 
-@Preview(name = "passing, moved by hand, grey, 312x310, font 1.3, rtl", showBackground = true, widthDp = 312, heightDp = 310, fontScale = 1.3f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "passing, moved by hand, grey, 312x285, font 1.3, rtl", showBackground = true, widthDp = 312, heightDp = 285, fontScale = 1.3f, locale = "ar", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PassingMovedTooNarrowGreyRtlPreview() = NavigatePreview(Palette.Grey, PreviewStates.passingMoved)
 
