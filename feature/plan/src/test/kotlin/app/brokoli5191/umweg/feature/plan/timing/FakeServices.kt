@@ -28,17 +28,20 @@ import okio.Buffer
 
 /**
  * The router and the place sources of a plan, answered from a [TimingCity] after about as long
- * as the live services take (the request is never sent). How long, is drawn from a hash of the
- * request, so the same request always takes the same time:
+ * as the live services take (the request is never sent). How long, is drawn from a hash of what
+ * the request asks for, so the same question always takes the same time, whatever else the
+ * request carries (the router's costing options, the outputs of a query, the parameters of a
+ * version of the app):
  *
- * - the router: 0.3–0.8 s;
- * - Overpass: 1–5 s;
- * - a wiki's GeoSearch: 0.25–0.35 s;
- * - the city's WFS: 1.1–1.4 s to the first byte, then 0.25 ms per feature (5,789 trees took
- *   2.84 s on 2026-12-07, 1.26 s of it to the first byte).
+ * - the router: 0.3–0.8 s, by the waypoints;
+ * - Overpass: 1–5 s, by the box and whether it asks for places or trees;
+ * - a wiki's GeoSearch: 0.25–0.35 s, by the language, the box and the page of the answer;
+ * - the city's WFS: 1.1–1.4 s to the first byte, by the layer and the box, then 0.25 ms per
+ *   feature (5,789 trees took 2.84 s on 2026-12-07, 1.26 s of it to the first byte).
  *
- * The router walks straight lines between the waypoints, as `LiveWalksTest`'s does: the direct
- * walk is the recorded one, and only the detour is longer than the planner estimates.
+ * The router walks straight lines between the waypoints, and its walks are as long as
+ * Valhalla's were in 34 live plans: the model of `ParkReplayTest` in core/wander ([walkedMeters]).
+ * The direct walk is the recorded one.
  *
  * The answer is built first and the delay counts from the request, so the time to build it is
  * part of the delay. A cancelled call stops waiting and fails, as a real one does. Every exchange
@@ -56,7 +59,13 @@ import okio.Buffer
 internal class FakeServices(private val city: TimingCity, private val walk: LiveWalk, private val latency: Boolean = true) : Interceptor {
     enum class Service { Router, Overpass, Wikipedia, CityTrees, CityArt }
 
-    /** One request and its answer; times by [System.nanoTime]. */
+    /** What a request to the router asked for. */
+    enum class Walk { Direct, ThroughStops, AroundParks }
+
+    /**
+     * One request and its answer; times by [System.nanoTime]. For the router, [walk] says what
+     * it asked for and [walkSeconds] how long the walk it answered takes.
+     */
     class Exchange(
         val service: Service,
         val startNanos: Long,
@@ -65,6 +74,8 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
         val bytes: Int,
         val cancelled: Boolean,
         val cutOff: Boolean,
+        val walk: Walk? = null,
+        val walkSeconds: Double? = null,
     )
 
     private val log = Collections.synchronizedList(mutableListOf<Exchange>())
@@ -73,7 +84,15 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
 
     private val cityHost = city.treeSpec.url.toHttpUrl().host
 
-    private class Answer(val service: Service, val body: String, val items: Int, val millis: Double, val cutOff: Boolean = false)
+    private class Answer(
+        val service: Service,
+        val body: String,
+        val items: Int,
+        val millis: Double,
+        val cutOff: Boolean = false,
+        val walk: Walk? = null,
+        val walkSeconds: Double? = null,
+    )
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -90,10 +109,10 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
         try {
             waitUntil(deadline, chain.call())
         } catch (e: IOException) {
-            log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = true, cutOff = answer.cutOff)
+            log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = true, cutOff = answer.cutOff, answer.walk, answer.walkSeconds)
             throw e
         }
-        log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = false, cutOff = answer.cutOff)
+        log += Exchange(answer.service, started, System.nanoTime(), answer.items, answer.body.length, cancelled = false, cutOff = answer.cutOff, answer.walk, answer.walkSeconds)
         return Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)
@@ -112,10 +131,10 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
         }
     }
 
-    /** 0 until 1, the same for the same request. */
-    private fun draw(request: Request, body: String): Double {
+    /** 0 until 1, the same for the same [question]: what a request asks for, not how it is put. */
+    private fun draw(question: String): Double {
         val crc = CRC32()
-        crc.update((request.url.toString() + body).toByteArray())
+        crc.update(question.toByteArray())
         return crc.value.toDouble() / 0x1_0000_0000L
     }
 
@@ -128,20 +147,20 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
     }
 
     private fun router(request: Request): Answer {
-        val body = bodyOf(request)
-        val points = Json.parseToJsonElement(body).jsonObject.getValue("locations").jsonArray.map {
+        val fields = Json.parseToJsonElement(bodyOf(request)).jsonObject
+        val points = fields.getValue("locations").jsonArray.map {
             val o = it.jsonObject
             LatLon(o.getValue("lat").jsonPrimitive.double, o.getValue("lon").jsonPrimitive.double)
         }
         val baseline = walk.baseline
-        val (path, meters) = if (points.size == 2 && same(points[0], walk.start) && same(points[1], walk.end)) {
-            baseline.path to baseline.lengthMeters
-        } else {
-            // As LiveWalksTest's router: the direct part as recorded, the detour 7 % longer than estimated.
-            val detour = points.zipWithNext { a, b -> walk.circuity * a.distanceTo(b) }.sum() - walk.circuity * walk.start.distanceTo(walk.end)
-            points to baseline.lengthMeters + DETOUR_FACTOR * detour
-        }
+        val direct = points.size == 2 && same(points[0], walk.start) && same(points[1], walk.end)
+        val (path, meters) = if (direct) baseline.path to baseline.lengthMeters else points to walkedMeters(walk, points)
         val seconds = meters / (baseline.lengthMeters / baseline.durationSeconds)
+        val asked = when {
+            "exclude_polygons" in fields -> Walk.AroundParks
+            direct -> Walk.Direct
+            else -> Walk.ThroughStops
+        }
         val json = buildString {
             append("""{"trip":{"units":"kilometers","language":"en","legs":[{"shape":""")
             append(quote(Polyline.encode(path, 6)))
@@ -149,11 +168,11 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
             append("""{"type":4,"instruction":"There.","length":0.0,"time":0.0,"begin_shape_index":${path.size - 1}}]}],""")
             append(""""summary":{"length":${meters / 1000.0},"time":$seconds}}}""")
         }
-        return Answer(Service.Router, json, points.size, 300 + 500 * draw(request, body))
+        val question = points.joinToString(";") { "${it.lat},${it.lon}" }
+        return Answer(Service.Router, json, points.size, 300 + 500 * draw("route $question"), walk = asked, walkSeconds = seconds)
     }
 
     private fun overpass(request: Request): Answer {
-        val body = bodyOf(request)
         val query = (request.body as FormBody).value(0)
         val (s, w, n, e) = BBOX.find(query)!!.destructured
         val box = BoundingBox(s.toDouble(), w.toDouble(), n.toDouble(), e.toDouble())
@@ -198,7 +217,8 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
             }
         }
         json.append("]}")
-        return Answer(Service.Overpass, json.toString(), count, 1000 + 4000 * draw(request, body), cutOff = count >= limit)
+        val question = "overpass ${if (trees) "trees" else "places"} $s,$w,$n,$e"
+        return Answer(Service.Overpass, json.toString(), count, 1000 + 4000 * draw(question), cutOff = count >= limit)
     }
 
     private fun wikipedia(request: Request, language: String): Answer {
@@ -219,7 +239,8 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
             json.append("}}")
         }
         json.append("]}}")
-        return Answer(Service.Wikipedia, json.toString(), pages.size, 250 + 100 * draw(request, ""), cutOff = inBox.size >= limit)
+        val question = "wiki $language ${url.queryParameter("ggsbbox")} ${url.queryParameter("ggsoffset") ?: 0}"
+        return Answer(Service.Wikipedia, json.toString(), pages.size, 250 + 100 * draw(question), cutOff = inBox.size >= limit)
     }
 
     private fun wfs(request: Request): Answer {
@@ -239,7 +260,8 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
         }
         json.append("""],"totalFeatures":${inBox.size},"numberMatched":${inBox.size},"numberReturned":${features.size}}""")
         val service = if (spec === city.treeSpec) Service.CityTrees else Service.CityArt
-        return Answer(service, json.toString(), features.size, 1100 + 300 * draw(request, "") + 0.25 * features.size, cutOff = inBox.size >= limit)
+        val question = "wfs $layer ${url.queryParameter("bbox")}"
+        return Answer(service, json.toString(), features.size, 1100 + 300 * draw(question) + 0.25 * features.size, cutOff = inBox.size >= limit)
     }
 
     /** What lies in [box], in an order like Overpass's `qt`: tile by tile, so a cut-off answer misses a corner, not a scatter. */
@@ -269,7 +291,35 @@ internal class FakeServices(private val city: TimingCity, private val walk: Live
         const val ROUTER_URL = "https://$ROUTER_HOST/"
         const val OVERPASS_URL = "https://$OVERPASS_HOST/"
         const val WIKI_URL = "https://%s$WIKI_SUFFIX/w/api.php"
+
+        /** How much longer than estimated the router's detour is (docs/DATA_SOURCES.md). */
         const val DETOUR_FACTOR = 1.07
+
+        /**
+         * What a waypoint between the ends adds to the router's walk beyond [DETOUR_FACTOR] times
+         * the estimated detour: the way from the street to the place and back. Each of Valhalla's
+         * first walks of 34 plans (2026-12-08 and 2026-12-10), its mean; 78 m on average
+         * (docs/DATA_SOURCES.md). The same list as `ParkReplayTest`'s, in core/wander.
+         */
+        private val WAYPOINT_OVERHEADS = listOf(
+            121.0, 71.0, 79.0, 72.0, 63.0, 96.0, 115.0, 51.0, 23.0, 49.0, 121.0, 22.0, 126.0, 90.0, 72.0, 87.0, 79.0,
+            20.0, 87.0, 96.0, 86.0, 76.0, 26.0, 66.0, 118.0, 56.0, 104.0, 92.0, 77.0, 109.0, 44.0, 75.0, 123.0, 56.0,
+        )
+
+        /**
+         * The length of the router's walk through [points] on [walk]'s streets, as `ParkReplayTest`
+         * models Valhalla: the direct walk as recorded, the detour in straight lines times the
+         * walk's circuity, [DETOUR_FACTOR] times that, and for each waypoint between the ends one
+         * of [WAYPOINT_OVERHEADS], picked by its position. Unlike there, a tree-lined stretch's
+         * own leg counts at circuity too: the fake does not know which legs are stretches.
+         */
+        fun walkedMeters(walk: LiveWalk, points: List<LatLon>): Double {
+            val detour = points.zipWithNext { a, b -> walk.circuity * a.distanceTo(b) }.sum() - walk.circuity * walk.start.distanceTo(walk.end)
+            val overhead = points.drop(1).dropLast(1).sumOf { p ->
+                WAYPOINT_OVERHEADS[Math.floorMod((p.lat * 1e6).toLong() * 31 + (p.lon * 1e6).toLong(), WAYPOINT_OVERHEADS.size.toLong()).toInt()]
+            }
+            return walk.baseline.lengthMeters + DETOUR_FACTOR * detour + overhead
+        }
 
         private val JSON = "application/json".toMediaType()
         private val BBOX = Regex("""\[bbox:([-0-9.]+),([-0-9.]+),([-0-9.]+),([-0-9.]+)]""")

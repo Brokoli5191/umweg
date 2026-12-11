@@ -116,13 +116,24 @@ fun ringsToAvoid(walked: Route, closed: List<ParkArea>, waypoints: List<Waypoint
  */
 suspend fun Router.keepingOutOf(closed: List<ParkArea>, waypoints: List<Waypoint>, walked: Route): Route {
     val rings = ringsToAvoid(walked, closed, waypoints)
-    return if (rings.isEmpty()) walked else around(waypoints, rings) ?: walked
+    if (rings.isEmpty()) return walked
+    return try {
+        around(waypoints, rings) ?: walked
+    } catch (_: RoutingException) {
+        walked
+    }
 }
 
-/** The walk through [waypoints] that keeps out of [rings], or null if the router finds none or fails. */
+/**
+ * The walk through [waypoints] that keeps out of [rings], or null if the router finds none.
+ *
+ * @throws RoutingException if the router cannot be reached ([RoutingException.Reason.Unavailable]):
+ *   that is no answer about a way around, so a caller that remembers the answer does not.
+ */
 suspend fun Router.around(waypoints: List<Waypoint>, rings: List<List<LatLon>>): Route? = try {
     route(waypoints, rings)
-} catch (_: RoutingException) {
+} catch (e: RoutingException) {
+    if (e.reason == RoutingException.Reason.Unavailable) throw e
     null
 }
 

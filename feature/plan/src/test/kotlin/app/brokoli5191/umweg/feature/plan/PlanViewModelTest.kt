@@ -1280,6 +1280,134 @@ class PlanViewModelTest {
         assertEquals(1, router.avoided.count { it.isNotEmpty() })
     }
 
+    /** The way around [crossedPark] for the direct walk: west of the park, by a bend. */
+    private val aroundThePark = route(listOf(Here, LatLon(48.205, 16.372), There), seconds = 1_400.0, meters = 1_750.0)
+
+    /**
+     * A way around a closed park asked for while the router is out of reach is no answer: the
+     * walk keeps to the direct walk this once, and does not fail for it, and the next plan asks
+     * again.
+     */
+    @Test
+    fun aWayAroundAskedForWhileTheRouterIsOutOfReachIsAskedForAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        var reachable = false
+        router.around = { _, _ -> if (reachable) aroundThePark else throw RoutingException(RoutingException.Reason.Unavailable, "offline") }
+        places.places = listOf(crossedPark())
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        vm.onDetourChange(0)
+        planned(vm)
+        val through = vm.state.value.route as RouteState.Ready
+        assertEquals(listOf(Here, There), through.route.path)
+        assertNull(through.note)
+
+        reachable = true
+        vm.onDetourChange(1)
+        advanceUntilIdle()
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+        assertEquals(2, router.avoided.count { it.isNotEmpty() })
+    }
+
+    /**
+     * The router's answer on a way around is kept for the plan, also where it found none; a
+     * retry asks everything again, that answer too.
+     */
+    @Test
+    fun aRetryAsksForTheWayAroundAClosedParkAgain() = runTest(dispatcher) {
+        router.answer = ::walked
+        var found = false
+        router.around = { _, _ -> if (found) aroundThePark else throw RoutingException(RoutingException.Reason.NoRoute, "no way around") }
+        places.places = listOf(crossedPark())
+        places.failedSources = listOf("wikipedia")
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        val first = vm.state.value.route as RouteState.Ready
+        assertEquals(RouteNote.PlacesFailed, first.note)
+        assertEquals(listOf(Here, There), first.route.path)
+        vm.onDetourChange(3)
+        advanceUntilIdle()
+        assertEquals(1, router.avoided.count { it.isNotEmpty() })
+
+        places.failedSources = emptyList()
+        found = true
+        vm.onRetry()
+        advanceUntilIdle()
+        assertEquals(2, router.avoided.count { it.isNotEmpty() })
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+    }
+
+    /**
+     * While a walk is planned again, the map shows, dashed, the direct walk the last one was
+     * planned on: at night the way around a closed park, as before and after, not the walk
+     * through the park.
+     */
+    @Test
+    fun whilePlannedAgainTheWayAroundAClosedParkStaysDashed() = runTest(dispatcher) {
+        router.answer = ::walked
+        router.around = { _, _ -> aroundThePark }
+        // South-east of the park: the walk through it does not cross the park.
+        val fountain = poi("osm:fountain", Category.Fountain, LatLon(48.203, 16.378), name = "Fountain")
+        places.places = listOf(crossedPark(), fountain)
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(listOf("osm:fountain"), vm.state.value.stops.map { it.id })
+        assertEquals(aroundThePark.path, vm.state.value.baseline)
+
+        vm.onDetourChange(3)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        assertEquals(aroundThePark.path, vm.state.value.baseline)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.replanning)
+        assertEquals(aroundThePark.path, vm.state.value.baseline)
+    }
+
+    /**
+     * Planned again for no detour at night, the walk is the way around a closed park, and so is
+     * the dashed line shown meanwhile: the map keeps it until the pen has drawn over it.
+     */
+    @Test
+    fun plannedAgainForNoDetourTheDashedLineIsTheWalkThatComes() = runTest(dispatcher) {
+        router.answer = ::walked
+        router.around = { _, _ -> aroundThePark }
+        places.places = listOf(crossedPark())
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        planned(vm)
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+
+        vm.onDetourChange(0)
+        runCurrent()
+        assertTrue(vm.state.value.replanning)
+        val dashed = vm.state.value.baseline
+        advanceUntilIdle()
+        assertEquals(aroundThePark.path, (vm.state.value.route as RouteState.Ready).route.path)
+        assertEquals(aroundThePark.path, dashed)
+    }
+
+    /**
+     * A stumbling stone on the ground of a closed park is no candidate, as nothing there is, but
+     * where the router finds no way around and the walk still runs through the park, it is drawn
+     * where the walk passes it, and the walk handed on has it.
+     */
+    @Test
+    fun aStoneOnAClosedParksGroundIsDrawnWhereTheWalkStillCrossesIt() = runTest(dispatcher) {
+        router.answer = ::walked
+        router.around = { _, _ -> throw RoutingException(RoutingException.Reason.NoRoute, "no way around") }
+        val stone = poi("osm:stone-in-park", Category.Historic, LatLon(48.2051, 16.3751), name = null).copy(group = "stolperstein|gasse|1")
+        places.places = listOf(crossedPark(), stone)
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        vm.onDetourChange(0)
+        planned(vm)
+        assertEquals(listOf(Here, There), (vm.state.value.route as RouteState.Ready).route.path)
+        assertEquals(listOf("osm:stone-in-park"), vm.state.value.stones.map { it.id })
+        assertEquals(listOf("osm:stone-in-park"), vm.walk?.others.orEmpty().map { it.id })
+    }
+
     /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
     @Test
     fun withParksSwitchedOffAHistoricParkIsVisitedWhereItsPlaceIs() = runTest(dispatcher) {

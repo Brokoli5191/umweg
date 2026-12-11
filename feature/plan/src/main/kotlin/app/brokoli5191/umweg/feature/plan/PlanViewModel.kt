@@ -33,6 +33,7 @@ import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.bundle
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.dedupe
+import app.brokoli5191.umweg.core.wander.poi.isStone
 import app.brokoli5191.umweg.core.wander.poi.stonesOnRoute
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
@@ -359,6 +360,8 @@ class PlanViewModel(
     override fun onRetry() {
         // A place source that failed is remembered for minutes: ask it again.
         places.forgetFailures()
+        // So is the router's answer on a way around a closed park, for the whole plan: ask it again too.
+        planned?.around?.clear()
         val route = local.value.route
         val walkFailed = route is RouteState.Failed || (route as? RouteState.Ready)?.note == RouteNote.PlacesFailed
         if (walkFailed && planned != null) wander(debounce = false, replanning = true) else plan()
@@ -491,9 +494,9 @@ class PlanViewModel(
     /**
      * The walk through the stops for the current detour. After a detour change, waits for the
      * slider to rest. While [replanning], the last plan's numbers stay, and it cannot be started;
-     * its route and stops leave the map, which shows the direct walk, dashed, until the new one
-     * is there. After a failed walk there are no numbers to keep: the summary says the walk is
-     * being planned ([RouteState.Planning]).
+     * its route and stops leave the map, which shows the direct walk the last walk was planned on
+     * ([Planned.direct]), dashed, until the new one is there. After a failed walk there are no
+     * numbers to keep: the summary says the walk is being planned ([RouteState.Planning]).
      */
     private fun wander(debounce: Boolean, replanning: Boolean = debounce) {
         wanderJob?.cancel()
@@ -501,8 +504,8 @@ class PlanViewModel(
         if (replanning) {
             local.update {
                 when (it.route) {
-                    is RouteState.Ready -> it.copy(replanning = true, baseline = planned.baseline.path, stops = emptyList())
-                    is RouteState.Failed -> it.copy(route = RouteState.Planning, replanning = false, baseline = planned.baseline.path, stops = emptyList())
+                    is RouteState.Ready -> it.copy(replanning = true, baseline = planned.direct.path, stops = emptyList())
+                    is RouteState.Failed -> it.copy(route = RouteState.Planning, replanning = false, baseline = planned.direct.path, stops = emptyList())
                     else -> it.copy(replanning = false)
                 }
             }
@@ -526,6 +529,7 @@ class PlanViewModel(
             }
             this@PlanViewModel.walk = wandered.walk
             val plan = wandered.walk.plan
+            planned.direct = plan.baseline
             local.update {
                 it.copy(
                     route = RouteState.Ready(plan.route, baselineSeconds = plan.baseline.durationSeconds, note = wandered.note),
@@ -609,7 +613,7 @@ class PlanViewModel(
         val directRoute = directWalk(planned, grounds)
         val corridor = Corridor.forBudget(planned.start, planned.end, directRoute.lengthMeters * (1 + detour), circuity)
         val onTheWay = if (directRoute === baseline) near else directRoute.path.boundsWidenedBy(WanderPlanner.ON_THE_WAY_METERS)
-        val candidates = withContext(compute) {
+        val (candidates, stones) = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (onTheWay != null && it.position in onTheWay) }
             // Merged first: the category of a place two sources know is the merged one's. Then the
             // stones of one address become one place (they are never stops, see the planner). With
@@ -617,7 +621,9 @@ class PlanViewModel(
             val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }
                 .map { Candidate(if (Category.Park in hidden) it.copy(park = null) else it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
-            withoutClosedParks(places + stretches, closed)
+            // A stone is drawn where the walk passes it, also on the ground of a closed park the
+            // walk still runs through: the stones are taken before such parks are left out.
+            withoutClosedParks(places + stretches, closed) to places.map { it.poi }.filter { it.isStone }
         }
         // Measuring every place against the whole walk takes a while on a long one.
         val plan = withContext(compute) {
@@ -634,7 +640,7 @@ class PlanViewModel(
             detour = detour,
             score = scoring::score,
             circuity = circuity,
-            others = candidates.map { it.poi },
+            others = candidates.map { it.poi }.filterNot { it.isStone } + stones,
             languages = found.languages,
             closed = grounds,
         )
@@ -645,14 +651,20 @@ class PlanViewModel(
      * The direct walk of [planned], or where it runs through one of the [closed] parks, the
      * router's walk around them ([ringsToAvoid]). That walk is asked once for each set of parks
      * it keeps out of: moving the slider asks again only where the detour changes which parks may
-     * close while the walk takes. Where the router finds none, the direct walk stays.
+     * close while the walk takes. Where the router finds none, the direct walk stays. Where it
+     * cannot be reached, the direct walk stays for this walk only: the next plan, or a retry, asks
+     * again.
      */
     private suspend fun directWalk(planned: Planned, closed: List<ParkArea>): Route {
         val direct = listOf(Waypoint(planned.start), Waypoint(planned.end))
         val rings = withContext(compute) { ringsToAvoid(planned.baseline, closed, direct) }
         if (rings.isEmpty()) return planned.baseline
         planned.around[rings]?.let { return it }
-        val around = router.around(direct, rings) ?: planned.baseline
+        val around = try {
+            router.around(direct, rings) ?: planned.baseline
+        } catch (_: RoutingException) {
+            return planned.baseline
+        }
         planned.around[rings] = around
         return around
     }
@@ -660,6 +672,12 @@ class PlanViewModel(
     private class Planned(val start: LatLon, val end: LatLon, val baseline: Route) {
         /** The direct walk around the rings it would run through, by those rings ([directWalk]). */
         val around = mutableMapOf<List<List<LatLon>>, Route>()
+
+        /**
+         * The direct walk the last walk was planned on: at night maybe the way around a closed
+         * park. The map shows it, dashed, while the walk is planned again.
+         */
+        var direct: Route = baseline
     }
 
     /** A [walk] and, if it has no stops although a detour was asked for, why. */

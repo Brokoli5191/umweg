@@ -2,7 +2,7 @@
 
 Umweg is a free Android app that plans a walk with a detour. This page says what the app does with your data. It applies to the version you download from the [releases page](https://github.com/Brokoli5191/umweg/releases) of this repository.
 
-Last changed: 5 December 2026.
+Last changed: 11 December 2026.
 
 ## What Umweg does not do
 
@@ -19,7 +19,7 @@ Every request goes straight from your phone to the service. Every service also s
 | Service | What it receives | Why |
 |---|---|---|
 | **Photon** ([komoot](https://photon.komoot.io)) | The text you type (from two letters on, after a short pause or when you press the search key), the app language, and your position while you plan (even when you typed another start), or the centre of the map if it is zoomed in far enough and no position is known, rounded to three decimal places (about 100 m). | Search suggestions, with nearby places first. |
-| **Valhalla** ([FOSSGIS](https://www.fossgis.de) server) | The start, the stops and the destination of the walk, and the app language. During a walk, if you leave the route, your position as the new start. | The walking route and the directions. |
+| **Valhalla** ([FOSSGIS](https://www.fossgis.de) server) | The start, the stops and the destination of the walk, and the app language. During a walk, if you leave the route, your position as the new start. With every walk, the same fixed settings that make it prefer footpaths and living streets. Where the walk would lead through a park that may be closed while you walk, the outline of that park from OpenStreetMap (`exclude_polygons`), so that the route goes around it. Neither tells the service anything about you that the points of the walk do not. | The walking route and the directions. |
 | **Overpass API** (FOSSGIS server) | Rectangles on a fixed grid of about 1 km, covering the area around your start, your destination and the direct way between them. Only parts not fetched in the last 7 days are asked for. The exact points are not sent, but the rectangles show roughly where you start and where you are going. | Places from OpenStreetMap and street trees. |
 | **Wikipedia, Wikidata, Wikimedia Commons** ([Wikimedia Foundation](https://wikimediafoundation.org), USA) | The same rectangles, to find places with an article (in the app language, the language of the city pack and English). Then, for a place you open, and during a walk for each stop as you come within about 40 m of it: the article title and the picture's file name, and the place's Wikidata number (only when needed to find the article in your language). Pictures load from Wikimedia when they are shown, including on the card of the stop you are passing. | Short texts and pictures for places. The details are not looked up for every candidate. |
 | **Stadt Wien open data** (`data.wien.gv.at`) | The same rectangles, whenever the area touches Vienna. | The tree inventory and public art of the Vienna city pack. |
