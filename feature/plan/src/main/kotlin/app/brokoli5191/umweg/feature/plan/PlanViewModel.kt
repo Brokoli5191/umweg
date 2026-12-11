@@ -33,6 +33,7 @@ import app.brokoli5191.umweg.core.wander.poi.Scoring
 import app.brokoli5191.umweg.core.wander.poi.bundle
 import app.brokoli5191.umweg.core.wander.poi.Poi
 import app.brokoli5191.umweg.core.wander.poi.dedupe
+import app.brokoli5191.umweg.core.wander.poi.isStone
 import app.brokoli5191.umweg.core.wander.poi.stonesOnRoute
 import app.brokoli5191.umweg.core.wander.route.Route
 import app.brokoli5191.umweg.core.wander.route.Router
@@ -612,7 +613,7 @@ class PlanViewModel(
         val directRoute = directWalk(planned, grounds)
         val corridor = Corridor.forBudget(planned.start, planned.end, directRoute.lengthMeters * (1 + detour), circuity)
         val onTheWay = if (directRoute === baseline) near else directRoute.path.boundsWidenedBy(WanderPlanner.ON_THE_WAY_METERS)
-        val candidates = withContext(compute) {
+        val (candidates, stones) = withContext(compute) {
             val reachable = found.batch.places.filter { it.position in corridor || (onTheWay != null && it.position in onTheWay) }
             // Merged first: the category of a place two sources know is the merged one's. Then the
             // stones of one address become one place (they are never stops, see the planner). With
@@ -620,7 +621,9 @@ class PlanViewModel(
             val places = bundle(dedupe(reachable, scoring::score)).filter { it.category !in hidden }
                 .map { Candidate(if (Category.Park in hidden) it.copy(park = null) else it) }
             val stretches = if (Category.Tree in hidden) emptyList() else TreeStretches.find(found.batch.trees, found::credit)
-            withoutClosedParks(places + stretches, closed)
+            // A stone is drawn where the walk passes it, also on the ground of a closed park the
+            // walk still runs through: the stones are taken before such parks are left out.
+            withoutClosedParks(places + stretches, closed) to places.map { it.poi }.filter { it.isStone }
         }
         // Measuring every place against the whole walk takes a while on a long one.
         val plan = withContext(compute) {
@@ -637,7 +640,7 @@ class PlanViewModel(
             detour = detour,
             score = scoring::score,
             circuity = circuity,
-            others = candidates.map { it.poi },
+            others = candidates.map { it.poi }.filterNot { it.isStone } + stones,
             languages = found.languages,
             closed = grounds,
         )

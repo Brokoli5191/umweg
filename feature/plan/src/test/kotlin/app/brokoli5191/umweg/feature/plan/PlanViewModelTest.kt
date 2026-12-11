@@ -1388,6 +1388,26 @@ class PlanViewModelTest {
         assertEquals(aroundThePark.path, dashed)
     }
 
+    /**
+     * A stumbling stone on the ground of a closed park is no candidate, as nothing there is, but
+     * where the router finds no way around and the walk still runs through the park, it is drawn
+     * where the walk passes it, and the walk handed on has it.
+     */
+    @Test
+    fun aStoneOnAClosedParksGroundIsDrawnWhereTheWalkStillCrossesIt() = runTest(dispatcher) {
+        router.answer = ::walked
+        router.around = { _, _ -> throw RoutingException(RoutingException.Reason.NoRoute, "no way around") }
+        val stone = poi("osm:stone-in-park", Category.Historic, LatLon(48.2051, 16.3751), name = null).copy(group = "stolperstein|gasse|1")
+        places.places = listOf(crossedPark(), stone)
+        clock = at(LocalDateTime.of(2026, 12, 7, 22, 0))
+        val vm = viewModel()
+        vm.onDetourChange(0)
+        planned(vm)
+        assertEquals(listOf(Here, There), (vm.state.value.route as RouteState.Ready).route.path)
+        assertEquals(listOf("osm:stone-in-park"), vm.state.value.stones.map { it.id })
+        assertEquals(listOf("osm:stone-in-park"), vm.walk?.others.orEmpty().map { it.id })
+    }
+
     /** With parks switched off, a park that counts as something else is a place like any other: no walk goes into it for being a park. */
     @Test
     fun withParksSwitchedOffAHistoricParkIsVisitedWhereItsPlaceIs() = runTest(dispatcher) {
