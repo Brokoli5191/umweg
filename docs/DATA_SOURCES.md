@@ -165,8 +165,8 @@ gets no request from the app until that time has passed (at most an hour;
   at +15 to +80 %, each direct walk asked as the app asks it), Valhalla's first walk fit the
   budget in 9, where the model has 12 of the same plans fit; the other 11 were over by 4.6 %
   on average and by 11.3 % at most. A plan asked the router 2.0 times on average after the
-  direct walk and 4 times at most (the model: 1.45 and 2), and each final walk kept to the
-  budget.
+  direct walk and 4 times at most (the replay's model on the same 20 plans: 1.45 and 2; on all
+  144 above, 1.45 and 3), and each final walk kept to the budget.
 - On the way, a re-route (after 10 s more than 30 m off the route) asks again the same way:
   the direct walk from the current position, then the walk through the stops still ahead.
   A walker who stays off the route causes at most one re-route per 10 s; when the router
@@ -181,19 +181,20 @@ gets no request from the app until that time has passed (at most an hour;
   roughly 10,000 requests and under 1 GB per day per user; quotas answer with HTTP 429. The
   same page names "an app for more than just OSM mappers relying on the public instances as
   backend" as a case that only an instance of one's own serves sustainably (checked
-  2026-12-05). Umweg keeps its load small (the cache, blocks, output limits), but a wide
+  2026-12-05). Umweg keeps its load small (the cache, its grid, output limits), but a wide
   release should point `umweg.overpassBaseUrl` at an instance of its own.
 - How Umweg asks Overpass (`OverpassPoiSource`, `OverpassTreeSource`): one POST to
-  `<umweg.overpassBaseUrl>/api/interpreter` per block of the cache grid, with a server-side
-  `[timeout:25]` and an output limit (2,000 places, 5,000 trees). Overpass answers only once
-  the query is done, so the app waits up to 35 s for it. Trees are only asked for beyond the
-  areas of the active city packs that have a tree inventory: cells wholly inside such an area
-  are not asked for, and the OSM trees that fall inside one are dropped.
+  `<umweg.overpassBaseUrl>/api/interpreter` per square or rectangle of the cache grid (see the
+  cache below), with a server-side `[timeout:25]` and an output limit (2,000 places, 5,000
+  trees). Overpass answers only once the query is done, so the app waits up to 35 s for it.
+  Trees are only asked for beyond the areas of the active city packs that have a tree
+  inventory: cells wholly inside such an area are not asked for, and the OSM trees that fall
+  inside one are dropped.
 - Parks come with their ground. The places query has two more outputs: named parks mapped as
   ways (`out tags geom`) and as relations (`out geom`: a multipolygon with its member ways and
   their points), each with the output limit of its own; a park mapped as a point stays one.
   Overpass does not cut that geometry to the box (checked on `maps.mail.ru`, 2026-12-08), so a
-  park that reaches into a block comes whole. The app joins member ways into rings (a point is
+  park that reaches into the box comes whole. The app joins member ways into rings (a point is
   in the park if it lies inside an odd number of them), leaves out the points that lie within
   1 m of the outline without them, and keeps `opening_hours`. A park that is also a monument
   (`heritage`, `historic`) comes in the places output too, with its middle; the one with the
@@ -248,8 +249,8 @@ gets no request from the app until that time has passed (at most an hour;
   came back cut off since the app started: then only the cells it lacks are asked for, one
   rectangle for each run of them along a row (merged with the same run in the rows below). So
   an area whose answers are never cut off asks as many requests as with whole squares. POIs are
-  kept 7 days, and stale ones still serve when the source is unreachable. The blocks of a
-  source are asked for two at a time; once a request fails, no other request of that load
+  kept 7 days, and stale ones still serve when the source is unreachable. A source's requests
+  go out two at a time; once a request fails, no other request of that load
   starts, whichever thread it waits on, and the one still running is cancelled. An answer that
   reaches the output limit is asked for again in quarters, down to single cells, so a dense
   center is not cut off on one side. A city source whose answer says how many features match
@@ -348,8 +349,8 @@ How Umweg uses the APIs (all action API, `umweg.wikipediaApiUrl` with `%s` for t
   `ogdwien:KUNSTWERKOGD`.
 - Endpoint: `https://data.wien.gv.at/daten/geo` (WFS 1.1.0, `outputFormat=json`,
   `srsName=EPSG:4326`, bbox filter). The URLs live in the city pack, not in code.
-- The Baumkataster is dense (37,298 trees in one 6 × 6-cell block of the center), so its
-  `limit` is 12,000 features (about 3 MB an answer): such a block takes one cut-off answer and
+- The Baumkataster is dense (37,298 trees in one 6 × 6-cell square of the center), so its
+  `limit` is 12,000 features (about 3 MB an answer): such a square takes one cut-off answer and
   four parts, where the default of 5,000, split in quarters, took 21 requests (measured
   2026-12-05).
 
