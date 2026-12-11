@@ -3,7 +3,9 @@ package app.brokoli5191.umweg.feature.plan
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -466,6 +468,13 @@ class PlanScreenTest {
         return if (whole == node.boundsInRoot) null else "${node.boundsInRoot} of $whole"
     }
 
+    /** How far the panel's body could still scroll down, in px, past the 7 dp of room it ends with. */
+    private fun bodyLeftToScroll(): Float {
+        val body = compose.onNode(hasAnyAncestor(hasTestTag(PanelTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        val range = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        return range.maxValue() - range.value() - with(Density(context)) { 7.dp.toPx() }
+    }
+
     /**
      * The bars' padding comes on top of the cap as far as the header leaves room: on a small phone
      * at the largest font, over either navigation bar, with the start field or without, a panel
@@ -493,6 +502,45 @@ class PlanScreenTest {
             if (panel.height < cap + bar.dp - 0.5.dp && panel.top - header > 56.5.dp) missed += "$case: the panel ${panel.height} tall, not its cap, $cap, and the bar's padding on top, with ${panel.top - header} to spare under the header's end"
             if (panel.height < cap - 0.5.dp) missed += "$case: the panel ${panel.height} tall, short of its cap, $cap"
             noteCut(note)?.let { missed += "$case: the note is cut, $it" }
+        }
+        assertTrue(missed.joinToString("; "), missed.isEmpty())
+    }
+
+    /**
+     * Where the panel's room shrinks under a note that is in view, the note goes into view again,
+     * its retry button whole, with nothing but the room at the body's end below it: here as the
+     * window gets shorter, at the largest font, over either navigation bar. A screen made anew
+     * goes through the same where its room comes a frame late: the header takes its height a frame
+     * after the panel's first.
+     */
+    @Test
+    fun aNoteStaysInViewWhenThePanelsRoomShrinksUnderIt() {
+        var bar by mutableStateOf(16)
+        var window by mutableStateOf(1f)
+        compose.setContent {
+            key(bar) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(bars(bottom = bar))) {
+                    CompositionLocalProvider(LocalInspectionMode provides true, LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                        UmwegTheme {
+                            Box(Modifier.fillMaxWidth().fillMaxHeight(window)) { PlanScreen(state(RouteNote.PlacesFailed), Recorder(), onStart = {}, onSettings = {}) }
+                        }
+                    }
+                }
+            }
+        }
+        val missed = mutableListOf<String>()
+        for (each in listOf(16, 48)) {
+            window = 1f
+            bar = each
+            compose.waitForIdle()
+            val before = compose.onNodeWithTag(PanelTag).getBoundsInRoot().height
+            // From 640 dp to 600.
+            window = 600f / 640f
+            compose.waitForIdle()
+            val after = compose.onNodeWithTag(PanelTag).getBoundsInRoot().height
+            if (after >= before) missed += "over $each dp: the panel did not get shorter with the window, from $before to $after"
+            noteCut(RouteNote.PlacesFailed)?.let { missed += "over $each dp: the retry button is cut, $it" }
+            bodyLeftToScroll().takeIf { it > 0.5f }?.let { missed += "over $each dp: $it px of the body left to scroll to below the note" }
         }
         assertTrue(missed.joinToString("; "), missed.isEmpty())
     }

@@ -676,6 +676,7 @@ internal fun PlanPanel(state: PlanUiState, actions: PlanActions, onStart: () -> 
             state,
             actions,
             Modifier.weight(1f, fill = false).scrollEdgeFade(scroll, colors.paperRaised, colors.hairline, PanelEndRoom).verticalScroll(scroll).padding(start = PanelPadding, end = PanelPadding, top = 20.dp, bottom = PanelEndRoom),
+            viewport = scroll.viewportSize,
         )
         PanelSummary(state, actions, onStart, Modifier.padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 12.dp))
     }
@@ -718,10 +719,13 @@ private fun Modifier.holdingScroll(state: ScrollState, hold: Boolean): Modifier 
  * note appears, or changes, it is scrolled into view whole, its retry button included: no note is
  * left below the fold, at a large text size or between the system bars of a phone on its side.
  * The scroll is the least that shows the note, so the detour control above it stays in view where
- * both fit; in the column at the side the header gives way to them.
+ * both fit; in the column at the side the header gives way to them. In the bottom panel the note
+ * goes into view again whenever the room the body scrolls in, [viewport] px tall, changes under
+ * it: as the header above the panel takes its height, a frame after the panel's first, or as the
+ * window gets shorter.
  */
 @Composable
-private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier) {
+private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifier = Modifier, viewport: Int = 0) {
     Column(modifier) {
         HandTitle(stringResource(R.string.plan_detour_heading))
         DetourControl(state.detourStop, actions::onDetourChange, Modifier.padding(top = 4.dp))
@@ -730,7 +734,7 @@ private fun PanelBody(state: PlanUiState, actions: PlanActions, modifier: Modifi
             val inView = remember { BringIntoViewRequester() }
             // After the first layout, when the scrolling part knows how far it can go.
             var placed by remember(note) { mutableStateOf(false) }
-            LaunchedEffect(note, placed) {
+            LaunchedEffect(note, placed, viewport) {
                 if (placed) inView.bringIntoView()
             }
             Column(Modifier.fillMaxWidth().padding(top = 4.dp).onGloballyPositioned { placed = true }.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }) {
