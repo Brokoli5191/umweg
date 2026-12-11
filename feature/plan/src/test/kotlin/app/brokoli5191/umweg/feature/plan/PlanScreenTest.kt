@@ -397,19 +397,20 @@ class PlanScreenTest {
     private fun assertNoteAndSliderInView() {
         val setups = listOf("gesture bars" to bars(bottom = 16), "three buttons at the left" to bars(left = 48), "three buttons at the right" to bars(right = 48))
         val cases = setups.flatMap { setup -> listOf(RouteNote.TooLong, RouteNote.NoPlaces).map { setup to it } }
+        val missed = mutableListOf<String>()
         eachCase(cases, { it.first.second }, { state(it.second) }, fontScale = 1f) { (setup, note) ->
             val column = compose.onNode(hasAnyAncestor(hasTestTag(PlanColumnTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             val shown = column.getBoundsInRoot()
             val scrolled = column.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f
             val message = compose.onNodeWithText(noteText(note)).getUnclippedBoundsInRoot()
-            assertTrue(
-                "${setup.first}, $note: the note, at ${message.top}..${message.bottom}, is not in the column's view, ${shown.top}..${shown.bottom}",
-                message.top >= shown.top - 0.5.dp && message.bottom <= shown.bottom + 0.5.dp,
-            )
+            if (message.top < shown.top - 0.5.dp || message.bottom > shown.bottom + 0.5.dp) {
+                missed += "${setup.first}, $note: the note, at ${message.top}..${message.bottom}, is not in the column's view, ${shown.top}..${shown.bottom}"
+            }
             val slider = compose.onNodeWithContentDescription(text(R.string.detour_control)).getUnclippedBoundsInRoot()
             val clear = shown.top + if (scrolled) 24.dp else 0.dp
-            assertTrue("${setup.first}, $note: the slider, from ${slider.top}, is not in view below $clear", slider.top >= clear)
+            if (slider.top < clear) missed += "${setup.first}, $note: the slider, from ${slider.top}, is not in view below $clear"
         }
+        assertTrue(missed.joinToString("; "), missed.isEmpty())
     }
 
     @Test
@@ -427,10 +428,16 @@ class PlanScreenTest {
     @Test
     fun aCappedPanelHasItsWholeCapForWhatItShowsOverEitherNavigationBar() {
         val tooLong = state(RouteNote.TooLong)
-        eachCase(listOf(16, 48), { bars(bottom = it) }, { tooLong }, fontScale = 2f) { bar ->
-            val panel = compose.onNodeWithTag(PanelTag).getBoundsInRoot()
-            assertEquals("the panel over a $bar dp navigation bar, in dp", (planPanelMaxHeight(640.dp, tooLong) + bar.dp).value, panel.height.value, 0.5f)
+        val navigation = listOf(16, 48)
+        val expected = navigation.associateWith { planPanelMaxHeight(640.dp, tooLong) + it.dp }
+        val seen = mutableMapOf<Int, Dp>()
+        eachCase(navigation, { bars(bottom = it) }, { tooLong }, fontScale = 2f) { bar ->
+            seen[bar] = compose.onNodeWithTag(PanelTag).getBoundsInRoot().height
         }
+        assertTrue(
+            "the panel's height over a navigation bar of so many dp: $seen, not $expected",
+            navigation.all { abs((seen.getValue(it) - expected.getValue(it)).value) <= 0.5f },
+        )
     }
 
     /**
@@ -440,11 +447,13 @@ class PlanScreenTest {
      */
     @Test
     fun onASmallPhoneAtFontScale2TheSliderShowsWithItsLabelsOverEitherNavigationBar() {
-        eachCase(listOf(16, 48), { bars(bottom = it) }, { state(null) }, fontScale = 2f) { bar ->
+        val navigation = listOf(16, 48)
+        val hidden = mutableMapOf<Int, Float>()
+        eachCase(navigation, { bars(bottom = it) }, { state(null) }, fontScale = 2f) { bar ->
             val body = compose.onNode(hasAnyAncestor(hasTestTag(PanelTag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-            val left = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
-            assertEquals("what of the panel's body is out of sight over a $bar dp navigation bar, in px", 0f, left, 0.5f)
+            hidden[bar] = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
         }
+        assertEquals("what of the panel's body is out of sight, in px, over a navigation bar of so many dp", navigation.associateWith { 0f }, hidden)
     }
 
     // Suggestions.
