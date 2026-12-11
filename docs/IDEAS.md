@@ -168,14 +168,20 @@ the owner decides.
   card, 80 dp on a phone on its side (gallery, `walk-passing-*-2.0-small` and `-phoneland`).
   The extra time could join the line above it when it moves under the time left ("+6 min
   detour" on one line), which would give the map back some 40 dp.
-- **Say the stop passed where the card has no room.** In a window too small for the "you're
-  passing" card at its smallest, a touch target with one line of its title, even with the bar's
-  distance and arrival line left out (a split screen, or a small phone on its side at large text,
-  mostly under a long instruction; in a split screen, beside the map buttons, also where that line
-  would not show its first letters), the card does not show, so
-  TalkBack does not hear it come up either; the stop is still on the map and among its actions. A
-  polite live region of its own, or the walk's notification also while the app is in front, could
-  say it.
+- **Say the stop passed where the card has no room.** The "you're passing" card does not show
+  where the window has no room for it at its smallest, a touch target with one line of its title,
+  even with the bar's distance and arrival line left out (a split screen, or a small phone on its
+  side at large text, mostly under a long instruction), nor where that line, beside the map
+  buttons, would not show the title's first letters. With the map moved by hand, the latter also
+  happens on upright phones: 320 dp wide at font 1.8 to 2.0 and 360 dp wide at 2.0, in bands of
+  window height (320 × 492–536 dp at 2.0 with a 3-button bar, as on a 480 × 800 hdpi phone;
+  320 × 464–508 at 1.8; 360 × 420–464 at 2.0 without bars), and in small split screens. Beside
+  the two buttons the title would get about 22 dp there, and the map attribution's "i", which
+  goes a gap above the eye to give the card room, would reach under the banner: above the eye it
+  needs some 132 to 144 dp between the banner and the bar. So TalkBack does not hear the card
+  come up either; the stop is still on the map and among its actions. A polite live region of its
+  own, or the walk's notification also while the app is in front, could say it. Another place for
+  the "i", where above the eye would reach the banner, would bring the card back in those bands.
 - **The chosen look from the first moment on Android 9 to 11.** Before Android 12 the system
   draws the window an app starts in from the manifest theme, in the system's night mode, before
   any of the app's code runs. A dark or grey Umweg on a light phone starts on light paper for a
